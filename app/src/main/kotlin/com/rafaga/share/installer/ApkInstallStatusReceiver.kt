@@ -1,6 +1,5 @@
 package com.rafaga.share.installer
 
-import android.app.BroadcastReceiver
 import android.content.BroadcastReceiver as AndroidBroadcastReceiver
 import android.content.Context
 import android.content.Intent
