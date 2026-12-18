@@ -324,7 +324,7 @@ private fun RafagaApp() {
         filePicker.launch(arrayOf("application/vnd.android.package-archive"))
     }
 
-    fun startNearby(strategy: Strategy) {
+    fun startNearby(strategy: Strategy, groupRole: String? = null) {
         val nearbyEngine = engine
         if (nearbyEngine == null) {
             connectionStatus = "Google Play Services no está disponible en este teléfono. Se necesita el transporte Wi-Fi Direct alternativo."
@@ -353,8 +353,20 @@ private fun RafagaApp() {
         }
         pendingStrategy = strategy
         if (missing.isEmpty()) {
-            nearbyEngine.start(strategy)
-            connectionStatus = "Buscando teléfonos cercanos…"
+            when (groupRole) {
+                "host" -> {
+                    nearbyEngine.startHostingGroup()
+                    connectionStatus = "Grupo creado. Esperando participantes…"
+                }
+                "join" -> {
+                    nearbyEngine.startJoiningGroup()
+                    connectionStatus = "Buscando grupos cercanos…"
+                }
+                else -> {
+                    nearbyEngine.start(strategy)
+                    connectionStatus = "Buscando teléfonos cercanos…"
+                }
+            }
         } else {
             permissionLauncher.launch(missing.toTypedArray())
         }
@@ -366,10 +378,9 @@ private fun RafagaApp() {
     }
 
     fun sendSelectedFiles() {
-        val target = connectedPeers.firstOrNull()
-        if (target == null) {
+        if (connectedPeers.isEmpty()) {
             dialogTitle = "Conecta un dispositivo"
-            dialogMessage = "Primero conecta con un teléfono cercano para enviar los archivos seleccionados."
+            dialogMessage = "Primero conecta con uno o varios teléfonos cercanos para enviar los archivos seleccionados."
             return
         }
         if (selectedFiles.isEmpty()) {
@@ -377,8 +388,10 @@ private fun RafagaApp() {
             dialogMessage = "Elige fotos, vídeos, música, documentos o APK antes de enviar."
             return
         }
-        engine?.sendUris(target.endpointId, selectedFiles)
-        connectionStatus = "Preparando " + selectedFiles.size + " archivo(s) para " + target.name
+        connectedPeers.toList().forEach { peer ->
+            engine?.sendUris(peer.endpointId, selectedFiles)
+        }
+        connectionStatus = "Enviando " + selectedFiles.size + " archivo(s) a " + connectedPeers.size + " dispositivo(s)"
     }
 
     fun installReceivedApk(record: TransferRecord) {
@@ -443,8 +456,8 @@ private fun RafagaApp() {
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     onFindDevices = { startNearby(Strategy.P2P_POINT_TO_POINT) },
-                    onCreateGroup = { startNearby(Strategy.P2P_STAR) },
-                    onJoinGroup = { startNearby(Strategy.P2P_STAR) },
+                    onCreateGroup = { startNearby(Strategy.P2P_STAR, "host") },
+                    onJoinGroup = { startNearby(Strategy.P2P_STAR, "join") },
                     onConnectPeer = { connectTo(it) },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
