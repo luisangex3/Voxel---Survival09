@@ -235,6 +235,16 @@ private fun RafagaApp(
         mutableStateOf(storagePreferences.getString("tree_uri", null)?.let(Uri::parse))
     }
 
+    var searchText by remember { mutableStateOf("") }
+    var dialogTitle by remember { mutableStateOf<String?>(null) }
+    var dialogMessage by remember { mutableStateOf<String?>(null) }
+    var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
+    var selectingApksForInstall by remember { mutableStateOf(false) }
+    var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
+    var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
+    var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var pendingGroupRole by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
             incomingSharedUris.forEach { uri ->
@@ -253,15 +263,6 @@ private fun RafagaApp(
             onConsumeSharedUris()
         }
     }
-    var searchText by remember { mutableStateOf("") }
-    var dialogTitle by remember { mutableStateOf<String?>(null) }
-    var dialogMessage by remember { mutableStateOf<String?>(null) }
-    var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
-    var selectingApksForInstall by remember { mutableStateOf(false) }
-    var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
-    var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
-    var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
-    var pendingGroupRole by remember { mutableStateOf<String?>(null) }
 
     val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
@@ -695,7 +696,7 @@ private fun RafagaApp(
                     connectionStatus = connectionStatus,
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
-                    onFindDevices = { startNearby(Strategy.P2P_POINT_TO_POINT) },
+                    onFindDevices = { startWifiDirect() },
                     onCreateGroup = { startWifiDirect("host") },
                     onJoinGroup = { startWifiDirect("join") },
                     onConnectPeer = { connectTo(it) },
