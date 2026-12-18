@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import com.android.apksig.ApkVerifier
+import com.reandroid.apk.ApkModule
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -268,33 +270,49 @@ class ApkPackageInstaller(private val context: Context) {
         }
     }
 
+    /**
+     * Parse each APK's own binary AndroidManifest.xml.
+     *
+     * PackageManager.getPackageArchiveInfo() parses a monolithic archive; it is not
+     * a reliable way to discover the split name of every standalone split APK.
+     * ARSCLib reads Android's compiled binary XML manifest, while apksig independently
+     * verifies each APK's signature and returns its signer certificate(s).
+     */
     private fun inspectApk(file: File): ApkComponent {
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
+        val manifestInfo = ApkModule.loadApkFile(file).use { module ->
+            val manifest = module.androidManifest
+                ?: throw IllegalArgumentException("El archivo no contiene AndroidManifest.xml: " + file.name)
+
+            val packageName = manifest.packageName
+                ?: throw IllegalArgumentException("No se pudo leer el identificador de " + file.name)
+            val versionCode = manifest.versionCode
+                ?: throw IllegalArgumentException("No se pudo leer la versión de " + file.name)
+
+            ParsedManifest(
+                packageName = packageName,
+                versionCode = versionCode.toLong(),
+                versionName = manifest.versionName,
+                splitName = manifest.split
+            )
         }
 
-        val info = packageManager.getPackageArchiveInfo(file.absolutePath, flags)
-            ?: throw IllegalArgumentException("Android no reconoce " + file.name + " como APK válido.")
-
-        val signerBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signing = info.signingInfo
-                ?: throw IllegalArgumentException("No se pudo leer la firma de " + file.name + ".")
-            val signers = if (signing.hasMultipleSigners()) {
-                signing.apkContentsSigners
-            } else {
-                signing.signingCertificateHistory
-            }
-            signers?.map { it.toByteArray() } ?: emptyList()
-        } else {
-            @Suppress("DEPRECATION")
-            info.signatures?.map { it.toByteArray() } ?: emptyList()
+        require(manifestInfo.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+            "El identificador de paquete no es válido en " + file.name
         }
 
-        if (signerBytes.isEmpty()) {
-            throw IllegalArgumentException("El APK no contiene una firma verificable: " + file.name)
+        val verification = ApkVerifier.Builder(file)
+            .setMinCheckedPlatformVersion(26)
+            .setMaxCheckedPlatformVersion(Build.VERSION.SDK_INT)
+            .build()
+            .verify()
+
+        require(verification.isVerified) {
+            "La firma de " + file.name + " no es válida para esta versión de Android."
+        }
+
+        val signerBytes = verification.signerCertificates.map { it.encoded }
+        require(signerBytes.isNotEmpty()) {
+            "No se pudo identificar al firmante de " + file.name + "."
         }
 
         val certFingerprint = signerBytes
@@ -302,24 +320,23 @@ class ApkPackageInstaller(private val context: Context) {
             .sorted()
             .joinToString(":")
 
-        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            info.versionCode.toLong()
-        }
-
-        val splitName = info.splitNames?.singleOrNull()
         return ApkComponent(
             stagedFile = file,
             originalName = file.name,
-            packageName = info.packageName,
-            versionCode = versionCode,
-            versionName = info.versionName,
-            splitName = splitName,
+            packageName = manifestInfo.packageName,
+            versionCode = manifestInfo.versionCode,
+            versionName = manifestInfo.versionName,
+            splitName = manifestInfo.splitName?.takeIf { it.isNotBlank() },
             signerSha256 = certFingerprint
         )
     }
+
+    private data class ParsedManifest(
+        val packageName: String,
+        val versionCode: Long,
+        val versionName: String?,
+        val splitName: String?
+    )
 
     private fun validateSet(components: List<ApkComponent>) {
         val packageNames = components.map { it.packageName }.distinct()
