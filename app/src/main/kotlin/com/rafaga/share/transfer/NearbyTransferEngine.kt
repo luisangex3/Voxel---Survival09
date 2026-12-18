@@ -325,6 +325,34 @@ class NearbyTransferEngine(
 
     fun connectedEndpointIds(): Set<String> = connected.toSet()
 
+    /** Manually pause one outgoing transfer without discarding the receiver-acknowledged offset. */
+    fun pauseTransfer(transferId: String) {
+        val active = outgoingById[transferId]
+        if (active != null) {
+            pauseOutgoing(active, "")
+            return
+        }
+
+        synchronized(queueLock) {
+            outgoingQueues.forEach { (_, queue) ->
+                val queued = queue.firstOrNull { it.id == transferId }
+                if (queued != null && queue.remove(queued)) {
+                    runCatching { queued.sourceStream?.close() }
+                    queued.sourceStream = null
+                    val paused = queued.record.copy(
+                        transferredBytes = queued.offset,
+                        status = "PAUSED",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    queued.record = paused
+                    history.upsert(paused)
+                    post { listener.onTransferChanged(paused) }
+                    return
+                }
+            }
+        }
+    }
+
     fun sendUris(endpointId: String, uris: List<Uri>) {
         if (!connected.contains(endpointId)) {
             postError("Primero conecta con el dispositivo.")
