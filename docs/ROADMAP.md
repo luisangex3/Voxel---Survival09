@@ -21,7 +21,7 @@
 - [x] Resume from the receiver's real partial-file length after reconnect.
 - [x] Stream source files sequentially rather than repeatedly reading from byte zero.
 - [x] Adjust chunk size using device memory class and observed transfer rate.
-- [ ] Add a manual Pause / Resume control.
+- [x] Add manual Pause / Resume controls for outgoing transfers in History.
 - [ ] Add bounded retry/backoff for failed chunks and control messages.
 - [ ] Add whole-file digest verification and corruption recovery tests.
 - [ ] Measure throughput, latency, battery use and thermal throttling on physical devices.
@@ -57,7 +57,9 @@
 
 ## Stage 6 — Release quality
 - [ ] Notifications and a foreground transfer service for long-running work.
-- [ ] Restore transfer state after process restart and gracefully handle force-stop.
+- [ ] Add a foreground transfer service and notifications for long-running background transfers.
+- [x] Restore acknowledged transfer state after ordinary process restart / reconnect.
+- [ ] Test process death, reboot, SAF grant revocation and force-stop behavior on real devices.
 - [ ] Security review and fuzz tests for incoming manifests and archives.
 - [ ] Accessibility, translations and low-end device profiling.
 - [ ] Release signing, automated release workflow and reproducible builds.
