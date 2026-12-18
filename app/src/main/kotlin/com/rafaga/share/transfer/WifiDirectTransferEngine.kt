@@ -2,6 +2,7 @@ package com.rafaga.share.transfer
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.net.wifi.WpsInfo
@@ -103,7 +104,7 @@ class WifiDirectTransferEngine(
         private val input = DataInputStream(BufferedInputStream(socket.getInputStream(), SOCKET_BUFFER_BYTES))
         private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), SOCKET_BUFFER_BYTES))
         private val writeLock = Any()
-        private val replies = ConcurrentHashMap<String, BlockingQueue<JSONObject>>()
+        val replies = ConcurrentHashMap<String, BlockingQueue<JSONObject>>()
         private val localDecision = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
         private val remoteDecision = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
         private val active = java.util.concurrent.atomic.AtomicBoolean(true)
@@ -299,8 +300,8 @@ class WifiDirectTransferEngine(
     }
 
     private val p2pReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
                 WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
                     val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
                     if (state != WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
