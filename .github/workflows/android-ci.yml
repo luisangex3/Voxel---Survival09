@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
+# Each build runs independently. A stale runner must not hold newer debug APK builds in queue.
 concurrency:
-  group: rafaga-android-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: rafaga-android-build-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build-debug:
