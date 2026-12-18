@@ -290,7 +290,8 @@ class WifiDirectTransferEngine(
             runCatching { socket.close() }
             sessions.remove(endpointId, this)
             outgoingById.values.filter { it.endpointId == endpointId }.forEach { transfer ->
-                pauseOutgoing(transfer, "")
+                updateOutgoing(transfer, "PAUSED")
+                outgoingById.remove(transfer.id)
             }
             post { listener.onConnectionChanged(endpointId, peerName, false) }
             if (reason.isNotBlank()) postError(reason)
@@ -460,15 +461,15 @@ class WifiDirectTransferEngine(
             try {
                 var socket: Socket? = null
                 var lastError: Exception? = null
-                repeat(12) {
-                    if (closed.get() || sessions.containsKey(host)) return@repeat
+                for (attempt in 0 until 12) {
+                    if (closed.get() || sessions.containsKey(host)) return@execute
                     try {
                         socket = Socket().apply {
                             tcpNoDelay = true
                             keepAlive = true
                             connect(InetSocketAddress(host, PORT), 2500)
                         }
-                        return@repeat
+                        break
                     } catch (error: Exception) {
                         lastError = error
                         Thread.sleep(600)
@@ -831,7 +832,6 @@ class WifiDirectTransferEngine(
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                 if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
-                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
             }
         }
@@ -1019,7 +1019,7 @@ class WifiDirectTransferEngine(
     }
 
     private fun postStatus(message: String) {
-        post { listener.onError(message) }
+        post { listener.onStatus(message) }
     }
 
     private fun postError(message: String) {
