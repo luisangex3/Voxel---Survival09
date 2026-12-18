@@ -228,9 +228,8 @@ class NearbyTransferEngine(
         }
     }
 
-    fun start() {
+    fun start(strategy: Strategy = Strategy.P2P_POINT_TO_POINT) {
         val localName = Build.MODEL.take(28).ifBlank { "Android" }
-        val strategy = Strategy.P2P_POINT_TO_POINT
         client.startAdvertising(
             localName,
             appContext.packageName,
