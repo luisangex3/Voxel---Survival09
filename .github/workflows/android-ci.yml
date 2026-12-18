@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: rafaga-android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-debug:
     name: Build debug APK
@@ -24,8 +28,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
 
       - name: Install required Android SDK platform
         run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
