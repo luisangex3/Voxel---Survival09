@@ -94,6 +94,8 @@ class NearbyTransferEngine(
         var lastChunkLength: Int = 0,
         var lastChunkStartedAt: Long = 0L,
         var bytesPerSecond: Long = 0L,
+        var sourceStream: InputStream? = null,
+        var streamOffset: Long = 0L,
         var waitingForAck: Boolean = false,
         var record: TransferRecord,
         val tuner: AdaptiveTransferTuner
@@ -206,6 +208,7 @@ class NearbyTransferEngine(
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            peers[endpointId] = info.endpointName
             val request = IncomingConnectionRequest(
                 endpointId = endpointId,
                 deviceName = info.endpointName,
@@ -443,7 +446,7 @@ class NearbyTransferEngine(
                     "rafaga_" + outgoing.id + "_" + outgoing.offset + ".chunk"
                 )
                 val built = copySourceRange(
-                    outgoing.sourceUri,
+                    outgoing,
                     outgoing.offset,
                     outgoing.chunkBytes,
                     temporary
@@ -774,9 +777,11 @@ class NearbyTransferEngine(
         val outgoing = outgoingById[transferId] ?: return
         if (outgoing.endpointId != endpointId) return
         val offset = json.optLong("resumeOffset", outgoing.offset).coerceIn(0L, outgoing.totalBytes)
-        if (offset == outgoing.offset && outgoing.waitingForAck) return
         outgoing.offset = offset
         outgoing.waitingForAck = false
+        runCatching { outgoing.sourceStream?.close() }
+        outgoing.sourceStream = null
+        outgoing.streamOffset = -1L
         updateOutgoingRecord(outgoing, "SENDING")
         sendNextChunk(outgoing)
     }
@@ -853,6 +858,8 @@ class NearbyTransferEngine(
     }
 
     private fun releaseOutgoing(outgoing: OutgoingTransfer) {
+        runCatching { outgoing.sourceStream?.close() }
+        outgoing.sourceStream = null
         synchronized(queueLock) {
             activeOutgoing.remove(outgoing.endpointId, outgoing)
             outgoingById.remove(outgoing.id)
@@ -868,6 +875,8 @@ class NearbyTransferEngine(
             bytesPerSecond = outgoing.bytesPerSecond
         )
         outgoing.record = changed
+        runCatching { outgoing.sourceStream?.close() }
+        outgoing.sourceStream = null
         history.upsert(changed)
         post { listener.onTransferChanged(changed) }
         if (reason.isNotBlank()) postError(reason)
@@ -913,16 +922,16 @@ class NearbyTransferEngine(
                 post { listener.onTransferChanged(paused) }
             }
 
-        incomingChunkMetaByPayload.entries.removeIf { it.value.endpointId == endpointId }
-        incomingFileByPayload.entries.removeIf { entry ->
-            val meta = incomingChunkMetaByPayload[entry.key]
-            if (meta == null || meta.endpointId == endpointId) {
-                entry.value.close()
-                true
-            } else false
+        val abandonedPayloadIds = incomingChunkMetaByPayload.entries
+            .filter { it.value.endpointId == endpointId }
+            .map { it.key }
+            .toSet()
+        abandonedPayloadIds.forEach { payloadId ->
+            incomingChunkMetaByPayload.remove(payloadId)
+            incomingFileByPayload.remove(payloadId)?.close()
+            completedIncomingPayloads.remove(payloadId)
+            committingIncomingPayloads.remove(payloadId)
         }
-        completedIncomingPayloads.clear()
-        committingIncomingPayloads.clear()
     }
 
     private fun resumePendingForPeer(endpointId: String, peerName: String) {
@@ -993,29 +1002,35 @@ class NearbyTransferEngine(
     }
 
     private fun copySourceRange(
-        sourceUri: Uri,
+        outgoing: OutgoingTransfer,
         offset: Long,
         maxBytes: Int,
         destination: File
     ): Pair<Int, String> {
+        if (outgoing.sourceStream == null || outgoing.streamOffset != offset) {
+            runCatching { outgoing.sourceStream?.close() }
+            outgoing.sourceStream = appContext.contentResolver.openInputStream(outgoing.sourceUri)
+                ?: throw IllegalArgumentException("Android ya no permite leer el archivo elegido. Selecciónalo otra vez.")
+            skipFully(outgoing.sourceStream!!, offset)
+            outgoing.streamOffset = offset
+        }
+
+        val input = outgoing.sourceStream
+            ?: throw IllegalStateException("No se pudo mantener abierto el archivo de origen.")
         val digest = MessageDigest.getInstance("SHA-256")
         var copied = 0
-        val input = appContext.contentResolver.openInputStream(sourceUri)
-            ?: throw IllegalArgumentException("Android ya no permite leer el archivo elegido. Selecciónalo otra vez.")
-        input.use { stream ->
-            skipFully(stream, offset)
-            FileOutputStream(destination).use { output ->
-                val buffer = ByteArray(128 * 1024)
-                while (copied < maxBytes) {
-                    val count = stream.read(buffer, 0, min(buffer.size, maxBytes - copied))
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
-                    copied += count
-                }
-                output.fd.sync()
+        FileOutputStream(destination).use { output ->
+            val buffer = ByteArray(128 * 1024)
+            while (copied < maxBytes) {
+                val count = input.read(buffer, 0, min(buffer.size, maxBytes - copied))
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+                output.write(buffer, 0, count)
+                copied += count
             }
+            output.fd.sync()
         }
+        outgoing.streamOffset += copied
         return copied to digest.digest().joinToString("") { "%02x".format(it) }
     }
 
