@@ -103,7 +103,7 @@ class TransferHistoryStore(context: Context) :
         // Set the final byte count using an SQL expression without replacing metadata.
         writableDatabase.execSQL(
             "UPDATE transfers SET local_uri = ?, status = ?, transferred_bytes = total_bytes, updated_at = ? WHERE transfer_id = ?",
-            arrayOf(localUri, status, System.currentTimeMillis(), id)
+            arrayOf<Any>(localUri, status, System.currentTimeMillis(), id)
         )
     }
 
