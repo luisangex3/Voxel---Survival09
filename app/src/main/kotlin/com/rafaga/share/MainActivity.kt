@@ -640,7 +640,43 @@ private fun RafagaApp(
         }
     }
 
-    DisposableEffect(engine) {
+        fun shareRafagaApk() {
+        try {
+            val sourceApk = File(context.applicationInfo.sourceDir)
+            if (!sourceApk.isFile || sourceApk.length() <= 0L) {
+                throw IllegalStateException("Android no encontró el APK instalado de RÁFAGA.")
+            }
+
+            val shareDirectory = File(context.cacheDir, "shared").apply {
+                if (!exists() && !mkdirs()) {
+                    throw IllegalStateException("No se pudo preparar el APK para compartir.")
+                }
+            }
+            val version = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "0.5.0"
+            val sharedApk = File(shareDirectory, "Rafaga-$version.apk")
+            sourceApk.copyTo(sharedApk, overwrite = true)
+
+            val uri = FileProvider.getUriForFile(
+                context,
+                context.packageName + ".fileprovider",
+                sharedApk
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(context.contentResolver, "RÁFAGA $version", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Compartir RÁFAGA"))
+        } catch (error: Exception) {
+            dialogTitle = "No se pudo compartir RÁFAGA"
+            dialogMessage = error.message ?: "No se pudo preparar el APK instalado."
+        }
+    }
+
+DisposableEffect(engine) {
         onDispose {
             engine?.stopAll()
             historyStore.close()
@@ -741,6 +777,7 @@ private fun RafagaApp(
                 )
                 RafagaTab.ME -> ProfileContent(
                     deviceName = deviceName,
+                    onShareApp = { shareRafagaApk() },
                     onEditName = {
                         dialogTitle = "Nombre del dispositivo"
                         dialogMessage = "Puedes cambiarlo cuando implementemos la identidad visible de los dispositivos."
@@ -1724,6 +1761,7 @@ private fun FileThumbnail(record: TransferRecord, modifier: Modifier = Modifier)
 @Composable
 private fun ProfileContent(
     deviceName: String,
+    onShareApp: () -> Unit,
     onEditName: () -> Unit,
     onHistory: () -> Unit,
     onInstallLocalApk: () -> Unit,
@@ -1791,8 +1829,8 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "share",
                 title = "Compartir RÁFAGA",
-                subtitle = "Invita a tus amigos a usar la aplicación",
-                onClick = { onDialog("Compartir RÁFAGA", "Cuando publiquemos una versión instalable, aquí podrás compartir el enlace y el APK de RÁFAGA.") }
+                subtitle = "Enviar el APK instalado a otro teléfono",
+                onClick = onShareApp
             )
             ProfileMenuItem(
                 icon = "help",
@@ -1803,7 +1841,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "info",
                 title = "Acerca de RÁFAGA",
-                subtitle = "Versión 0.4.0 · CS Studios",
+                subtitle = "Versión 0.5.0 · CS Studios",
                 onClick = { onDialog("Acerca de RÁFAGA", "RÁFAGA es una aplicación para compartir archivos entre dispositivos cercanos. Desarrollada como proyecto independiente.") }
             )
         }
