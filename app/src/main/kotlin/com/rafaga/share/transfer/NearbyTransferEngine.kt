@@ -206,12 +206,12 @@ class NearbyTransferEngine(
             history.recent().filter {
                 it.peerName == name && (it.status == "SENDING" || it.status == "RECEIVING")
             }.forEach { active ->
-                history.updateProgress(
-                    active.id,
-                    active.transferredBytes,
-                    "PAUSED",
-                    active.bytesPerSecond
+                val paused = active.copy(
+                    status = "PAUSED",
+                    updatedAt = System.currentTimeMillis()
                 )
+                history.upsert(paused)
+                post { listener.onTransferChanged(paused) }
             }
             post { listener.onConnectionChanged(endpointId, name, false) }
         }
