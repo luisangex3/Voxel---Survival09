@@ -1,57 +1,48 @@
 # RÁFAGA
 
-**Transferencias rápidas. Carpetas completas. Instalación de paquetes Android.**
+**Comparte rápido. Reanuda sin empezar de cero. Instala paquetes Android con seguridad.**
 
-RÁFAGA is an Android-first, local-network file sharing app. The goal is to make sending large files, complete folders, and Android app packages reliable and simple—even when devices disconnect and reconnect.
+RÁFAGA is an Android-first local file sharing app built with Kotlin and Jetpack Compose. Its first transfer adapter uses Nearby Connections, with a roadmap for a native Wi-Fi Direct fallback for devices without compatible Google Play Services.
 
-## Product priorities
+## Current implementation
 
-1. **Speed first:** use direct local connections and stream data without loading entire files into memory.
-2. **Reliable resume:** persist transfer sessions and confirmed chunks so interrupted transfers can continue later.
-3. **Complete folder sharing:** preserve nested folder structures and file names.
-4. **Android package assistant:** inspect APKs and split APK sets; package related OBB files when the sender can access them; guide the receiver through Android's supported installer flow.
-5. **Group sharing:** create local sessions, invite several devices, manage participants, and remove unwanted members.
-6. **Security:** explicit receive approval, authenticated sessions, encrypted connections, and integrity verification.
+- Dark Home / History / Profile interface.
+- Nearby peer discovery and authenticated connection approval.
+- Point-to-point and star group connection modes.
+- File transfer queues per connected recipient.
+- Receiver-acknowledged chunks with SHA-256 validation and durable SQLite offsets.
+- Reconnect recovery based on the receiver's actual partial file size.
+- Adaptive chunk sizes based on device memory class and observed throughput.
+- Transfer history with progress, state, speed and image/video thumbnails.
+- Received images, video and audio are published to Android MediaStore on Android 10+.
+- APK, APKS and XAPK inspection; split-set validation; PackageInstaller confirmation flow.
+- Extracted OBB data is preserved in RÁFAGA storage, but moving it into Android/obb is not guaranteed by ordinary Android app permissions.
 
-## Current status
+## What is not finished
 
-**Stage 0 — Android foundation.** This repository currently contains the initial Android application shell and build pipeline. Device discovery, networking, resumable transfer, group sessions, and package installation are planned milestones—not implemented features yet.
+- Native Wi-Fi Direct fallback for phones without Google Play Services.
+- Physical-device performance benchmarks across different manufacturers.
+- Group QR invitations and host moderation controls.
+- Recursive folder transfer (the folder picker exists, but the folder transfer engine is not finished).
+- Foreground transfer service, notifications and manual pause/resume controls.
 
-## Technology
+## Build
 
-- Kotlin
-- Jetpack Compose + Material 3
-- Android Gradle Plugin 9.5
-- Kotlin 2.5
-- Compose BOM 2026.12.00
-- Minimum Android version: API 26 (Android 8.0)
-- GitHub Actions builds a debug APK.
+Open the project in a recent Android Studio version that supports AGP 9.5. The project uses Gradle 9.6 and JDK 17.
 
-## Open the project
+    gradle :app:assembleDebug
 
-Open this repository in a recent Android Studio version that supports AGP 9.5. The project uses Gradle 9.6 and JDK 17.
+The debug APK is generated at app/build/outputs/apk/debug/app-debug.apk. GitHub Actions also publishes a rafaga-debug-apk artifact for successful builds.
 
-To build from a terminal with Gradle 9.6 installed:
+## Technical notes
 
-```bash
-gradle :app:assembleDebug
-```
+- docs/ROADMAP.md
+- docs/TRANSFER_ENGINE.md
+- docs/ANDROID_PACKAGES.md
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+## Performance principle
 
-## Roadmap
-
-- [docs/ROADMAP.md](docs/ROADMAP.md) — staged implementation plan.
-- [docs/TRANSFER_ENGINE.md](docs/TRANSFER_ENGINE.md) — speed, chunking, resume, and group transfer design.
-- [docs/ANDROID_PACKAGES.md](docs/ANDROID_PACKAGES.md) — APK splits, OBB limitations, and supported install flow.
-
-## Project principles
-
-- Do not promise a speed that has not been measured on real devices.
-- Never mark a file complete before integrity verification succeeds.
-- Never silently install applications or bypass Android security confirmations.
-- Persist transfer state so app restarts and temporary disconnections do not reset progress.
-- Keep the transfer engine separate from UI code so it can be tested independently.
+RÁFAGA does not promise a fixed speed across every Android phone. Wi-Fi hardware, antennas, interference, thermal throttling and storage speed matter. The engine adapts its chunk sizes to device capacity and measured throughput; real-device tests are required before publishing speed claims.
 
 ## License
 
