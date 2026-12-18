@@ -75,7 +75,8 @@ class NearbyTransferEngine(
         val name: String,
         val mimeType: String,
         val totalBytes: Long,
-        val peerName: String
+        val peerName: String,
+        val resumeOffset: Long
     )
 
     private val payloadCallback = object : PayloadCallback() {
@@ -112,7 +113,7 @@ class NearbyTransferEngine(
                     else -> "SENDING"
                 }
                 val changed = outgoing.copy(
-                    transferredBytes = currentBytes.coerceAtMost(outgoing.totalBytes),
+                    transferredBytes = (outgoing.transferredBytes + currentBytes).coerceAtMost(outgoing.totalBytes),
                     status = status,
                     updatedAt = now,
                     bytesPerSecond = speed
@@ -149,7 +150,7 @@ class NearbyTransferEngine(
                     direction = "RECEIVED",
                     peerName = incomingMeta.peerName,
                     totalBytes = incomingMeta.totalBytes,
-                    transferredBytes = currentBytes.coerceAtMost(incomingMeta.totalBytes),
+                    transferredBytes = (incomingMeta.resumeOffset + currentBytes).coerceAtMost(incomingMeta.totalBytes),
                     status = status,
                     localUri = "",
                     sourceUri = "",
@@ -287,24 +288,42 @@ class NearbyTransferEngine(
                     val descriptor = appContext.contentResolver.openFileDescriptor(uri, "r")
                         ?: throw IllegalArgumentException("No se pudo abrir " + details.first)
 
-                    val transferId = UUID.randomUUID().toString()
+                    val peerName = peers[endpointId] ?: "Dispositivo cercano"
+                    val previous = history.recent().firstOrNull {
+                        it.direction == "SENT" &&
+                            it.sourceUri == uri.toString() &&
+                            it.peerName == peerName &&
+                            (it.status == "PAUSED" || it.status == "INTERRUPTED") &&
+                            it.totalBytes == details.third
+                    }
+                    val transferId = previous?.id ?: UUID.randomUUID().toString()
+                    val resumeOffset = previous?.transferredBytes?.coerceIn(0L, details.third) ?: 0L
                     val filePayload = Payload.fromFile(descriptor).apply {
                         setFileName(details.first)
+                        if (resumeOffset > 0L) setOffset(resumeOffset)
                     }
                     val payloadId = filePayload.id
-                    val record = TransferRecord(
-                        id = transferId,
-                        name = details.first,
-                        mimeType = details.second,
-                        direction = "SENT",
-                        peerName = peers[endpointId] ?: "Dispositivo cercano",
-                        totalBytes = details.third,
-                        transferredBytes = 0L,
-                        status = "SENDING",
-                        localUri = "",
-                        sourceUri = uri.toString(),
-                        updatedAt = System.currentTimeMillis()
-                    )
+                    val record = if (previous != null) {
+                        previous.copy(
+                            status = "SENDING",
+                            updatedAt = System.currentTimeMillis(),
+                            bytesPerSecond = 0L
+                        )
+                    } else {
+                        TransferRecord(
+                            id = transferId,
+                            name = details.first,
+                            mimeType = details.second,
+                            direction = "SENT",
+                            peerName = peerName,
+                            totalBytes = details.third,
+                            transferredBytes = 0L,
+                            status = "SENDING",
+                            localUri = "",
+                            sourceUri = uri.toString(),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    }
                     history.upsert(record)
                     outgoingByPayload[payloadId] = record
                     openDescriptors[payloadId] = descriptor
@@ -317,6 +336,7 @@ class NearbyTransferEngine(
                         .put("name", details.first)
                         .put("mimeType", details.second)
                         .put("totalBytes", details.third)
+                        .put("resumeOffset", resumeOffset)
                         .put("peerName", Build.MODEL)
                         .toString()
                         .toByteArray(Charsets.UTF_8)
@@ -387,7 +407,8 @@ class NearbyTransferEngine(
                 name = json.getString("name"),
                 mimeType = json.optString("mimeType", "application/octet-stream"),
                 totalBytes = json.optLong("totalBytes", 0L),
-                peerName = json.optString("peerName", peers[endpointId] ?: "Dispositivo cercano")
+                peerName = json.optString("peerName", peers[endpointId] ?: "Dispositivo cercano"),
+                resumeOffset = json.optLong("resumeOffset", 0L)
             )
             incomingMetadata[payloadId] = meta
             maybeFinishIncoming(payloadId)
