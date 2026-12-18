@@ -308,11 +308,14 @@ class NearbyTransferEngine(
     }
 
     fun stopAll() {
+        val endpoints = connected.toList()
+        // Remove availability before pausing queues, otherwise pauseOutgoing may start
+        // the next queued file while the Activity is being destroyed.
+        connected.clear()
         client.stopDiscovery()
         client.stopAdvertising()
         client.stopAllEndpoints()
-        connected.toList().forEach { pauseEndpoint(it) }
-        connected.clear()
+        endpoints.forEach { pauseEndpoint(it) }
     }
 
     fun requestConnection(endpointId: String) {
