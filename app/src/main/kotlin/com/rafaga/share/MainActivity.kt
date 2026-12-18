@@ -1,6 +1,32 @@
 package com.rafaga.share
 
 import android.net.Uri
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.ThumbnailUtils
+import android.os.Handler
+import android.os.Looper
+import android.util.Size
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.gms.nearby.connection.Strategy
+import com.rafaga.share.installer.ApkInstallResult
+import com.rafaga.share.installer.ApkPackageInstaller
+import com.rafaga.share.transfer.IncomingConnectionRequest
+import com.rafaga.share.transfer.NearbyPeer
+import com.rafaga.share.transfer.NearbyTransferEngine
+import com.rafaga.share.transfer.NearbyTransferListener
+import com.rafaga.share.transfer.TransferHistoryStore
+import com.rafaga.share.transfer.TransferRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.Executors
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -37,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,33 +165,248 @@ private fun RafagaTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun RafagaApp() {
+    val context = LocalContext.current
+    val historyStore = remember(context) { TransferHistoryStore(context) }
+    val apkInstaller = remember(context) { ApkPackageInstaller(context) }
+    val apkExecutor = remember { Executors.newSingleThreadExecutor() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
     var selectedTab by remember { mutableStateOf(RafagaTab.HOME) }
     var selectedFiles by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var searchText by remember { mutableStateOf("") }
     var dialogTitle by remember { mutableStateOf<String?>(null) }
     var dialogMessage by remember { mutableStateOf<String?>(null) }
     var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
+    var selectingApks by remember { mutableStateOf(false) }
+    var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
+    var pendingStrategy by remember { mutableStateOf(Strategy.P2P_POINT_TO_POINT) }
+    var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
+    var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+
+    val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
+    val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
+    val transferRows = remember(historyStore) {
+        mutableStateListOf<TransferRecord>().apply {
+            addAll(historyStore.recent())
+        }
+    }
+
+    val engine = remember(context, historyStore) {
+        runCatching {
+            NearbyTransferEngine(
+                context = context,
+                history = historyStore,
+                listener = object : NearbyTransferListener {
+                    override fun onPeerFound(peer: NearbyPeer) {
+                        val index = discoveredPeers.indexOfFirst { it.endpointId == peer.endpointId }
+                        if (index >= 0) discoveredPeers[index] = peer else discoveredPeers.add(peer)
+                        connectionStatus = "Dispositivo cercano encontrado"
+                    }
+
+                    override fun onPeerLost(endpointId: String) {
+                        discoveredPeers.removeAll { it.endpointId == endpointId }
+                    }
+
+                    override fun onConnectionRequest(
+                        request: IncomingConnectionRequest,
+                        respond: (Boolean) -> Unit
+                    ) {
+                        pendingConnection = request
+                        pendingConnectionResponse = respond
+                    }
+
+                    override fun onConnectionChanged(
+                        endpointId: String,
+                        deviceName: String,
+                        connected: Boolean
+                    ) {
+                        if (connected) {
+                            val peer = discoveredPeers.firstOrNull { it.endpointId == endpointId }
+                                ?: NearbyPeer(endpointId, deviceName)
+                            if (connectedPeers.none { it.endpointId == endpointId }) {
+                                connectedPeers.add(peer)
+                            }
+                            connectionStatus = "Conectado con " + deviceName
+                        } else {
+                            connectedPeers.removeAll { it.endpointId == endpointId }
+                            connectionStatus = "Conexión interrumpida con " + deviceName
+                            transferRows.replaceAll { row ->
+                                if (row.peerName == deviceName && (row.status == "SENDING" || row.status == "RECEIVING")) {
+                                    row.copy(status = "PAUSED", updatedAt = System.currentTimeMillis())
+                                } else row
+                            }
+                        }
+                    }
+
+                    override fun onTransferChanged(record: TransferRecord) {
+                        val index = transferRows.indexOfFirst { it.id == record.id }
+                        if (index >= 0) transferRows[index] = record else transferRows.add(0, record)
+                    }
+
+                    override fun onFileReceived(record: TransferRecord) {
+                        val index = transferRows.indexOfFirst { it.id == record.id }
+                        if (index >= 0) transferRows[index] = record else transferRows.add(0, record)
+                    }
+
+                    override fun onError(message: String) {
+                        connectionStatus = message
+                        dialogTitle = "Conexión"
+                        dialogMessage = message
+                    }
+                }
+            )
+        }.getOrNull()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results.values.all { it }) {
+            engine?.start(pendingStrategy)
+            connectionStatus = "Buscando teléfonos cercanos…"
+        } else {
+            connectionStatus = "Necesitamos permisos de dispositivos cercanos para buscar teléfonos."
+            dialogTitle = "Permisos necesarios"
+            dialogMessage = "Permite el acceso a dispositivos cercanos para que RÁFAGA pueda encontrar otros teléfonos. No se usa esta información para determinar tu ubicación."
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        selectedFiles = uris
         if (uris.isNotEmpty()) {
-            dialogTitle = "Archivos preparados"
-            dialogMessage = uris.size.toString() + " archivo(s) seleccionados. Cuando conectemos el motor de transferencia, podrás elegir el dispositivo y enviarlos."
+            selectedFiles = uris
+            if (selectingApks) {
+                apkExecutor.execute {
+                    val result = apkInstaller.installSelected(uris)
+                    mainHandler.post {
+                        when (result) {
+                            is ApkInstallResult.NeedsPermission -> {
+                                dialogTitle = "Permitir instalaciones"
+                                dialogMessage = "Android necesita que autorices a RÁFAGA como fuente de instalación. Activa el permiso y vuelve a seleccionar el APK."
+                                context.startActivity(result.settingsIntent)
+                            }
+                            is ApkInstallResult.Ready -> {
+                                dialogTitle = "Preparando instalación"
+                                dialogMessage = "Conjunto validado para " + result.packageName + ". Android mostrará su confirmación de instalación."
+                            }
+                            is ApkInstallResult.Rejected -> {
+                                dialogTitle = "No se puede instalar"
+                                dialogMessage = result.reason
+                            }
+                        }
+                    }
+                }
+            } else {
+                dialogTitle = "Archivos preparados"
+                dialogMessage = uris.size.toString() + " archivo(s) seleccionados. Conecta con un dispositivo cercano y pulsa Enviar para comenzar."
+            }
         }
+        selectingApks = false
     }
+
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
             dialogTitle = "Carpeta seleccionada"
-            dialogMessage = "La carpeta quedó seleccionada. La lectura recursiva y el envío conservando sus subcarpetas se conectarán al motor de transferencias."
+            dialogMessage = "La carpeta quedó seleccionada. La lectura recursiva y el envío conservando sus subcarpetas se incorporarán al motor de carpetas."
         }
     }
 
     fun pickFiles(mime: String = "*/*") {
+        selectingApks = mime == "application/vnd.android.package-archive"
         filePicker.launch(arrayOf(mime))
+    }
+
+    fun startNearby(strategy: Strategy) {
+        val nearbyEngine = engine
+        if (nearbyEngine == null) {
+            connectionStatus = "Google Play Services no está disponible en este teléfono. Se necesita el transporte Wi-Fi Direct alternativo."
+            dialogTitle = "Compatibilidad del dispositivo"
+            dialogMessage = connectionStatus
+            return
+        }
+
+        val required = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            required += Manifest.permission.BLUETOOTH_ADVERTISE
+            required += Manifest.permission.BLUETOOTH_CONNECT
+            required += Manifest.permission.BLUETOOTH_SCAN
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            required += Manifest.permission.NEARBY_WIFI_DEVICES
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            required += Manifest.permission.ACCESS_FINE_LOCATION
+            required += Manifest.permission.ACCESS_COARSE_LOCATION
+        } else {
+            required += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+
+        val missing = required.filter {
+            context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        pendingStrategy = strategy
+        if (missing.isEmpty()) {
+            nearbyEngine.start(strategy)
+            connectionStatus = "Buscando teléfonos cercanos…"
+        } else {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    fun connectTo(peer: NearbyPeer) {
+        engine?.requestConnection(peer.endpointId)
+        connectionStatus = "Solicitando conexión con " + peer.name
+    }
+
+    fun sendSelectedFiles() {
+        val target = connectedPeers.firstOrNull()
+        if (target == null) {
+            dialogTitle = "Conecta un dispositivo"
+            dialogMessage = "Primero conecta con un teléfono cercano para enviar los archivos seleccionados."
+            return
+        }
+        if (selectedFiles.isEmpty()) {
+            dialogTitle = "Selecciona archivos"
+            dialogMessage = "Elige fotos, vídeos, música, documentos o APK antes de enviar."
+            return
+        }
+        engine?.sendUris(target.endpointId, selectedFiles)
+        connectionStatus = "Preparando " + selectedFiles.size + " archivo(s) para " + target.name
+    }
+
+    fun installReceivedApk(record: TransferRecord) {
+        if (record.localUri.isBlank()) return
+        val uri = Uri.parse(record.localUri)
+        apkExecutor.execute {
+            val result = apkInstaller.installSelected(listOf(uri))
+            mainHandler.post {
+                when (result) {
+                    is ApkInstallResult.NeedsPermission -> {
+                        dialogTitle = "Permitir instalaciones"
+                        dialogMessage = "Activa el permiso para permitir que RÁFAGA solicite la instalación y vuelve a tocar Instalar."
+                        context.startActivity(result.settingsIntent)
+                    }
+                    is ApkInstallResult.Ready -> {
+                        dialogTitle = "Preparando instalación"
+                        dialogMessage = "APK validado para " + result.packageName + ". Confirma la instalación en Android."
+                    }
+                    is ApkInstallResult.Rejected -> {
+                        dialogTitle = "APK no válido"
+                        dialogMessage = result.reason
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(engine) {
+        onDispose {
+            engine?.stopAll()
+            historyStore.close()
+            apkExecutor.shutdown()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Background)) {
@@ -190,6 +432,17 @@ private fun RafagaApp() {
                     onPickCategory = { pickFiles(it) },
                     onPickFolder = { folderPicker.launch(null) },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
+                    nearbyPeers = discoveredPeers,
+                    connectedPeers = connectedPeers,
+                    connectionStatus = connectionStatus,
+                    selectedCount = selectedFiles.size,
+                    receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
+                    onFindDevices = { startNearby(Strategy.P2P_POINT_TO_POINT) },
+                    onCreateGroup = { startNearby(Strategy.P2P_STAR) },
+                    onJoinGroup = { startNearby(Strategy.P2P_STAR) },
+                    onConnectPeer = { connectTo(it) },
+                    onSendSelected = { sendSelectedFiles() },
+                    onInstallReceivedApk = { installReceivedApk(it) },
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
@@ -197,6 +450,8 @@ private fun RafagaApp() {
                 )
                 RafagaTab.HISTORY -> HistoryContent(
                     selectedCount = selectedFiles.size,
+                    records = transferRows,
+                    onInstallApk = { installReceivedApk(it) },
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
@@ -240,6 +495,48 @@ private fun RafagaApp() {
                     dialogMessage = null
                 }) {
                     Text("Entendido", color = Cyan)
+                }
+            }
+        )
+    }
+
+    val authRequest = pendingConnection
+    if (authRequest != null) {
+        AlertDialog(
+            onDismissRequest = {
+                pendingConnectionResponse?.invoke(false)
+                pendingConnectionResponse = null
+                pendingConnection = null
+            },
+            containerColor = CardColor,
+            titleContentColor = TextMain,
+            textContentColor = TextMuted,
+            title = { Text("Verifica el dispositivo", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(authRequest.deviceName + " quiere conectarse a RÁFAGA.")
+                    Spacer(Modifier.height(12.dp))
+                    Text("Comprueba que este código coincida en ambos teléfonos:", color = TextMuted)
+                    Spacer(Modifier.height(8.dp))
+                    Text(authRequest.authenticationDigits, color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingConnectionResponse?.invoke(true)
+                    pendingConnectionResponse = null
+                    pendingConnection = null
+                }) {
+                    Text("Aceptar conexión", color = Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingConnectionResponse?.invoke(false)
+                    pendingConnectionResponse = null
+                    pendingConnection = null
+                }) {
+                    Text("Rechazar", color = Pink)
                 }
             }
         )
@@ -354,9 +651,20 @@ private fun HomeContent(
     onPickCategory: (String) -> Unit,
     onPickFolder: () -> Unit,
     onHistory: () -> Unit,
+    nearbyPeers: List<NearbyPeer>,
+    connectedPeers: List<NearbyPeer>,
+    connectionStatus: String,
+    selectedCount: Int,
+    receivedFiles: List<TransferRecord>,
+    onFindDevices: () -> Unit,
+    onCreateGroup: () -> Unit,
+    onJoinGroup: () -> Unit,
+    onConnectPeer: (NearbyPeer) -> Unit,
+    onSendSelected: () -> Unit,
+    onInstallReceivedApk: (TransferRecord) -> Unit,
     onDialog: (String, String) -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val internal = remember { readStorage(Environment.getDataDirectory().absolutePath) }
     val sdPath = remember { context.getExternalFilesDirs(null).drop(1).firstOrNull { it != null }?.absolutePath }
     val sd = remember(sdPath) { sdPath?.let { readStorage(it) } }
@@ -370,12 +678,8 @@ private fun HomeContent(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         GroupActions(
-            onCreate = {
-                onDialog("Crear grupo", "Podrás crear una sala, compartir un código o QR y controlar quién se une. El motor de grupos se implementará sobre la conexión local.")
-            },
-            onJoin = {
-                onDialog("Unirse a grupo", "Aquí podrás introducir un código o escanear el QR del anfitrión para entrar a una transferencia grupal.")
-            }
+            onCreate = onCreateGroup,
+            onJoin = onJoinGroup
         )
 
         SectionCard {
@@ -389,18 +693,70 @@ private fun HomeContent(
                     color = TextMain,
                     fontSize = 15.sp,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                        onDialog("Dispositivos en la red", "Aquí aparecerán los teléfonos RÁFAGA conectados a la misma red y los dispositivos disponibles para enlazar.")
+                        onDialog("Dispositivos cercanos", connectionStatus)
                     }.padding(4.dp)
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(connectionStatus, color = TextMuted, fontSize = 11.sp)
+            Spacer(Modifier.height(12.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 OutlinedPillButton(
                     text = "Buscar y conectar a PC & Mac",
-                    onClick = {
-                        onDialog("Conectar con PC y Mac", "La conexión entre teléfonos y ordenadores se añadirá después de completar el motor local de transferencias.")
-                    }
+                    onClick = onFindDevices
                 )
+            }
+
+            if (nearbyPeers.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                nearbyPeers.forEach { peer ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RafagaIcon("phone", color = Cyan, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            peer.name,
+                            color = TextMain,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val connected = connectedPeers.any { it.endpointId == peer.endpointId }
+                        Text(
+                            if (connected) "Conectado" else "Conectar",
+                            color = if (connected) Green else Cyan,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !connected) { onConnectPeer(peer) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Los teléfonos RÁFAGA que estén buscando aparecerán aquí.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (selectedCount > 0) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(selectedCount.toString() + " archivo(s) seleccionados", color = TextMain, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("Enviar  →", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSendSelected)
+                        .padding(horizontal = 10.dp, vertical = 7.dp))
+                }
             }
         }
 
@@ -416,7 +772,7 @@ private fun HomeContent(
                 FileCategory("Galería", "image", Green) { onPickCategory("image/*") }
                 FileCategory("Video", "video", Purple) { onPickCategory("video/*") }
                 FileCategory("Música", "music", Pink) { onPickCategory("audio/*") }
-                FileCategory("App", "apps", Color(0xFF25C9DE)) { onPickCategory("application/*") }
+                FileCategory("App", "apps", Color(0xFF25C9DE)) { onPickCategory("application/vnd.android.package-archive") }
             }
             Spacer(Modifier.height(18.dp))
             StorageLine(
@@ -453,20 +809,31 @@ private fun HomeContent(
         SectionCard {
             Text("Archivos recibidos", color = TextMain, fontSize = 17.sp)
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(58.dp).background(Color(0xFF3A2730), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
+            val latest = receivedFiles.take(3)
+            if (latest.isEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RafagaIcon("file", color = Pink, modifier = Modifier.size(29.dp))
+                    Box(
+                        modifier = Modifier.size(58.dp).background(Color(0xFF3A2730), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RafagaIcon("file", color = Pink, modifier = Modifier.size(29.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Aún no hay archivos", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Las imágenes, vídeos y APK que recibas aparecerán aquí.", color = TextMuted, fontSize = 11.sp)
+                    }
                 }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Aún no hay archivos", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text("Los archivos que recibas aparecerán aquí.", color = TextMuted, fontSize = 11.sp)
+            } else {
+                latest.forEach { record ->
+                    TransferRecordCard(
+                        record = record,
+                        compact = true,
+                        onInstall = { onInstallReceivedApk(record) }
+                    )
                 }
             }
             Box(
@@ -783,9 +1150,19 @@ private fun TransferredCategory(label: String, icon: String, color: Color) {
 @Composable
 private fun HistoryContent(
     selectedCount: Int,
+    records: List<TransferRecord>,
+    onInstallApk: (TransferRecord) -> Unit,
     onDialog: (String, String) -> Unit
 ) {
     var filter by remember { mutableStateOf("Todos") }
+    val filtered = records.filter { record ->
+        when (filter) {
+            "Enviados" -> record.direction == "SENT"
+            "Recibidos" -> record.direction == "RECEIVED"
+            else -> true
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -794,7 +1171,7 @@ private fun HistoryContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Historial de transferencias", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Aquí se guardarán los envíos y recepciones, incluidos los que puedas reanudar.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+        Text("Envíos, recepciones, progreso y transferencias que puedas reanudar.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
         Row(
             modifier = Modifier.fillMaxWidth().background(CardSoft, CircleShape).padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -813,38 +1190,180 @@ private fun HistoryContent(
                 }
             }
         }
-        SectionCard {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(modifier = Modifier.size(78.dp).background(Color(0xFF282A38), CircleShape), contentAlignment = Alignment.Center) {
-                        RafagaIcon("history", color = Color(0xFF8E88F7), modifier = Modifier.size(42.dp), stroke = 1.8f)
-                    }
-                    Spacer(Modifier.height(13.dp))
-                    Text("Todavía no hay transferencias", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(5.dp))
-                    Text("Cuando envíes o recibas archivos, aparecerán aquí.", color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                    if (selectedCount > 0) {
-                        Spacer(Modifier.height(9.dp))
-                        Text(selectedCount.toString() + " archivo(s) seleccionados, aún sin enviar.", color = Cyan, fontSize = 11.sp)
+
+        if (filtered.isEmpty()) {
+            SectionCard {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(modifier = Modifier.size(78.dp).background(Color(0xFF282A38), CircleShape), contentAlignment = Alignment.Center) {
+                            RafagaIcon("history", color = Color(0xFF8E88F7), modifier = Modifier.size(42.dp), stroke = 1.8f)
+                        }
+                        Spacer(Modifier.height(13.dp))
+                        Text("Todavía no hay transferencias", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Cuando envíes o recibas archivos, aparecerán aquí.", color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        if (selectedCount > 0) {
+                            Spacer(Modifier.height(9.dp))
+                            Text(selectedCount.toString() + " archivo(s) seleccionados, aún sin enviar.", color = Cyan, fontSize = 11.sp)
+                        }
                     }
                 }
             }
+        } else {
+            filtered.forEach { record ->
+                TransferRecordCard(
+                    record = record,
+                    compact = false,
+                    onInstall = { onInstallApk(record) }
+                )
+            }
         }
+
         SectionCard {
             Text("Continuidad de transferencias", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(8.dp))
-            Text("RÁFAGA conservará el progreso confirmado para que una conexión interrumpida pueda reanudarse sin volver a transferir los bloques completos.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("El historial guarda el estado y el progreso para identificar envíos interrumpidos. La reanudación automática entre sesiones se está conectando al transporte.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "Cómo funcionará",
                 color = Cyan,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable {
-                    onDialog("Reanudar transferencias", "Guardaremos el identificador de cada envío y los bloques confirmados en ambos teléfonos. Al reconectar, se transmitirán únicamente los bloques que falten.")
+                    onDialog("Reanudar transferencias", "RÁFAGA guardará el identificador del envío y los bytes confirmados. Cuando los teléfonos vuelvan a conectarse, continuará desde el punto registrado, sin empezar desde cero.")
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransferRecordCard(
+    record: TransferRecord,
+    compact: Boolean,
+    onInstall: () -> Unit
+) {
+    val isApk = record.mimeType == "application/vnd.android.package-archive" ||
+        record.name.endsWith(".apk", ignoreCase = true)
+    val statusLabel = when (record.status) {
+        "COMPLETED" -> "Completado"
+        "SENDING" -> "Enviando"
+        "RECEIVING" -> "Recibiendo"
+        "PAUSED" -> "En pausa"
+        "INTERRUPTED" -> "Interrumpido"
+        else -> record.status
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = if (compact) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FileThumbnail(record = record, modifier = Modifier.size(if (compact) 54.dp else 66.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                record.name,
+                color = TextMain,
+                fontSize = if (compact) 13.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                (if (record.direction == "RECEIVED") "Recibido" else "Enviado") +
+                    " · " + formatBytes(record.transferredBytes) + "/" + formatBytes(record.totalBytes),
+                color = TextMuted,
+                fontSize = 10.sp
+            )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(4.dp)
+                    .background(Color(0xFF444444), RoundedCornerShape(4.dp))
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(record.progress).height(4.dp)
+                        .background(if (record.status == "COMPLETED") Green else Cyan, RoundedCornerShape(4.dp))
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                statusLabel + if (record.bytesPerSecond > 0L) " · " + formatBytes(record.bytesPerSecond) + "/s" else "",
+                color = if (record.status == "COMPLETED") Green else TextMuted,
+                fontSize = 10.sp
+            )
+            if (isApk && record.direction == "RECEIVED" && record.status == "COMPLETED") {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Revisar e instalar APK  →",
+                    color = Cyan,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable(onClick = onInstall)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileThumbnail(record: TransferRecord, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val isPreviewable = record.mimeType.startsWith("image/") || record.mimeType.startsWith("video/")
+    val bitmapState = produceState<Bitmap?>(initialValue = null, key1 = record.localUri, key2 = record.mimeType) {
+        if (isPreviewable && record.localUri.isNotBlank()) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(record.localUri)
+                    if (uri.scheme == "file") {
+                        val file = File(uri.path ?: return@runCatching null)
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            if (record.mimeType.startsWith("video/")) {
+                                ThumbnailUtils.createVideoThumbnail(file, Size(160, 160), null)
+                            } else {
+                                ThumbnailUtils.createImageThumbnail(file, Size(160, 160), null)
+                            }
+                        } else null
+                    } else if (Build.VERSION.SDK_INT >= 29) {
+                        context.contentResolver.loadThumbnail(uri, Size(160, 160), null)
+                    } else null
+                }.getOrNull()
+            }
+        }
+    }
+
+    val bitmap = bitmapState.value
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = record.name,
+            modifier = modifier.clip(RoundedCornerShape(9.dp))
+        )
+    } else {
+        val tint = when {
+            record.mimeType.startsWith("image/") -> Green
+            record.mimeType.startsWith("video/") -> Purple
+            record.mimeType.startsWith("audio/") -> Pink
+            record.name.endsWith(".apk", ignoreCase = true) -> Color(0xFF25C9DE)
+            else -> Color(0xFF6C7B91)
+        }
+        Box(
+            modifier = modifier.background(tint.copy(alpha = 0.18f), RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            RafagaIcon(
+                when {
+                    record.mimeType.startsWith("image/") -> "image"
+                    record.mimeType.startsWith("video/") -> "video"
+                    record.mimeType.startsWith("audio/") -> "music"
+                    record.name.endsWith(".apk", ignoreCase = true) -> "apps"
+                    else -> "file"
+                },
+                color = tint,
+                modifier = Modifier.size(29.dp),
+                stroke = 1.9f
             )
         }
     }
