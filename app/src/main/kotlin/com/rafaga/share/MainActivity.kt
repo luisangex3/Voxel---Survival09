@@ -423,6 +423,37 @@ private fun RafagaApp() {
         connectionStatus = "Enviando " + selectedFiles.size + " archivo(s) a " + connectedPeers.size + " dispositivo(s)"
     }
 
+    fun pauseTransfer(record: TransferRecord) {
+        engine?.pauseTransfer(record.id)
+    }
+
+    fun resumeTransfer(record: TransferRecord) {
+        if (record.sourceUri.isBlank()) {
+            dialogTitle = "No se puede reanudar"
+            dialogMessage = "El archivo original ya no está disponible. Selecciónalo otra vez para crear un nuevo envío."
+            return
+        }
+
+        val peer = connectedPeers.firstOrNull { it.name == record.peerName }
+        if (peer == null) {
+            selectedTab = RafagaTab.HOME
+            startNearby(Strategy.P2P_POINT_TO_POINT)
+            dialogTitle = "Reconectando dispositivo"
+            dialogMessage = "Conecta con " + record.peerName + ". Cuando vuelva a estar conectado, RÁFAGA podrá continuar desde el último bloque confirmado."
+            return
+        }
+
+        val source = runCatching { Uri.parse(record.sourceUri) }.getOrNull()
+        if (source == null) {
+            dialogTitle = "Archivo de origen no disponible"
+            dialogMessage = "Selecciona nuevamente el archivo original. El receptor conservará los bloques que ya recibió."
+            return
+        }
+
+        engine?.sendUris(peer.endpointId, listOf(source))
+        connectionStatus = "Reanudando " + record.name + " con " + peer.name
+    }
+
     fun installReceivedApk(record: TransferRecord) {
         if (record.localUri.isBlank()) return
         val uri = Uri.parse(record.localUri)
@@ -504,6 +535,8 @@ private fun RafagaApp() {
                     selectedCount = selectedFiles.size,
                     records = transferRows,
                     onInstallApk = { installReceivedApk(it) },
+                    onPause = { pauseTransfer(it) },
+                    onResume = { resumeTransfer(it) },
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
@@ -1205,6 +1238,8 @@ private fun HistoryContent(
     selectedCount: Int,
     records: List<TransferRecord>,
     onInstallApk: (TransferRecord) -> Unit,
+    onPause: (TransferRecord) -> Unit,
+    onResume: (TransferRecord) -> Unit,
     onDialog: (String, String) -> Unit
 ) {
     var filter by remember { mutableStateOf("Todos") }
@@ -1270,7 +1305,9 @@ private fun HistoryContent(
                 TransferRecordCard(
                     record = record,
                     compact = false,
-                    onInstall = { onInstallApk(record) }
+                    onInstall = { onInstallApk(record) },
+                    onPause = { onPause(record) },
+                    onResume = { onResume(record) }
                 )
             }
         }
@@ -1278,14 +1315,14 @@ private fun HistoryContent(
         SectionCard {
             Text("Continuidad de transferencias", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(8.dp))
-            Text("El historial guarda el estado y el progreso para identificar envíos interrumpidos. La reanudación automática entre sesiones se está conectando al transporte.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("Cada bloque confirmado queda guardado. Si la conexión se interrumpe, puedes pausar y reanudar el envío; al reconectar, RÁFAGA vuelve a consultar cuánto conserva el otro teléfono y continúa desde ahí.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "Cómo funcionará",
                 color = Cyan,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable {
-                    onDialog("Reanudar transferencias", "RÁFAGA guardará el identificador del envío y los bytes confirmados. Cuando los teléfonos vuelvan a conectarse, continuará desde el punto registrado, sin empezar desde cero.")
+                    onDialog("Reanudar transferencias", "El teléfono receptor conserva un archivo parcial y su tamaño real. Al reanudar, RÁFAGA negocia ese offset y vuelve a enviar solo los bloques que faltan. Android debe permitir que la app vuelva a ejecutarse y leer el archivo original.")
                 }
             )
         }
@@ -1296,7 +1333,9 @@ private fun HistoryContent(
 private fun TransferRecordCard(
     record: TransferRecord,
     compact: Boolean,
-    onInstall: () -> Unit
+    onInstall: () -> Unit,
+    onPause: () -> Unit = {},
+    onResume: () -> Unit = {}
 ) {
     val isApk = record.mimeType == "application/vnd.android.package-archive" ||
         record.name.endsWith(".apk", ignoreCase = true) ||
@@ -1304,8 +1343,11 @@ private fun TransferRecordCard(
         record.name.endsWith(".xapk", ignoreCase = true)
     val statusLabel = when (record.status) {
         "COMPLETED" -> "Completado"
+        "WAITING" -> "En cola"
+        "NEGOTIATING" -> "Preparando conexión"
         "SENDING" -> "Enviando"
         "RECEIVING" -> "Recibiendo"
+        "VERIFYING" -> "Verificando archivo"
         "PAUSED" -> "En pausa"
         "INTERRUPTED" -> "Interrumpido"
         else -> record.status
@@ -1349,6 +1391,29 @@ private fun TransferRecordCard(
                 color = if (record.status == "COMPLETED") Green else TextMuted,
                 fontSize = 10.sp
             )
+            if (!compact && record.direction == "SENT" &&
+                record.status in setOf("WAITING", "NEGOTIATING", "SENDING")
+            ) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Pausar transferencia",
+                    color = Pink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable(onClick = onPause)
+                )
+            } else if (!compact && record.direction == "SENT" &&
+                record.status in setOf("PAUSED", "INTERRUPTED")
+            ) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Reanudar transferencia  →",
+                    color = Cyan,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable(onClick = onResume)
+                )
+            }
             if (isApk && record.direction == "RECEIVED" && record.status == "COMPLETED") {
                 Spacer(Modifier.height(5.dp))
                 Text(
