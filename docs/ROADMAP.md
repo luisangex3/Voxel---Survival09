@@ -1,51 +1,65 @@
 # RÁFAGA development roadmap
 
 ## Stage 0 — Android foundation
-- [x] Create Kotlin + Jetpack Compose Android project.
-- [x] Add initial navigation shell and file/folder pickers.
-- [x] Add GitHub Actions debug build workflow.
-- [ ] Verify the first APK build on CI and a physical Android device.
+- [x] Kotlin + Jetpack Compose Android app shell.
+- [x] Reference-inspired Home / History / Profile UI.
+- [x] GitHub Actions debug APK build.
+- [x] File and folder pickers.
 
-## Stage 1 — Connection and throughput prototype
-- [ ] Evaluate Android Wi-Fi Direct and Nearby Connections on target devices.
-- [ ] Implement peer discovery, pairing, connection lifecycle, and explicit receive approval.
-- [ ] Build a streaming transport with bounded buffers.
-- [ ] Measure throughput, latency, battery use, and reliability on multiple phone models.
-- [ ] Add a repeatable benchmark with large files and many small files.
+## Stage 1 — Nearby connection prototype
+- [x] Nearby Connections dependency and Android permission flow.
+- [x] Peer discovery, connection request and shared authentication digits.
+- [x] Point-to-point and star group connection modes.
+- [x] Transfer selected files to one or more connected peers.
+- [ ] Add a native Wi-Fi Direct / local socket fallback for phones without Google Play Services.
+- [ ] Test same-room discovery and reconnect behavior across multiple manufacturers.
 
-## Stage 2 — Reliable transfers
-- [ ] Transfer metadata handshake and stable transfer IDs.
-- [ ] Chunk-based transfer with per-chunk acknowledgement and hash.
-- [ ] Persist sender and receiver state.
-- [ ] Resume missing chunks after app restart, device reconnect, or temporary link loss.
-- [ ] Verify final file hash before marking a transfer complete.
-- [ ] Handle low storage, cancellation, duplicate requests, and partial cleanup.
+## Stage 2 — Reliable, adaptive transfers
+- [x] Stable transfer IDs and SQLite transfer history.
+- [x] Receiver-acknowledged chunks with SHA-256 verification.
+- [x] Persist receiver partial files and confirmed offsets.
+- [x] Resume from the receiver's real partial-file length after reconnect.
+- [x] Stream source files sequentially rather than repeatedly reading from byte zero.
+- [x] Adjust chunk size using device memory class and observed transfer rate.
+- [ ] Add a manual Pause / Resume control.
+- [ ] Add bounded retry/backoff for failed chunks and control messages.
+- [ ] Add whole-file digest verification and corruption recovery tests.
+- [ ] Measure throughput, latency, battery use and thermal throttling on physical devices.
 
-## Stage 3 — Folder sharing
-- [ ] Traverse user-selected directory trees through Storage Access Framework.
-- [ ] Preserve relative paths and nested folders.
-- [ ] Handle empty directories, duplicate names, and partial folder resume.
-- [ ] Show folder-level and per-file progress.
+## Stage 3 — Professional received-file handling
+- [x] Transfer history rows with file type, progress, status and measured speed.
+- [x] Image / video thumbnails in the history.
+- [x] Save received images, videos and audio into Android MediaStore categories on Android 10+.
+- [x] Keep non-media files in a RÁFAGA Downloads location.
+- [ ] Add quick-open / share actions and richer thumbnail handling.
+- [ ] Add storage-quota checks, duplicate handling and cleanup controls.
 
-## Stage 4 — Group sharing
-- [ ] Local group creation and QR/code invitations.
-- [ ] Star topology with host and participant roles.
-- [ ] Independent per-recipient progress and resume state.
+## Stage 4 — Folder sharing and groups
+- [ ] Recursively traverse user-selected folders through Storage Access Framework.
+- [ ] Preserve relative paths, nested folders and empty directories.
+- [ ] Group folder manifests and per-file resume state.
+- [x] Star topology connection roles: host advertises, participants discover.
+- [x] Independent per-recipient transfer queues and progress.
+- [ ] Group invitation by QR / short code.
 - [ ] Host controls: approve, remove, block, close room.
-- [ ] Prevent removed participants from reconnecting to the same session.
-- [ ] Define behavior when the group host disconnects.
+- [ ] Host-loss behavior and recovery policy.
 
 ## Stage 5 — Android package assistant
-- [ ] Inspect APK manifest metadata safely.
-- [ ] Recognize base APK and split APK sets.
-- [ ] Validate package name, version, signing certificate, and split compatibility.
-- [ ] Transfer related OBB files when accessible.
-- [ ] Install APK sets through PackageInstaller with Android user confirmation.
-- [ ] Explain Android/data and Android/obb access restrictions clearly.
-- [ ] Optional, user-authorized Shizuku integration for supported advanced file operations.
+- [x] Inspect individual APK metadata.
+- [x] Validate package name, version and signer consistency.
+- [x] Accept APK, APKS and XAPK containers and extract APK/OBB entries with size/path limits.
+- [x] Install base APK and split APK sets through PackageInstaller.
+- [x] Use Android's user-confirmed installation flow.
+- [x] Preserve extracted OBB files in RÁFAGA's app storage.
+- [ ] Add an OBB placement assistant for locations Android allows the user to grant.
+- [ ] Test real split package samples and malformed archives.
+- [ ] Explain that Android/data and Android/obb access varies by Android version and user grants.
 
-## Stage 6 — Polish and release
-- [ ] Transfer history, notifications, and background execution policy.
-- [ ] Security review and fuzz tests for incoming metadata and archives.
-- [ ] Accessibility, translations, and low-end phone optimization.
-- [ ] Release signing and reproducible release workflow.
+## Stage 6 — Release quality
+- [ ] Notifications and a foreground transfer service for long-running work.
+- [ ] Restore transfer state after process restart and gracefully handle force-stop.
+- [ ] Security review and fuzz tests for incoming manifests and archives.
+- [ ] Accessibility, translations and low-end device profiling.
+- [ ] Release signing, automated release workflow and reproducible builds.
+
+**Verification note:** CI compilation is not a substitute for testing two or more real Android phones. Transfer speeds and resume correctness must be benchmarked on devices before setting performance claims.
