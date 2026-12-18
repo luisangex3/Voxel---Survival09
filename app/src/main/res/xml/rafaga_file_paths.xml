@@ -6,4 +6,7 @@
     <files-path
         name="rafaga_received_internal"
         path="Rafaga/Received/" />
+    <cache-path
+        name="rafaga_shared_cache"
+        path="shared/" />
 </paths>
