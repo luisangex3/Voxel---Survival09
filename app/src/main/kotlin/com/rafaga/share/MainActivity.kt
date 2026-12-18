@@ -1,6 +1,8 @@
 package com.rafaga.share
 
 import android.net.Uri
+import android.content.ClipData
+import android.content.Intent
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import com.google.android.gms.nearby.connection.Strategy
 import com.rafaga.share.installer.ApkInstallResult
 import com.rafaga.share.installer.ApkPackageInstaller
@@ -484,6 +487,64 @@ private fun RafagaApp() {
         }
     }
 
+    fun shareableUri(record: TransferRecord): Uri? {
+        if (record.localUri.isBlank()) return null
+        return runCatching {
+            val stored = Uri.parse(record.localUri)
+            if (stored.scheme == "file") {
+                val path = stored.path ?: return null
+                FileProvider.getUriForFile(
+                    context,
+                    context.packageName + ".fileprovider",
+                    File(path)
+                )
+            } else {
+                stored
+            }
+        }.getOrNull()
+    }
+
+    fun openReceivedFile(record: TransferRecord) {
+        val uri = shareableUri(record)
+        if (uri == null) {
+            dialogTitle = "Archivo no disponible"
+            dialogMessage = "No se pudo localizar el archivo recibido."
+            return
+        }
+        try {
+            val type = record.mimeType.takeIf { it.isNotBlank() } ?: "*/*"
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, type)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(viewIntent, "Abrir archivo"))
+        } catch (_: Exception) {
+            dialogTitle = "No hay una aplicación compatible"
+            dialogMessage = "No encontramos una aplicación que pueda abrir este archivo. Puedes compartirlo con otra app."
+        }
+    }
+
+    fun shareReceivedFile(record: TransferRecord) {
+        val uri = shareableUri(record)
+        if (uri == null) {
+            dialogTitle = "Archivo no disponible"
+            dialogMessage = "No se pudo localizar el archivo recibido."
+            return
+        }
+        try {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = record.mimeType.takeIf { it.isNotBlank() } ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(context.contentResolver, record.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Compartir archivo"))
+        } catch (_: Exception) {
+            dialogTitle = "No se pudo compartir"
+            dialogMessage = "No pudimos abrir el menú para compartir este archivo."
+        }
+    }
+
     DisposableEffect(engine) {
         onDispose {
             engine?.stopAll()
@@ -526,6 +587,8 @@ private fun RafagaApp() {
                     onConnectPeer = { connectTo(it) },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
+                    onOpenReceivedFile = { openReceivedFile(it) },
+                    onShareReceivedFile = { shareReceivedFile(it) },
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
@@ -535,6 +598,8 @@ private fun RafagaApp() {
                     selectedCount = selectedFiles.size,
                     records = transferRows,
                     onInstallApk = { installReceivedApk(it) },
+                    onOpenFile = { openReceivedFile(it) },
+                    onShareFile = { shareReceivedFile(it) },
                     onPause = { pauseTransfer(it) },
                     onResume = { resumeTransfer(it) },
                     onDialog = { title, message ->
@@ -748,6 +813,8 @@ private fun HomeContent(
     onConnectPeer: (NearbyPeer) -> Unit,
     onSendSelected: () -> Unit,
     onInstallReceivedApk: (TransferRecord) -> Unit,
+    onOpenReceivedFile: (TransferRecord) -> Unit,
+    onShareReceivedFile: (TransferRecord) -> Unit,
     onDialog: (String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -918,7 +985,9 @@ private fun HomeContent(
                     TransferRecordCard(
                         record = record,
                         compact = true,
-                        onInstall = { onInstallReceivedApk(record) }
+                        onInstall = { onInstallReceivedApk(record) },
+                        onOpen = { onOpenReceivedFile(record) },
+                        onShare = { onShareReceivedFile(record) }
                     )
                 }
             }
@@ -1238,6 +1307,8 @@ private fun HistoryContent(
     selectedCount: Int,
     records: List<TransferRecord>,
     onInstallApk: (TransferRecord) -> Unit,
+    onOpenFile: (TransferRecord) -> Unit,
+    onShareFile: (TransferRecord) -> Unit,
     onPause: (TransferRecord) -> Unit,
     onResume: (TransferRecord) -> Unit,
     onDialog: (String, String) -> Unit
@@ -1306,6 +1377,8 @@ private fun HistoryContent(
                     record = record,
                     compact = false,
                     onInstall = { onInstallApk(record) },
+                    onOpen = { onOpenFile(record) },
+                    onShare = { onShareFile(record) },
                     onPause = { onPause(record) },
                     onResume = { onResume(record) }
                 )
@@ -1335,7 +1408,9 @@ private fun TransferRecordCard(
     compact: Boolean,
     onInstall: () -> Unit,
     onPause: () -> Unit = {},
-    onResume: () -> Unit = {}
+    onResume: () -> Unit = {},
+    onOpen: () -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     val isApk = record.mimeType == "application/vnd.android.package-archive" ||
         record.name.endsWith(".apk", ignoreCase = true) ||
@@ -1414,15 +1489,33 @@ private fun TransferRecordCard(
                     modifier = Modifier.clickable(onClick = onResume)
                 )
             }
-            if (isApk && record.direction == "RECEIVED" && record.status == "COMPLETED") {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "Revisar e instalar paquete  →",
-                    color = Cyan,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable(onClick = onInstall)
-                )
+            if (record.direction == "RECEIVED" && record.status == "COMPLETED" && record.localUri.isNotBlank()) {
+                Spacer(Modifier.height(7.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "Abrir",
+                        color = Cyan,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable(onClick = onOpen)
+                    )
+                    Text(
+                        "Compartir",
+                        color = Color(0xFFB6B0FF),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable(onClick = onShare)
+                    )
+                    if (isApk) {
+                        Text(
+                            "Instalar",
+                            color = Green,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable(onClick = onInstall)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1571,7 +1664,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "info",
                 title = "Acerca de RÁFAGA",
-                subtitle = "Versión 0.3.0 · CS Studios",
+                subtitle = "Versión 0.4.0 · CS Studios",
                 onClick = { onDialog("Acerca de RÁFAGA", "RÁFAGA es una aplicación para compartir archivos entre dispositivos cercanos. Desarrollada como proyecto independiente.") }
             )
         }
