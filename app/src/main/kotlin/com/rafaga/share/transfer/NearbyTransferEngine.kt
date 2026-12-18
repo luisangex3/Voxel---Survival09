@@ -1,10 +1,15 @@
 package com.rafaga.share.transfer
 
+import android.app.ActivityManager
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
@@ -21,10 +26,16 @@ import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import kotlin.math.min
 
 data class NearbyPeer(val endpointId: String, val name: String)
 
@@ -45,11 +56,18 @@ interface NearbyTransferListener {
 }
 
 /**
- * Nearby Connections provides an encrypted offline peer link using the radios available
- * on each device. The app still authenticates the user-visible digits before accepting.
+ * Nearby Connections transport with receiver-acknowledged chunks.
  *
- * Keep the manager replaceable: phones without compatible Google Play services need
- * the native Wi-Fi Direct / local-network adapter as a fallback.
+ * A byte offset is advanced only after the receiver:
+ * 1. validates the chunk SHA-256,
+ * 2. writes it at the expected offset,
+ * 3. fsyncs the partial file,
+ * 4. persists the new offset in SQLite,
+ * 5. sends an ACK to the sender.
+ *
+ * This makes the partial file—not a transient UI percentage—the recovery source of truth.
+ * A native Wi-Fi Direct transport is still needed for Android devices without Google Play
+ * Services; the public API is kept behind this class so another transport can be added.
  */
 class NearbyTransferEngine(
     context: Context,
@@ -59,33 +77,74 @@ class NearbyTransferEngine(
     private val appContext = context.applicationContext
     private val client: ConnectionsClient = Nearby.getConnectionsClient(appContext)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val io = Executors.newFixedThreadPool(2)
+    private val io = Executors.newFixedThreadPool(3)
 
     private val peers = ConcurrentHashMap<String, String>()
     private val connected = ConcurrentHashMap.newKeySet<String>()
-    private val outgoingByPayload = ConcurrentHashMap<Long, TransferRecord>()
-    private val incomingByPayload = ConcurrentHashMap<Long, Payload>()
-    private val incomingMetadata = ConcurrentHashMap<Long, IncomingMeta>()
-    private val completedIncoming = ConcurrentHashMap.newKeySet<Long>()
-    private val openDescriptors = ConcurrentHashMap<Long, android.os.ParcelFileDescriptor>()
-    private val lastProgress = ConcurrentHashMap<Long, Pair<Long, Long>>()
 
-    private data class IncomingMeta(
+    private data class OutgoingTransfer(
+        val endpointId: String,
+        val id: String,
+        val sourceUri: Uri,
+        val name: String,
+        val mimeType: String,
+        val totalBytes: Long,
+        var offset: Long,
+        var chunkBytes: Int,
+        var lastChunkLength: Int = 0,
+        var lastChunkStartedAt: Long = 0L,
+        var bytesPerSecond: Long = 0L,
+        var waitingForAck: Boolean = false,
+        var record: TransferRecord,
+        val tuner: AdaptiveTransferTuner
+    )
+
+    private data class OutgoingChunk(
         val transferId: String,
+        val temporaryFile: File,
+        val descriptor: ParcelFileDescriptor
+    )
+
+    private data class IncomingTransfer(
+        val endpointId: String,
+        val id: String,
         val name: String,
         val mimeType: String,
         val totalBytes: Long,
         val peerName: String,
-        val resumeOffset: Long
+        val partialFile: File?,
+        var record: TransferRecord,
+        val alreadyCompleted: Boolean = false
     )
+
+    private data class IncomingChunkMeta(
+        val endpointId: String,
+        val transferId: String,
+        val offset: Long,
+        val length: Int,
+        val sha256: String
+    )
+
+    private val outgoingQueues = ConcurrentHashMap<String, ConcurrentLinkedQueue<OutgoingTransfer>>()
+    private val activeOutgoing = ConcurrentHashMap<String, OutgoingTransfer>()
+    private val outgoingById = ConcurrentHashMap<String, OutgoingTransfer>()
+    private val outgoingPayloads = ConcurrentHashMap<Long, OutgoingChunk>()
+
+    private val incomingTransfers = ConcurrentHashMap<String, IncomingTransfer>()
+    private val incomingChunkMetaByPayload = ConcurrentHashMap<Long, IncomingChunkMeta>()
+    private val incomingFileByPayload = ConcurrentHashMap<Long, Payload>()
+    private val completedIncomingPayloads = ConcurrentHashMap.newKeySet<Long>()
+    private val committingIncomingPayloads = ConcurrentHashMap.newKeySet<Long>()
+
+    private val queueLock = Any()
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             when (payload.type) {
-                Payload.Type.BYTES -> receiveMetadata(endpointId, payload)
+                Payload.Type.BYTES -> receiveControl(endpointId, payload)
                 Payload.Type.FILE -> {
-                    incomingByPayload[payload.id] = payload
-                    maybeFinishIncoming(payload.id)
+                    incomingFileByPayload[payload.id] = payload
+                    maybeCommitChunk(payload.id)
                 }
                 else -> {
                     payload.close()
@@ -95,82 +154,52 @@ class NearbyTransferEngine(
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
-            val payloadId = update.payloadId
-            val outgoing = outgoingByPayload[payloadId]
-            if (outgoing != null) {
-                val now = System.currentTimeMillis()
-                val previous = lastProgress[payloadId]
-                val currentBytes = update.bytesTransferred
-                val speed = if (previous != null && now > previous.second) {
-                    ((currentBytes - previous.first).coerceAtLeast(0L) * 1000L) / (now - previous.second)
-                } else 0L
-                lastProgress[payloadId] = currentBytes to now
-
-                val status = when (update.status) {
-                    PayloadTransferUpdate.Status.SUCCESS -> "COMPLETED"
+            val outgoingChunk = outgoingPayloads[update.payloadId]
+            if (outgoingChunk != null) {
+                val transfer = outgoingById[outgoingChunk.transferId]
+                when (update.status) {
+                    PayloadTransferUpdate.Status.IN_PROGRESS -> {
+                        if (transfer != null) {
+                            val transient = transfer.record.copy(
+                                transferredBytes = (transfer.offset + update.bytesTransferred)
+                                    .coerceAtMost(transfer.totalBytes),
+                                status = "SENDING",
+                                updatedAt = System.currentTimeMillis()
+                            )
+                            post { listener.onTransferChanged(transient) }
+                        }
+                    }
+                    PayloadTransferUpdate.Status.SUCCESS -> {
+                        outgoingPayloads.remove(update.payloadId)
+                        closeOutgoingChunk(outgoingChunk)
+                        // Do not advance durable progress here. Wait for the receiver's ACK.
+                    }
                     PayloadTransferUpdate.Status.FAILURE,
-                    PayloadTransferUpdate.Status.CANCELED -> "PAUSED"
-                    else -> "SENDING"
-                }
-                val changed = outgoing.copy(
-                    transferredBytes = (outgoing.transferredBytes + currentBytes).coerceAtMost(outgoing.totalBytes),
-                    status = status,
-                    updatedAt = now,
-                    bytesPerSecond = speed
-                )
-                history.upsert(changed)
-                post { listener.onTransferChanged(changed) }
-
-                if (update.status != PayloadTransferUpdate.Status.IN_PROGRESS) {
-                    outgoingByPayload.remove(payloadId)
-                    lastProgress.remove(payloadId)
-                    openDescriptors.remove(payloadId)?.close()
+                    PayloadTransferUpdate.Status.CANCELED -> {
+                        outgoingPayloads.remove(update.payloadId)
+                        closeOutgoingChunk(outgoingChunk)
+                        if (transfer != null) pauseOutgoing(transfer, "La conexión se interrumpió durante un bloque.")
+                    }
                 }
             }
 
-            val incomingMeta = incomingMetadata[payloadId]
-            if (incomingMeta != null) {
-                val status = when (update.status) {
-                    PayloadTransferUpdate.Status.SUCCESS -> "COMPLETED"
-                    PayloadTransferUpdate.Status.FAILURE,
-                    PayloadTransferUpdate.Status.CANCELED -> "PAUSED"
-                    else -> "RECEIVING"
-                }
-                val now = System.currentTimeMillis()
-                val previous = lastProgress[payloadId]
-                val currentBytes = update.bytesTransferred
-                val speed = if (previous != null && now > previous.second) {
-                    ((currentBytes - previous.first).coerceAtLeast(0L) * 1000L) / (now - previous.second)
-                } else 0L
-                lastProgress[payloadId] = currentBytes to now
-                val changed = TransferRecord(
-                    id = incomingMeta.transferId,
-                    name = incomingMeta.name,
-                    mimeType = incomingMeta.mimeType,
-                    direction = "RECEIVED",
-                    peerName = incomingMeta.peerName,
-                    totalBytes = incomingMeta.totalBytes,
-                    transferredBytes = (incomingMeta.resumeOffset + currentBytes).coerceAtMost(incomingMeta.totalBytes),
-                    status = status,
-                    localUri = "",
-                    sourceUri = "",
-                    updatedAt = now,
-                    bytesPerSecond = speed
-                )
-                history.upsert(changed)
-                post { listener.onTransferChanged(changed) }
+            if (completedIncomingPayloads.contains(update.payloadId)) {
+                return
+            }
 
-                if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
-                    completedIncoming.add(payloadId)
-                    maybeFinishIncoming(payloadId)
-                } else if (update.status == PayloadTransferUpdate.Status.FAILURE ||
-                    update.status == PayloadTransferUpdate.Status.CANCELED
-                ) {
-                    incomingByPayload.remove(payloadId)?.close()
-                    incomingMetadata.remove(payloadId)
-                    completedIncoming.remove(payloadId)
-                    lastProgress.remove(payloadId)
+            when (update.status) {
+                PayloadTransferUpdate.Status.SUCCESS -> {
+                    completedIncomingPayloads.add(update.payloadId)
+                    maybeCommitChunk(update.payloadId)
                 }
+                PayloadTransferUpdate.Status.FAILURE,
+                PayloadTransferUpdate.Status.CANCELED -> {
+                    incomingFileByPayload.remove(update.payloadId)?.close()
+                    incomingChunkMetaByPayload.remove(update.payloadId)
+                    completedIncomingPayloads.remove(update.payloadId)
+                    committingIncomingPayloads.remove(update.payloadId)
+                }
+                else -> Unit
             }
         }
     }
@@ -195,24 +224,22 @@ class NearbyTransferEngine(
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
             val success = result.status.isSuccess
-            if (success) connected.add(endpointId) else connected.remove(endpointId)
-            val name = peers[endpointId] ?: "Dispositivo cercano"
-            post { listener.onConnectionChanged(endpointId, name, success) }
+            if (success) {
+                connected.add(endpointId)
+                val name = peers[endpointId] ?: "Dispositivo cercano"
+                post { listener.onConnectionChanged(endpointId, name, true) }
+                resumePendingForPeer(endpointId, name)
+            } else {
+                connected.remove(endpointId)
+                val name = peers[endpointId] ?: "Dispositivo cercano"
+                post { listener.onConnectionChanged(endpointId, name, false) }
+            }
         }
 
         override fun onDisconnected(endpointId: String) {
             connected.remove(endpointId)
             val name = peers[endpointId] ?: "Dispositivo cercano"
-            history.recent().filter {
-                it.peerName == name && (it.status == "SENDING" || it.status == "RECEIVING")
-            }.forEach { active ->
-                val paused = active.copy(
-                    status = "PAUSED",
-                    updatedAt = System.currentTimeMillis()
-                )
-                history.upsert(paused)
-                post { listener.onTransferChanged(paused) }
-            }
+            pauseEndpoint(endpointId)
             post { listener.onConnectionChanged(endpointId, name, false) }
         }
     }
@@ -281,6 +308,7 @@ class NearbyTransferEngine(
         client.stopDiscovery()
         client.stopAdvertising()
         client.stopAllEndpoints()
+        connected.toList().forEach { pauseEndpoint(it) }
         connected.clear()
     }
 
@@ -302,93 +330,633 @@ class NearbyTransferEngine(
         if (uris.isEmpty()) return
 
         io.execute {
+            val peerName = peers[endpointId] ?: "Dispositivo cercano"
             uris.forEach { uri ->
                 try {
                     val details = queryDetails(uri)
-                    val descriptor = appContext.contentResolver.openFileDescriptor(uri, "r")
-                        ?: throw IllegalArgumentException("No se pudo abrir " + details.first)
-
-                    val peerName = peers[endpointId] ?: "Dispositivo cercano"
                     val previous = history.recent().firstOrNull {
                         it.direction == "SENT" &&
                             it.sourceUri == uri.toString() &&
                             it.peerName == peerName &&
-                            (it.status == "PAUSED" || it.status == "INTERRUPTED") &&
+                            (it.status == "PAUSED" || it.status == "INTERRUPTED" || it.status == "WAITING") &&
                             it.totalBytes == details.third
                     }
-                    val transferId = previous?.id ?: UUID.randomUUID().toString()
-                    val resumeOffset = previous?.transferredBytes?.coerceIn(0L, details.third) ?: 0L
-                    val filePayload = Payload.fromFile(descriptor).apply {
-                        setFileName(details.first)
-                        if (resumeOffset > 0L) setOffset(resumeOffset)
-                    }
-                    val payloadId = filePayload.id
-                    val record = if (previous != null) {
-                        previous.copy(
-                            status = "SENDING",
-                            updatedAt = System.currentTimeMillis(),
-                            bytesPerSecond = 0L
-                        )
-                    } else {
-                        TransferRecord(
-                            id = transferId,
-                            name = details.first,
-                            mimeType = details.second,
-                            direction = "SENT",
-                            peerName = peerName,
-                            totalBytes = details.third,
-                            transferredBytes = 0L,
-                            status = "SENDING",
-                            localUri = "",
-                            sourceUri = uri.toString(),
-                            updatedAt = System.currentTimeMillis()
-                        )
-                    }
+
+                    val tuner = createTuner()
+                    val initialChunk = tuner.initial().chunkBytes
+                    val id = previous?.id ?: UUID.randomUUID().toString()
+                    val offset = previous?.transferredBytes?.coerceIn(0L, details.third) ?: 0L
+                    val record = (previous ?: TransferRecord(
+                        id = id,
+                        name = details.first,
+                        mimeType = details.second,
+                        direction = "SENT",
+                        peerName = peerName,
+                        totalBytes = details.third,
+                        transferredBytes = 0L,
+                        status = "WAITING",
+                        localUri = "",
+                        sourceUri = uri.toString(),
+                        updatedAt = System.currentTimeMillis()
+                    )).copy(
+                        transferredBytes = offset,
+                        status = "WAITING",
+                        updatedAt = System.currentTimeMillis(),
+                        bytesPerSecond = 0L
+                    )
                     history.upsert(record)
-                    outgoingByPayload[payloadId] = record
-                    openDescriptors[payloadId] = descriptor
-                    post { listener.onTransferChanged(record) }
-
-                    val metadata = JSONObject()
-                        .put("kind", "file")
-                        .put("payloadId", payloadId)
-                        .put("transferId", transferId)
-                        .put("name", details.first)
-                        .put("mimeType", details.second)
-                        .put("totalBytes", details.third)
-                        .put("resumeOffset", resumeOffset)
-                        .put("peerName", Build.MODEL)
-                        .toString()
-                        .toByteArray(Charsets.UTF_8)
-
-                    client.sendPayload(endpointId, Payload.fromBytes(metadata))
-                        .addOnFailureListener { error ->
-                            history.updateProgress(
-                                transferId,
-                                0L,
-                                "PAUSED",
-                                0L
-                            )
-                            postError("No se pudo enviar la información de " + details.first + ": " + (error.message ?: "error"))
-                        }
-
-                    client.sendPayload(endpointId, filePayload)
-                        .addOnFailureListener { error ->
-                            history.updateProgress(
-                                transferId,
-                                0L,
-                                "PAUSED",
-                                0L
-                            )
-                            outgoingByPayload.remove(payloadId)
-                            openDescriptors.remove(payloadId)?.close()
-                            postError("No se pudo iniciar " + details.first + ": " + (error.message ?: "error"))
-                        }
+                    val outgoing = OutgoingTransfer(
+                        endpointId = endpointId,
+                        id = id,
+                        sourceUri = uri,
+                        name = details.first,
+                        mimeType = details.second,
+                        totalBytes = details.third,
+                        offset = offset,
+                        chunkBytes = initialChunk,
+                        record = record,
+                        tuner = tuner
+                    )
+                    synchronized(queueLock) {
+                        val queue = outgoingQueues.getOrPut(endpointId) { ConcurrentLinkedQueue() }
+                        queue.add(outgoing)
+                        startNextOutgoingLocked(endpointId)
+                    }
                 } catch (error: Exception) {
                     postError(error.message ?: "No se pudo preparar un archivo.")
                 }
             }
         }
+    }
+
+    private fun startNextOutgoingLocked(endpointId: String) {
+        if (!connected.contains(endpointId) || activeOutgoing.containsKey(endpointId)) return
+        val next = outgoingQueues[endpointId]?.poll() ?: return
+        activeOutgoing[endpointId] = next
+        outgoingById[next.id] = next
+        updateOutgoingRecord(next, "NEGOTIATING")
+        sendControl(
+            endpointId,
+            JSONObject()
+                .put("kind", "offer")
+                .put("transferId", next.id)
+                .put("name", next.name)
+                .put("mimeType", next.mimeType)
+                .put("totalBytes", next.totalBytes)
+        )
+    }
+
+    private fun onReady(endpointId: String, json: JSONObject) {
+        val id = json.optString("transferId")
+        val outgoing = outgoingById[id] ?: return
+        if (outgoing.endpointId != endpointId) return
+        val offset = json.optLong("resumeOffset", 0L).coerceIn(0L, outgoing.totalBytes)
+        outgoing.offset = offset
+        outgoing.waitingForAck = false
+        updateOutgoingRecord(outgoing, "SENDING")
+        sendNextChunk(outgoing)
+    }
+
+    private fun sendNextChunk(outgoing: OutgoingTransfer) {
+        if (!connected.contains(outgoing.endpointId)) {
+            pauseOutgoing(outgoing, "El teléfono se desconectó.")
+            return
+        }
+        if (outgoing.waitingForAck) return
+
+        if (outgoing.offset >= outgoing.totalBytes) {
+            updateOutgoingRecord(outgoing, "VERIFYING")
+            sendControl(
+                outgoing.endpointId,
+                JSONObject()
+                    .put("kind", "finish")
+                    .put("transferId", outgoing.id)
+                    .put("totalBytes", outgoing.totalBytes)
+            )
+            return
+        }
+
+        io.execute {
+            try {
+                val temporary = File(
+                    appContext.cacheDir,
+                    "rafaga_" + outgoing.id + "_" + outgoing.offset + ".chunk"
+                )
+                val built = copySourceRange(
+                    outgoing.sourceUri,
+                    outgoing.offset,
+                    outgoing.chunkBytes,
+                    temporary
+                )
+                if (built.first <= 0) {
+                    throw IllegalStateException("No se pudieron leer más datos del archivo.")
+                }
+
+                val descriptor = ParcelFileDescriptor.open(
+                    temporary,
+                    ParcelFileDescriptor.MODE_READ_ONLY
+                )
+                val filePayload = Payload.fromFile(descriptor).apply {
+                    setFileName(outgoing.name)
+                }
+                val payloadId = filePayload.id
+                outgoing.lastChunkLength = built.first
+                outgoing.lastChunkStartedAt = System.currentTimeMillis()
+                outgoing.waitingForAck = true
+                outgoingPayloads[payloadId] = OutgoingChunk(
+                    transferId = outgoing.id,
+                    temporaryFile = temporary,
+                    descriptor = descriptor
+                )
+
+                val chunkMetadata = JSONObject()
+                    .put("kind", "chunk")
+                    .put("transferId", outgoing.id)
+                    .put("payloadId", payloadId)
+                    .put("offset", outgoing.offset)
+                    .put("length", built.first)
+                    .put("sha256", built.second)
+
+                sendControl(outgoing.endpointId, chunkMetadata)
+                client.sendPayload(outgoing.endpointId, filePayload)
+                    .addOnFailureListener { error ->
+                        val stored = outgoingPayloads.remove(payloadId)
+                        if (stored != null) closeOutgoingChunk(stored)
+                        pauseOutgoing(
+                            outgoing,
+                            "No se pudo transmitir el bloque: " + (error.message ?: "error")
+                        )
+                    }
+            } catch (error: Exception) {
+                pauseOutgoing(
+                    outgoing,
+                    error.message ?: "No se pudo preparar el siguiente bloque."
+                )
+            }
+        }
+    }
+
+    private fun receiveControl(endpointId: String, payload: Payload) {
+        try {
+            val bytes = payload.asBytes()
+                ?: throw IllegalArgumentException("El mensaje de control llegó vacío.")
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            when (json.optString("kind")) {
+                "offer" -> receiveOffer(endpointId, json)
+                "ready" -> onReady(endpointId, json)
+                "chunk" -> {
+                    val payloadId = json.getLong("payloadId")
+                    incomingChunkMetaByPayload[payloadId] = IncomingChunkMeta(
+                        endpointId = endpointId,
+                        transferId = json.getString("transferId"),
+                        offset = json.getLong("offset"),
+                        length = json.getInt("length"),
+                        sha256 = json.getString("sha256")
+                    )
+                    maybeCommitChunk(payloadId)
+                }
+                "ack" -> receiveAck(endpointId, json)
+                "finish" -> receiveFinish(endpointId, json)
+                "done" -> receiveDone(endpointId, json)
+                "nack" -> receiveNack(endpointId, json)
+                "error" -> postError(json.optString("message", "El otro dispositivo rechazó la transferencia."))
+                else -> postError("Se recibió un mensaje de transferencia desconocido.")
+            }
+        } catch (error: Exception) {
+            postError(error.message ?: "No se pudo interpretar el mensaje recibido.")
+        } finally {
+            payload.close()
+        }
+    }
+
+    private fun receiveOffer(endpointId: String, json: JSONObject) {
+        val id = json.getString("transferId")
+        val name = json.getString("name")
+        val mimeType = json.optString("mimeType", "application/octet-stream")
+        val totalBytes = json.getLong("totalBytes")
+        require(totalBytes >= 0L) { "El tamaño anunciado no es válido." }
+
+        val previous = history.recent().firstOrNull { it.id == id && it.direction == "RECEIVED" }
+        if (previous?.status == "COMPLETED" && previous.localUri.isNotBlank()) {
+            incomingTransfers[id] = IncomingTransfer(
+                endpointId = endpointId,
+                id = id,
+                name = previous.name,
+                mimeType = previous.mimeType,
+                totalBytes = previous.totalBytes,
+                peerName = previous.peerName,
+                partialFile = null,
+                record = previous,
+                alreadyCompleted = true
+            )
+            sendControl(
+                endpointId,
+                JSONObject().put("kind", "ready").put("transferId", id).put("resumeOffset", totalBytes)
+            )
+            return
+        }
+
+        val partialDirectory = partialDirectory()
+        val partFile = File(partialDirectory, safeId(id) + ".part")
+        if (partFile.exists() && partFile.length() > totalBytes) {
+            partFile.delete()
+        }
+        if (!partFile.exists()) partFile.createNewFile()
+
+        val durableOffset = partFile.length().coerceIn(0L, totalBytes)
+        val peerName = peers[endpointId] ?: "Dispositivo cercano"
+        val record = TransferRecord(
+            id = id,
+            name = name,
+            mimeType = mimeType,
+            direction = "RECEIVED",
+            peerName = peerName,
+            totalBytes = totalBytes,
+            transferredBytes = durableOffset,
+            status = "RECEIVING",
+            localUri = Uri.fromFile(partFile).toString(),
+            sourceUri = "",
+            updatedAt = System.currentTimeMillis()
+        )
+        history.upsert(record)
+        incomingTransfers[id] = IncomingTransfer(
+            endpointId = endpointId,
+            id = id,
+            name = name,
+            mimeType = mimeType,
+            totalBytes = totalBytes,
+            peerName = peerName,
+            partialFile = partFile,
+            record = record
+        )
+        post { listener.onTransferChanged(record) }
+        sendControl(
+            endpointId,
+            JSONObject().put("kind", "ready").put("transferId", id).put("resumeOffset", durableOffset)
+        )
+    }
+
+    private fun maybeCommitChunk(payloadId: Long) {
+        if (!completedIncomingPayloads.contains(payloadId)) return
+        val meta = incomingChunkMetaByPayload[payloadId] ?: return
+        val payload = incomingFileByPayload[payloadId] ?: return
+        if (!committingIncomingPayloads.add(payloadId)) return
+
+        io.execute {
+            try {
+                val transfer = incomingTransfers[meta.transferId]
+                    ?: throw IllegalStateException("No existe la sesión parcial para este bloque.")
+                if (transfer.endpointId != meta.endpointId) {
+                    throw IllegalArgumentException("El bloque pertenece a otra conexión.")
+                }
+                if (transfer.alreadyCompleted) {
+                    sendControl(
+                        meta.endpointId,
+                        JSONObject().put("kind", "ack").put("transferId", meta.transferId)
+                            .put("nextOffset", transfer.totalBytes)
+                    )
+                    return@execute
+                }
+
+                val partFile = transfer.partialFile
+                    ?: throw IllegalStateException("No se encontró el archivo parcial.")
+                require(meta.length in 1..MAX_CHUNK_BYTES) { "El tamaño del bloque no es válido." }
+                require(meta.offset >= 0L && meta.offset + meta.length <= transfer.totalBytes) {
+                    "El bloque está fuera del tamaño anunciado."
+                }
+
+                val sourceUri = payload.asFile()?.asUri()
+                    ?: throw IllegalStateException("Nearby no entregó el archivo temporal del bloque.")
+                val source = appContext.contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("No se pudo abrir el bloque recibido.")
+
+                val currentLength = partFile.length()
+                if (meta.offset > currentLength) {
+                    source.close()
+                    sendControl(
+                        meta.endpointId,
+                        JSONObject().put("kind", "nack").put("transferId", meta.transferId)
+                            .put("resumeOffset", currentLength)
+                    )
+                    return@execute
+                }
+
+                // If an ACK was lost, accept a byte-identical already-written chunk and ACK it again.
+                if (meta.offset + meta.length <= currentLength &&
+                    hashFileRange(partFile, meta.offset, meta.length) == meta.sha256
+                ) {
+                    source.close()
+                    val saved = transfer.record.copy(
+                        transferredBytes = currentLength,
+                        status = "RECEIVING",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    transfer.record = saved
+                    history.upsert(saved)
+                    sendControl(
+                        meta.endpointId,
+                        JSONObject().put("kind", "ack").put("transferId", meta.transferId)
+                            .put("nextOffset", currentLength)
+                    )
+                    return@execute
+                }
+
+                val digest = MessageDigest.getInstance("SHA-256")
+                var copied = 0
+                RandomAccessFile(partFile, "rw").use { random ->
+                    random.setLength(meta.offset)
+                    random.seek(meta.offset)
+                    source.use { input ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (copied < meta.length) {
+                            val read = input.read(buffer, 0, min(buffer.size, meta.length - copied))
+                            if (read < 0) break
+                            digest.update(buffer, 0, read)
+                            random.write(buffer, 0, read)
+                            copied += read
+                        }
+                    }
+                    random.setLength(meta.offset + copied)
+                    random.fd.sync()
+                }
+
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (copied != meta.length || actualHash != meta.sha256) {
+                    RandomAccessFile(partFile, "rw").use {
+                        it.setLength(meta.offset)
+                        it.fd.sync()
+                    }
+                    throw IllegalStateException("El bloque no superó la comprobación de integridad.")
+                }
+
+                val nextOffset = meta.offset + meta.length
+                val now = System.currentTimeMillis()
+                val changed = transfer.record.copy(
+                    transferredBytes = nextOffset,
+                    status = "RECEIVING",
+                    localUri = Uri.fromFile(partFile).toString(),
+                    updatedAt = now
+                )
+                transfer.record = changed
+                history.upsert(changed)
+                post { listener.onTransferChanged(changed) }
+
+                sendControl(
+                    meta.endpointId,
+                    JSONObject().put("kind", "ack").put("transferId", meta.transferId)
+                        .put("nextOffset", nextOffset)
+                )
+
+                runCatching { appContext.contentResolver.delete(sourceUri, null, null) }
+            } catch (error: Exception) {
+                val transfer = incomingTransfers[meta.transferId]
+                if (transfer != null) {
+                    val currentLength = transfer.partialFile?.length() ?: transfer.record.transferredBytes
+                    sendControl(
+                        meta.endpointId,
+                        JSONObject().put("kind", "nack").put("transferId", meta.transferId)
+                            .put("resumeOffset", currentLength.coerceAtLeast(0L))
+                    )
+                }
+                postError(error.message ?: "No se pudo guardar un bloque recibido.")
+            } finally {
+                incomingFileByPayload.remove(payloadId)?.close()
+                incomingChunkMetaByPayload.remove(payloadId)
+                completedIncomingPayloads.remove(payloadId)
+                committingIncomingPayloads.remove(payloadId)
+            }
+        }
+    }
+
+    private fun receiveAck(endpointId: String, json: JSONObject) {
+        val transferId = json.getString("transferId")
+        val outgoing = outgoingById[transferId] ?: return
+        if (outgoing.endpointId != endpointId) return
+
+        val nextOffset = json.getLong("nextOffset").coerceIn(0L, outgoing.totalBytes)
+        if (nextOffset < outgoing.offset) return
+
+        val now = System.currentTimeMillis()
+        val elapsed = (now - outgoing.lastChunkStartedAt).coerceAtLeast(1L)
+        val rate = if (nextOffset > outgoing.offset) {
+            ((nextOffset - outgoing.offset) * 1000L) / elapsed
+        } else 0L
+        outgoing.bytesPerSecond = rate
+        val tuning = outgoing.tuner.observe(rate, elapsed)
+        outgoing.chunkBytes = tuning.chunkBytes
+        outgoing.offset = nextOffset
+        outgoing.waitingForAck = false
+        outgoing.record = outgoing.record.copy(
+            transferredBytes = nextOffset,
+            status = "SENDING",
+            updatedAt = now,
+            bytesPerSecond = rate
+        )
+        history.upsert(outgoing.record)
+        post { listener.onTransferChanged(outgoing.record) }
+
+        if (nextOffset >= outgoing.totalBytes) {
+            outgoing.record = outgoing.record.copy(status = "VERIFYING", updatedAt = now)
+            history.upsert(outgoing.record)
+            post { listener.onTransferChanged(outgoing.record) }
+            sendControl(
+                endpointId,
+                JSONObject().put("kind", "finish").put("transferId", transferId)
+                    .put("totalBytes", outgoing.totalBytes)
+            )
+        } else {
+            sendNextChunk(outgoing)
+        }
+    }
+
+    private fun receiveNack(endpointId: String, json: JSONObject) {
+        val transferId = json.getString("transferId")
+        val outgoing = outgoingById[transferId] ?: return
+        if (outgoing.endpointId != endpointId) return
+        val offset = json.optLong("resumeOffset", outgoing.offset).coerceIn(0L, outgoing.totalBytes)
+        if (offset == outgoing.offset && outgoing.waitingForAck) return
+        outgoing.offset = offset
+        outgoing.waitingForAck = false
+        updateOutgoingRecord(outgoing, "SENDING")
+        sendNextChunk(outgoing)
+    }
+
+    private fun receiveFinish(endpointId: String, json: JSONObject) {
+        val id = json.getString("transferId")
+        val transfer = incomingTransfers[id]
+        if (transfer == null) {
+            sendControl(
+                endpointId,
+                JSONObject().put("kind", "error").put("message", "No se encuentra la transferencia recibida.")
+            )
+            return
+        }
+        if (transfer.alreadyCompleted) {
+            sendControl(endpointId, JSONObject().put("kind", "done").put("transferId", id))
+            return
+        }
+
+        val part = transfer.partialFile
+        if (part == null || part.length() != transfer.totalBytes) {
+            val current = part?.length() ?: 0L
+            sendControl(
+                endpointId,
+                JSONObject().put("kind", "nack").put("transferId", id).put("resumeOffset", current)
+            )
+            return
+        }
+
+        io.execute {
+            try {
+                val finalUri = saveReceivedFile(part, transfer.name, transfer.mimeType)
+                val record = transfer.record.copy(
+                    transferredBytes = transfer.totalBytes,
+                    status = "COMPLETED",
+                    localUri = finalUri.toString(),
+                    updatedAt = System.currentTimeMillis(),
+                    bytesPerSecond = 0L
+                )
+                transfer.record = record
+                history.upsert(record)
+                transfer.partialFile.delete()
+                post { listener.onFileReceived(record) }
+                post { listener.onTransferChanged(record) }
+                sendControl(endpointId, JSONObject().put("kind", "done").put("transferId", id))
+            } catch (error: Exception) {
+                history.updateProgress(
+                    id,
+                    part.length(),
+                    "INTERRUPTED",
+                    transfer.record.bytesPerSecond
+                )
+                postError(error.message ?: "El archivo llegó, pero no se pudo guardar en el almacenamiento.")
+            }
+        }
+    }
+
+    private fun receiveDone(endpointId: String, json: JSONObject) {
+        val id = json.getString("transferId")
+        val outgoing = outgoingById[id] ?: return
+        if (outgoing.endpointId != endpointId) return
+
+        outgoing.offset = outgoing.totalBytes
+        outgoing.waitingForAck = false
+        outgoing.record = outgoing.record.copy(
+            transferredBytes = outgoing.totalBytes,
+            status = "COMPLETED",
+            updatedAt = System.currentTimeMillis(),
+            bytesPerSecond = outgoing.bytesPerSecond
+        )
+        history.upsert(outgoing.record)
+        post { listener.onTransferChanged(outgoing.record) }
+        releaseOutgoing(outgoing)
+    }
+
+    private fun releaseOutgoing(outgoing: OutgoingTransfer) {
+        synchronized(queueLock) {
+            activeOutgoing.remove(outgoing.endpointId, outgoing)
+            outgoingById.remove(outgoing.id)
+            startNextOutgoingLocked(outgoing.endpointId)
+        }
+    }
+
+    private fun pauseOutgoing(outgoing: OutgoingTransfer, reason: String) {
+        val changed = outgoing.record.copy(
+            transferredBytes = outgoing.offset,
+            status = "PAUSED",
+            updatedAt = System.currentTimeMillis(),
+            bytesPerSecond = outgoing.bytesPerSecond
+        )
+        outgoing.record = changed
+        history.upsert(changed)
+        post { listener.onTransferChanged(changed) }
+        if (reason.isNotBlank()) postError(reason)
+
+        synchronized(queueLock) {
+            activeOutgoing.remove(outgoing.endpointId, outgoing)
+            outgoingById.remove(outgoing.id)
+            startNextOutgoingLocked(outgoing.endpointId)
+        }
+    }
+
+    private fun pauseEndpoint(endpointId: String) {
+        activeOutgoing[endpointId]?.let {
+            pauseOutgoing(it, "Transferencia pausada: el otro teléfono se desconectó.")
+        }
+
+        synchronized(queueLock) {
+            val queued = outgoingQueues[endpointId]
+            while (queued != null && queued.isNotEmpty()) {
+                val transfer = queued.poll() ?: break
+                val paused = transfer.record.copy(
+                    transferredBytes = transfer.offset,
+                    status = "PAUSED",
+                    updatedAt = System.currentTimeMillis()
+                )
+                transfer.record = paused
+                history.upsert(paused)
+                post { listener.onTransferChanged(paused) }
+            }
+        }
+
+        incomingTransfers.values
+            .filter { it.endpointId == endpointId && !it.alreadyCompleted }
+            .forEach { incoming ->
+                val partLength = incoming.partialFile?.length() ?: incoming.record.transferredBytes
+                val paused = incoming.record.copy(
+                    transferredBytes = partLength,
+                    status = "PAUSED",
+                    updatedAt = System.currentTimeMillis()
+                )
+                incoming.record = paused
+                history.upsert(paused)
+                post { listener.onTransferChanged(paused) }
+            }
+
+        incomingChunkMetaByPayload.entries.removeIf { it.value.endpointId == endpointId }
+        incomingFileByPayload.entries.removeIf { entry ->
+            val meta = incomingChunkMetaByPayload[entry.key]
+            if (meta == null || meta.endpointId == endpointId) {
+                entry.value.close()
+                true
+            } else false
+        }
+        completedIncomingPayloads.clear()
+        committingIncomingPayloads.clear()
+    }
+
+    private fun resumePendingForPeer(endpointId: String, peerName: String) {
+        io.execute {
+            val resumable = history.paused().filter {
+                it.direction == "SENT" &&
+                    it.peerName == peerName &&
+                    it.sourceUri.isNotBlank()
+            }
+            val uris = resumable.mapNotNull { runCatching { Uri.parse(it.sourceUri) }.getOrNull() }
+            if (uris.isNotEmpty() && connected.contains(endpointId)) {
+                sendUris(endpointId, uris)
+            }
+        }
+    }
+
+    private fun updateOutgoingRecord(outgoing: OutgoingTransfer, status: String) {
+        outgoing.record = outgoing.record.copy(
+            transferredBytes = outgoing.offset,
+            status = status,
+            updatedAt = System.currentTimeMillis(),
+            bytesPerSecond = outgoing.bytesPerSecond
+        )
+        history.upsert(outgoing.record)
+        post { listener.onTransferChanged(outgoing.record) }
+    }
+
+    private fun sendControl(endpointId: String, message: JSONObject) {
+        if (!connected.contains(endpointId)) return
+        val payload = Payload.fromBytes(message.toString().toByteArray(Charsets.UTF_8))
+        client.sendPayload(endpointId, payload)
+            .addOnFailureListener { error ->
+                postError("No se pudo enviar el mensaje de control: " + (error.message ?: "error"))
+            }
     }
 
     private fun queryDetails(uri: Uri): Triple<String, String, Long> {
@@ -409,99 +977,168 @@ class NearbyTransferEngine(
             }
         }
         if (size <= 0L) {
-            appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use {
-                size = it.length
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(256 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                }
+                size = total
             }
         }
         val mime = appContext.contentResolver.getType(uri) ?: "application/octet-stream"
         return Triple(name, mime, size.coerceAtLeast(0L))
     }
 
-    private fun receiveMetadata(endpointId: String, payload: Payload) {
-        try {
-            val bytes = payload.asBytes() ?: throw IllegalArgumentException("Metadatos vacíos.")
-            val json = JSONObject(String(bytes, Charsets.UTF_8))
-            if (json.optString("kind") != "file") return
-            val payloadId = json.getLong("payloadId")
-            val meta = IncomingMeta(
-                transferId = json.getString("transferId"),
-                name = json.getString("name"),
-                mimeType = json.optString("mimeType", "application/octet-stream"),
-                totalBytes = json.optLong("totalBytes", 0L),
-                peerName = json.optString("peerName", peers[endpointId] ?: "Dispositivo cercano"),
-                resumeOffset = json.optLong("resumeOffset", 0L)
-            )
-            incomingMetadata[payloadId] = meta
-            maybeFinishIncoming(payloadId)
-        } catch (error: Exception) {
-            postError("No se pudo leer la información del archivo recibido.")
-        } finally {
-            payload.close()
+    private fun copySourceRange(
+        sourceUri: Uri,
+        offset: Long,
+        maxBytes: Int,
+        destination: File
+    ): Pair<Int, String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var copied = 0
+        val input = appContext.contentResolver.openInputStream(sourceUri)
+            ?: throw IllegalArgumentException("Android ya no permite leer el archivo elegido. Selecciónalo otra vez.")
+        input.use { stream ->
+            skipFully(stream, offset)
+            FileOutputStream(destination).use { output ->
+                val buffer = ByteArray(128 * 1024)
+                while (copied < maxBytes) {
+                    val count = stream.read(buffer, 0, min(buffer.size, maxBytes - copied))
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                    copied += count
+                }
+                output.fd.sync()
+            }
+        }
+        return copied to digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun skipFully(input: InputStream, amount: Long) {
+        var remaining = amount
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (input.read() < 0) throw IllegalStateException("El archivo cambió o se truncó.")
+                remaining -= 1L
+            }
         }
     }
 
-    private fun maybeFinishIncoming(payloadId: Long) {
-        if (!completedIncoming.contains(payloadId)) return
-        val payload = incomingByPayload[payloadId] ?: return
-        val meta = incomingMetadata[payloadId] ?: return
-
-        if (!completedIncoming.remove(payloadId)) return
-        io.execute {
-            try {
-                val receivedDir = File(appContext.getExternalFilesDir(null), "Rafaga/Received")
-                    .apply { if (!exists()) mkdirs() }
-                val safeName = meta.name.substringAfterLast('/').substringAfterLast('\\')
-                    .replace(Regex("[^A-Za-z0-9._ -]"), "_")
-                    .ifBlank { "archivo_recibido" }
-                var destination = File(receivedDir, safeName)
-                if (destination.exists()) {
-                    val base = destination.nameWithoutExtension
-                    val extension = destination.extension
-                    val suffix = System.currentTimeMillis()
-                    destination = File(
-                        receivedDir,
-                        if (extension.isBlank()) base + "_" + suffix else base + "_" + suffix + "." + extension
-                    )
-                }
-
-                val sourceUri = payload.asFile()?.asUri()
-                    ?: throw IllegalStateException("No se pudo localizar el archivo recibido.")
-                val inputStream = appContext.contentResolver.openInputStream(sourceUri)
-                    ?: throw IllegalStateException("No se pudo abrir el archivo recibido.")
-                inputStream.use { input ->
-                    FileOutputStream(destination).use { output ->
-                        input.copyTo(output, 512 * 1024)
-                        output.fd.sync()
-                    }
-                }
-
-                val record = TransferRecord(
-                    id = meta.transferId,
-                    name = meta.name,
-                    mimeType = meta.mimeType,
-                    direction = "RECEIVED",
-                    peerName = meta.peerName,
-                    totalBytes = meta.totalBytes,
-                    transferredBytes = destination.length(),
-                    status = "COMPLETED",
-                    localUri = Uri.fromFile(destination).toString(),
-                    sourceUri = "",
-                    updatedAt = System.currentTimeMillis()
-                )
-                history.upsert(record)
-                post { listener.onFileReceived(record) }
-                post { listener.onTransferChanged(record) }
-                payload.close()
-                appContext.contentResolver.delete(sourceUri, null, null)
-            } catch (error: Exception) {
-                history.updateProgress(meta.transferId, 0L, "INTERRUPTED", 0L)
-                postError(error.message ?: "El archivo se recibió, pero no se pudo guardar.")
-            } finally {
-                incomingByPayload.remove(payloadId)
-                incomingMetadata.remove(payloadId)
-                lastProgress.remove(payloadId)
+    private fun hashFileRange(file: File, offset: Long, length: Int): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        RandomAccessFile(file, "r").use { random ->
+            random.seek(offset)
+            val buffer = ByteArray(64 * 1024)
+            var remaining = length
+            while (remaining > 0) {
+                val read = random.read(buffer, 0, min(buffer.size, remaining))
+                if (read < 0) throw IllegalStateException("El archivo parcial está incompleto.")
+                digest.update(buffer, 0, read)
+                remaining -= read
             }
         }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun saveReceivedFile(part: File, originalName: String, mimeType: String): Uri {
+        val safeName = originalName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .ifBlank { "archivo_recibido" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collection: Uri
+            val relativePath: String
+            when {
+                mimeType.startsWith("image/") -> {
+                    collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    relativePath = Environment.DIRECTORY_PICTURES + "/Rafaga"
+                }
+                mimeType.startsWith("video/") -> {
+                    collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    relativePath = Environment.DIRECTORY_MOVIES + "/Rafaga"
+                }
+                mimeType.startsWith("audio/") -> {
+                    collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    relativePath = Environment.DIRECTORY_MUSIC + "/Rafaga"
+                }
+                else -> {
+                    collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                    relativePath = Environment.DIRECTORY_DOWNLOADS + "/Rafaga"
+                }
+            }
+
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueDisplayName(safeName))
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = appContext.contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("No se pudo crear el archivo en el almacenamiento compartido.")
+            try {
+                appContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    FileInputStream(part).use { input ->
+                        input.copyTo(output, 512 * 1024)
+                        output.flush()
+                    }
+                } ?: throw IllegalStateException("No se pudo escribir el archivo recibido.")
+                val ready = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                appContext.contentResolver.update(uri, ready, null, null)
+                return uri
+            } catch (error: Exception) {
+                appContext.contentResolver.delete(uri, null, null)
+                throw error
+            }
+        }
+
+        val directory = File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "Rafaga/Received")
+            .apply { if (!exists()) mkdirs() }
+        val destination = File(directory, uniqueDisplayName(safeName))
+        FileInputStream(part).use { input ->
+            FileOutputStream(destination).use { output ->
+                input.copyTo(output, 512 * 1024)
+                output.fd.sync()
+            }
+        }
+        return Uri.fromFile(destination)
+    }
+
+    private fun uniqueDisplayName(name: String): String {
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val extension = if (dot > 0) name.substring(dot) else ""
+        return base + "_" + System.currentTimeMillis() + extension
+    }
+
+    private fun partialDirectory(): File {
+        return File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "Rafaga/Partials")
+            .apply { if (!exists()) mkdirs() }
+    }
+
+    private fun safeId(id: String): String =
+        id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+
+    private fun createTuner(): AdaptiveTransferTuner {
+        val manager = appContext.getSystemService(ActivityManager::class.java)
+        return AdaptiveTransferTuner(
+            memoryClassMb = manager?.memoryClass ?: 128,
+            isLowRamDevice = manager?.isLowRamDevice ?: true
+        )
+    }
+
+    private fun closeOutgoingChunk(chunk: OutgoingChunk) {
+        runCatching { chunk.descriptor.close() }
+        runCatching { chunk.temporaryFile.delete() }
     }
 
     private fun postError(message: String) {
@@ -510,5 +1147,9 @@ class NearbyTransferEngine(
 
     private fun post(action: () -> Unit) {
         mainHandler.post(action)
+    }
+
+    companion object {
+        private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
     }
 }
