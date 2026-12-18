@@ -177,7 +177,7 @@ private fun RafagaApp() {
     var dialogTitle by remember { mutableStateOf<String?>(null) }
     var dialogMessage by remember { mutableStateOf<String?>(null) }
     var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
-    var selectingApks by remember { mutableStateOf(false) }
+    var selectingApksForInstall by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
     var pendingStrategy by remember { mutableStateOf(Strategy.P2P_POINT_TO_POINT) }
     var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
@@ -275,8 +275,7 @@ private fun RafagaApp() {
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            selectedFiles = uris
-            if (selectingApks) {
+            if (selectingApksForInstall) {
                 apkExecutor.execute {
                     val result = apkInstaller.installSelected(uris)
                     mainHandler.post {
@@ -298,11 +297,12 @@ private fun RafagaApp() {
                     }
                 }
             } else {
+                selectedFiles = uris
                 dialogTitle = "Archivos preparados"
                 dialogMessage = uris.size.toString() + " archivo(s) seleccionados. Conecta con un dispositivo cercano y pulsa Enviar para comenzar."
             }
         }
-        selectingApks = false
+        selectingApksForInstall = false
     }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -315,8 +315,13 @@ private fun RafagaApp() {
     }
 
     fun pickFiles(mime: String = "*/*") {
-        selectingApks = mime == "application/vnd.android.package-archive"
+        selectingApksForInstall = false
         filePicker.launch(arrayOf(mime))
+    }
+
+    fun pickLocalApkForInstall() {
+        selectingApksForInstall = true
+        filePicker.launch(arrayOf("application/vnd.android.package-archive"))
     }
 
     fun startNearby(strategy: Strategy) {
@@ -464,6 +469,7 @@ private fun RafagaApp() {
                         dialogMessage = "Puedes cambiarlo cuando implementemos la identidad visible de los dispositivos."
                     },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
+                    onInstallLocalApk = { pickLocalApkForInstall() },
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
@@ -1374,6 +1380,7 @@ private fun ProfileContent(
     deviceName: String,
     onEditName: () -> Unit,
     onHistory: () -> Unit,
+    onInstallLocalApk: () -> Unit,
     onDialog: (String, String) -> Unit
 ) {
     Column(
@@ -1407,10 +1414,16 @@ private fun ProfileContent(
             icon = "history",
             title = "Historial de transferencias",
             onClick = onHistory,
-            divider = false
+            divider = true
         )
 
         Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+            ProfileMenuItem(
+                icon = "apps",
+                title = "Instalador inteligente de APK",
+                subtitle = "Validar APK y conjuntos divididos antes de instalar",
+                onClick = onInstallLocalApk
+            )
             ProfileMenuItem(
                 icon = "storage",
                 title = "Almacenamiento y ubicación",
