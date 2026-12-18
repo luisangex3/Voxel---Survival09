@@ -8,7 +8,7 @@ import android.graphics.Bitmap
 import android.media.ThumbnailUtils
 import android.os.Handler
 import android.os.Looper
-import android.util.Size
+import android.util.Size as AndroidSize
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
@@ -1356,13 +1356,13 @@ private fun FileThumbnail(record: TransferRecord, modifier: Modifier = Modifier)
                         val file = File(uri.path ?: return@runCatching null)
                         if (Build.VERSION.SDK_INT >= 29) {
                             if (record.mimeType.startsWith("video/")) {
-                                ThumbnailUtils.createVideoThumbnail(file, Size(160, 160), null)
+                                ThumbnailUtils.createVideoThumbnail(file, AndroidSize(160, 160), null)
                             } else {
-                                ThumbnailUtils.createImageThumbnail(file, Size(160, 160), null)
+                                ThumbnailUtils.createImageThumbnail(file, AndroidSize(160, 160), null)
                             }
                         } else null
                     } else if (Build.VERSION.SDK_INT >= 29) {
-                        context.contentResolver.loadThumbnail(uri, Size(160, 160), null)
+                        context.contentResolver.loadThumbnail(uri, AndroidSize(160, 160), null)
                     } else null
                 }.getOrNull()
             }
