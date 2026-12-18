@@ -440,6 +440,8 @@ class WifiDirectTransferEngine(
                     val socket = server.accept()
                     socket.tcpNoDelay = true
                     socket.keepAlive = true
+                    socket.sendBufferSize = SOCKET_BUFFER_BYTES
+                    socket.receiveBufferSize = SOCKET_BUFFER_BYTES
                     val endpointId = findPeerAddressBySocket(socket)
                     PeerSession(endpointId, socket, true).start()
                 }
@@ -473,6 +475,8 @@ class WifiDirectTransferEngine(
                         socket = Socket().apply {
                             tcpNoDelay = true
                             keepAlive = true
+                            sendBufferSize = SOCKET_BUFFER_BYTES
+                            receiveBufferSize = SOCKET_BUFFER_BYTES
                             connect(InetSocketAddress(host, PORT), 2500)
                         }
                         break
