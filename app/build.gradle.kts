@@ -36,5 +36,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("com.google.android.gms:play-services-nearby:19.5.1")
+    implementation("io.github.reandroid:ARSCLib:1.4.0")
+    implementation("com.android.tools.build:apksig:9.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
