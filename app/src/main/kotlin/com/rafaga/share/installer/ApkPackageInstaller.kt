@@ -1,20 +1,21 @@
 package com.rafaga.share.installer
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
-import android.content.pm.PackageInstaller
-import android.app.PendingIntent
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.UUID
+import java.util.zip.ZipInputStream
 
 data class ApkComponent(
     val stagedFile: File,
@@ -28,7 +29,12 @@ data class ApkComponent(
 
 sealed class ApkInstallResult {
     data class NeedsPermission(val settingsIntent: Intent) : ApkInstallResult()
-    data class Ready(val sessionId: Int, val packageName: String, val files: List<ApkComponent>) : ApkInstallResult()
+    data class Ready(
+        val sessionId: Int,
+        val packageName: String,
+        val files: List<ApkComponent>,
+        val obbFilesPreserved: Int
+    ) : ApkInstallResult()
     data class Rejected(val reason: String) : ApkInstallResult()
 }
 
@@ -36,8 +42,13 @@ class ApkPackageInstaller(private val context: Context) {
     private val packageManager = context.packageManager
     private val packageInstaller = packageManager.packageInstaller
 
+    private data class ExtractedPackage(
+        val apkFiles: MutableList<File> = mutableListOf(),
+        val obbFiles: MutableList<File> = mutableListOf()
+    )
+
     fun installSelected(uris: List<Uri>): ApkInstallResult {
-        if (uris.isEmpty()) return ApkInstallResult.Rejected("No seleccionaste ningún APK.")
+        if (uris.isEmpty()) return ApkInstallResult.Rejected("No seleccionaste ningún APK o paquete.")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()
@@ -49,53 +60,78 @@ class ApkPackageInstaller(private val context: Context) {
             return ApkInstallResult.NeedsPermission(intent)
         }
 
-        val stagingDir = File(context.cacheDir, "rafaga-apk-staging").apply {
-            if (!exists()) mkdirs()
+        val stagingDir = File(context.cacheDir, "rafaga-apk-staging/" + UUID.randomUUID()).apply {
+            if (!mkdirs() && !isDirectory) {
+                throw IllegalStateException("No se pudo preparar el espacio temporal del instalador.")
+            }
         }
+        val extracted = ExtractedPackage()
+        val obbRoot = File(context.getExternalFilesDir(null) ?: context.filesDir, "Rafaga/Packages/OBB")
+        var createdSessionId: Int? = null
 
-        val staged = mutableListOf<File>()
         try {
             uris.forEachIndexed { index, uri ->
-                val displayName = queryDisplayName(uri) ?: ("component_" + index + ".apk")
-                if (!displayName.lowercase(Locale.ROOT).endsWith(".apk")) {
-                    throw IllegalArgumentException("El archivo " + displayName + " no es un APK individual. Los contenedores APKS/XAPK se añadirán en una etapa específica.")
-                }
+                val displayName = queryDisplayName(uri) ?: ("selected_" + index + ".apk")
+                val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
-                val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val destination = File(stagingDir, index.toString() + "_" + safeName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(destination).use { output ->
-                        input.copyTo(output, 256 * 1024)
-                        output.fd.sync()
+                when (extension) {
+                    "apk" -> {
+                        val destination = File(stagingDir, "apk_" + index + "_" + safeName(displayName))
+                        copyUriToFile(uri, destination, displayName)
+                        extracted.apkFiles.add(destination)
                     }
-                } ?: throw IllegalArgumentException("Android no pudo leer " + displayName + ".")
-                if (destination.length() <= 0L) {
-                    throw IllegalArgumentException("El APK " + displayName + " está vacío.")
+
+                    "apks", "xapk" -> {
+                        extractPackageArchive(uri, displayName, stagingDir, extracted)
+                    }
+
+                    "zip" -> {
+                        throw IllegalArgumentException(
+                            "Seleccionaste un ZIP genérico. Para instalar paquetes comprimidos usa .APKS o .XAPK."
+                        )
+                    }
+
+                    else -> {
+                        throw IllegalArgumentException(
+                            "Formato no compatible: " + displayName +
+                                ". Selecciona APK, APKS o XAPK."
+                        )
+                    }
                 }
-                staged.add(destination)
             }
 
-            val components = staged.mapIndexed { index, file ->
-                inspectApk(file, uris[index])
+            require(extracted.apkFiles.isNotEmpty()) {
+                "No se encontraron APK dentro de los archivos seleccionados."
+            }
+
+            val components = extracted.apkFiles.map { file ->
+                inspectApk(file)
             }
             validateSet(components)
 
             val base = components.single { it.splitName == null }
-            val sessionParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            preserveObbFiles(extracted.obbFiles, obbRoot, base.packageName)
+
+            val sessionParams = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            )
             sessionParams.setAppPackageName(base.packageName)
             sessionParams.setSize(components.sumOf { it.stagedFile.length() })
 
             val sessionId = packageInstaller.createSession(sessionParams)
+            createdSessionId = sessionId
+
             packageInstaller.openSession(sessionId).use { session ->
                 components.forEach { component ->
                     val targetName = if (component.splitName == null) {
                         "base.apk"
                     } else {
-                        "split_" + component.splitName + ".apk"
+                        "split_" + safeName(component.splitName) + ".apk"
                     }
+
                     session.openWrite(targetName, 0L, component.stagedFile.length()).use { output ->
                         FileInputStream(component.stagedFile).use { input ->
-                            input.copyTo(output, 256 * 1024)
+                            input.copyTo(output, COPY_BUFFER_BYTES)
                         }
                         session.fsync(output)
                     }
@@ -115,15 +151,124 @@ class ApkPackageInstaller(private val context: Context) {
                 session.commit(pendingIntent.intentSender)
             }
 
-            return ApkInstallResult.Ready(sessionId, base.packageName, components)
+            return ApkInstallResult.Ready(
+                sessionId = sessionId,
+                packageName = base.packageName,
+                files = components,
+                obbFilesPreserved = extracted.obbFiles.size
+            )
         } catch (e: Exception) {
-            staged.forEach { it.delete() }
-            stagingDir.delete()
+            createdSessionId?.let { id ->
+                runCatching { packageInstaller.abandonSession(id) }
+            }
+            extracted.apkFiles.forEach { it.delete() }
+            stagingDir.deleteRecursively()
             return ApkInstallResult.Rejected(e.message ?: "No se pudo validar el conjunto de APK.")
         }
     }
 
-    private fun inspectApk(file: File, sourceUri: Uri): ApkComponent {
+    private fun extractPackageArchive(
+        uri: Uri,
+        archiveName: String,
+        stagingDir: File,
+        output: ExtractedPackage
+    ) {
+        var entryCount = 0
+        var extractedBytes = 0L
+        var apkCountBefore = output.apkFiles.size
+
+        val archiveStream = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException("Android no pudo leer " + archiveName + ".")
+
+        ZipInputStream(archiveStream.buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    entryCount++
+                    require(entryCount <= MAX_ARCHIVE_ENTRIES) {
+                        "El paquete contiene demasiados archivos."
+                    }
+
+                    val normalized = entry.name.replace('\\', '/')
+                    require(!normalized.startsWith("/") && !normalized.split('/').any { it == ".." }) {
+                        "El paquete contiene una ruta insegura."
+                    }
+
+                    val lower = normalized.lowercase(Locale.ROOT)
+                    val isApk = lower.endsWith(".apk")
+                    val isObb = lower.endsWith(".obb")
+
+                    if (isApk || isObb) {
+                        val subfolder = if (isApk) "extracted-apks" else "extracted-obb"
+                        val targetRoot = File(stagingDir, subfolder).apply { mkdirs() }
+                        val target = File(targetRoot, entryCount.toString() + "_" + safeName(normalized.substringAfterLast('/')))
+                        var entryBytes = 0L
+
+                        FileOutputStream(target).use { out ->
+                            val buffer = ByteArray(COPY_BUFFER_BYTES)
+                            while (true) {
+                                val read = zip.read(buffer)
+                                if (read < 0) break
+                                entryBytes += read
+                                extractedBytes += read
+                                require(entryBytes <= MAX_SINGLE_ARCHIVE_ENTRY_BYTES) {
+                                    "Un componente del paquete es demasiado grande."
+                                }
+                                require(extractedBytes <= MAX_ARCHIVE_TOTAL_BYTES) {
+                                    "El contenido extraído supera el límite de seguridad."
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.fd.sync()
+                        }
+
+                        if (entryBytes == 0L) {
+                            target.delete()
+                        } else if (isApk) {
+                            output.apkFiles.add(target)
+                        } else {
+                            output.obbFiles.add(target)
+                        }
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+
+        require(output.apkFiles.size > apkCountBefore) {
+            "No se encontraron APK dentro de " + archiveName + "."
+        }
+    }
+
+    private fun preserveObbFiles(files: List<File>, root: File, packageName: String) {
+        if (files.isEmpty()) return
+        val packageFolder = File(root, safeName(packageName))
+        require(packageFolder.mkdirs() || packageFolder.isDirectory) {
+            "Los APK son válidos, pero no se pudo conservar el contenido OBB."
+        }
+
+        files.forEachIndexed { index, source ->
+            val destination = File(packageFolder, safeName(source.name.substringAfter('_')))
+            if (destination.exists()) destination.delete()
+            source.copyTo(destination, overwrite = true)
+        }
+    }
+
+    private fun copyUriToFile(uri: Uri, destination: File, displayName: String) {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(destination).use { output ->
+                input.copyTo(output, COPY_BUFFER_BYTES)
+                output.fd.sync()
+            }
+        } ?: throw IllegalArgumentException("Android no pudo leer " + displayName + ".")
+
+        if (destination.length() <= 0L) {
+            throw IllegalArgumentException("El archivo " + displayName + " está vacío.")
+        }
+    }
+
+    private fun inspectApk(file: File): ApkComponent {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
         } else {
@@ -165,11 +310,9 @@ class ApkPackageInstaller(private val context: Context) {
         }
 
         val splitName = info.splitNames?.singleOrNull()
-        val name = queryDisplayName(sourceUri) ?: file.name
-
         return ApkComponent(
             stagedFile = file,
-            originalName = name,
+            originalName = file.name,
             packageName = info.packageName,
             versionCode = versionCode,
             versionName = info.versionName,
@@ -220,9 +363,19 @@ class ApkPackageInstaller(private val context: Context) {
         }
     }
 
+    private fun safeName(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(180).ifBlank { "package_file" }
+
     private fun sha256(bytes: ByteArray): String {
         return MessageDigest.getInstance("SHA-256")
             .digest(bytes)
             .joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val COPY_BUFFER_BYTES = 256 * 1024
+        private const val MAX_ARCHIVE_ENTRIES = 512
+        private const val MAX_SINGLE_ARCHIVE_ENTRY_BYTES = 2L * 1024 * 1024 * 1024
+        private const val MAX_ARCHIVE_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
     }
 }
