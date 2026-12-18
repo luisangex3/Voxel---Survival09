@@ -302,7 +302,12 @@ private fun RafagaApp() {
                             }
                             is ApkInstallResult.Ready -> {
                                 dialogTitle = "Preparando instalación"
-                                dialogMessage = "Conjunto validado para " + result.packageName + ". Android mostrará su confirmación de instalación."
+                                dialogMessage = "Conjunto validado para " + result.packageName +
+                                    ". Android mostrará su confirmación de instalación." +
+                                    if (result.obbFilesPreserved > 0) {
+                                        " Se conservaron " + result.obbFilesPreserved +
+                                            " archivo(s) OBB en el almacenamiento privado de RÁFAGA; su ubicación final depende de los permisos que permita Android."
+                                    } else ""
                             }
                             is ApkInstallResult.Rejected -> {
                                 dialogTitle = "No se puede instalar"
@@ -336,7 +341,7 @@ private fun RafagaApp() {
 
     fun pickLocalApkForInstall() {
         selectingApksForInstall = true
-        filePicker.launch(arrayOf("application/vnd.android.package-archive"))
+        filePicker.launch(arrayOf("*/*"))
     }
 
     fun startNearby(strategy: Strategy, groupRole: String? = null) {
@@ -424,7 +429,12 @@ private fun RafagaApp() {
                     }
                     is ApkInstallResult.Ready -> {
                         dialogTitle = "Preparando instalación"
-                        dialogMessage = "APK validado para " + result.packageName + ". Confirma la instalación en Android."
+                        dialogMessage = "Paquete validado para " + result.packageName +
+                            ". Confirma la instalación en Android." +
+                            if (result.obbFilesPreserved > 0) {
+                                " Se conservaron " + result.obbFilesPreserved +
+                                    " archivo(s) OBB en el almacenamiento privado de RÁFAGA; su ubicación final depende de los permisos que permita Android."
+                            } else ""
                     }
                     is ApkInstallResult.Rejected -> {
                         dialogTitle = "APK no válido"
@@ -1281,7 +1291,9 @@ private fun TransferRecordCard(
     onInstall: () -> Unit
 ) {
     val isApk = record.mimeType == "application/vnd.android.package-archive" ||
-        record.name.endsWith(".apk", ignoreCase = true)
+        record.name.endsWith(".apk", ignoreCase = true) ||
+        record.name.endsWith(".apks", ignoreCase = true) ||
+        record.name.endsWith(".xapk", ignoreCase = true)
     val statusLabel = when (record.status) {
         "COMPLETED" -> "Completado"
         "SENDING" -> "Enviando"
@@ -1332,7 +1344,7 @@ private fun TransferRecordCard(
             if (isApk && record.direction == "RECEIVED" && record.status == "COMPLETED") {
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "Revisar e instalar APK  →",
+                    "Revisar e instalar paquete  →",
                     color = Cyan,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.sp,
@@ -1450,7 +1462,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "apps",
                 title = "Instalador inteligente de APK",
-                subtitle = "Validar APK y conjuntos divididos antes de instalar",
+                subtitle = "APK, APKS y XAPK · valida firma y componentes",
                 onClick = onInstallLocalApk
             )
             ProfileMenuItem(
@@ -1486,7 +1498,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "info",
                 title = "Acerca de RÁFAGA",
-                subtitle = "Versión 0.1.0 · CS Studios",
+                subtitle = "Versión 0.3.0 · CS Studios",
                 onClick = { onDialog("Acerca de RÁFAGA", "RÁFAGA es una aplicación para compartir archivos entre dispositivos cercanos. Desarrollada como proyecto independiente.") }
             )
         }
