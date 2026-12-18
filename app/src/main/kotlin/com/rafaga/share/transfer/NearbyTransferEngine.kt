@@ -419,7 +419,8 @@ class NearbyTransferEngine(
 
     private fun receiveMetadata(endpointId: String, payload: Payload) {
         try {
-            val json = JSONObject(String(payload.asBytes(), Charsets.UTF_8))
+            val bytes = payload.asBytes() ?: throw IllegalArgumentException("Metadatos vacíos.")
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
             if (json.optString("kind") != "file") return
             val payloadId = json.getLong("payloadId")
             val meta = IncomingMeta(
@@ -463,13 +464,16 @@ class NearbyTransferEngine(
                     )
                 }
 
-                val sourceUri = payload.asFile().asUri()
-                appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
+                val sourceUri = payload.asFile()?.asUri()
+                    ?: throw IllegalStateException("No se pudo localizar el archivo recibido.")
+                val inputStream = appContext.contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("No se pudo abrir el archivo recibido.")
+                inputStream.use { input ->
                     FileOutputStream(destination).use { output ->
                         input.copyTo(output, 512 * 1024)
                         output.fd.sync()
                     }
-                } ?: throw IllegalStateException("No se pudo leer el archivo recibido.")
+                }
 
                 val record = TransferRecord(
                     id = meta.transferId,
