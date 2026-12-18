@@ -66,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,19 +105,63 @@ private val Purple = Color(0xFF7933ED)
 private val Green = Color(0xFF00CDA5)
 
 class MainActivity : ComponentActivity() {
+    private val incomingSharedUris = mutableStateOf<List<Uri>>(emptyList())
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingSharedUris.value = extractSharedUris(intent)
         window.statusBarColor = android.graphics.Color.rgb(48, 48, 48)
         window.navigationBarColor = android.graphics.Color.rgb(48, 48, 48)
         window.decorView.systemUiVisibility = 0
         setContent {
+            val sharedUris by incomingSharedUris
             RafagaTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-                    RafagaApp()
+                    RafagaApp(
+                        incomingSharedUris = sharedUris,
+                        onConsumeSharedUris = { incomingSharedUris.value = emptyList() }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingSharedUris.value = extractSharedUris(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSharedUris(source: Intent?): List<Uri> {
+        if (source == null) return emptyList()
+        val result = linkedSetOf<Uri>()
+        when (source.action) {
+            Intent.ACTION_SEND -> {
+                val uri = if (Build.VERSION.SDK_INT >= 33) {
+                    source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    source.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+                }
+                uri?.let(result::add)
+                source.data?.let(result::add)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= 33) {
+                    source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                list?.filterNotNull()?.forEach(result::add)
+            }
+        }
+        source.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let(result::add)
+            }
+        }
+        return result.toList()
     }
 }
 
@@ -167,7 +212,10 @@ private fun RafagaTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun RafagaApp() {
+private fun RafagaApp(
+    incomingSharedUris: List<Uri> = emptyList(),
+    onConsumeSharedUris: () -> Unit = {}
+) {
     val context = LocalContext.current
     val historyStore = remember(context) { TransferHistoryStore(context) }
     val apkInstaller = remember(context) { ApkPackageInstaller(context) }
@@ -176,6 +224,25 @@ private fun RafagaApp() {
 
     var selectedTab by remember { mutableStateOf(RafagaTab.HOME) }
     var selectedFiles by remember { mutableStateOf<List<Uri>>(emptyList()) }
+
+    LaunchedEffect(incomingSharedUris) {
+        if (incomingSharedUris.isNotEmpty()) {
+            incomingSharedUris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            selectedFiles = (selectedFiles + incomingSharedUris).distinct()
+            selectedTab = RafagaTab.HOME
+            dialogTitle = "Archivos compartidos con RÁFAGA"
+            dialogMessage = incomingSharedUris.size.toString() +
+                " archivo(s) recibidos desde otra aplicación. Conecta un teléfono cercano y pulsa Enviar."
+            onConsumeSharedUris()
+        }
+    }
     var searchText by remember { mutableStateOf("") }
     var dialogTitle by remember { mutableStateOf<String?>(null) }
     var dialogMessage by remember { mutableStateOf<String?>(null) }
