@@ -6,23 +6,26 @@
 - [x] GitHub Actions debug APK build.
 - [x] File and folder pickers.
 
-## Stage 1 — Nearby connection prototype
-- [x] Nearby Connections dependency and Android permission flow.
-- [x] Peer discovery, connection request and shared authentication digits.
-- [x] Point-to-point and star group connection modes.
-- [x] Transfer selected files to one or more connected peers.
-- [ ] Add a native Wi-Fi Direct / local socket fallback for phones without Google Play Services.
-- [ ] Test same-room discovery and reconnect behavior across multiple manufacturers.
+## Stage 1 — Offline Wi-Fi connection
+- [x] Native Android Wi-Fi Direct discovery and group creation.
+- [x] Join an existing Wi-Fi Direct group.
+- [x] Local TCP socket transport over the Wi-Fi Direct link.
+- [x] Six-digit in-app connection confirmation.
+- [x] Use Wi-Fi Direct as the primary transfer path instead of requiring Google Play Services.
+- [ ] Test connection and group behavior across multiple manufacturers and Android versions.
+- [ ] Validate operation on devices with Wi-Fi Direct disabled or unsupported.
+- [ ] Add a user-friendly check for older Android location-mode requirements.
 
 ## Stage 2 — Reliable, adaptive transfers
 - [x] Stable transfer IDs and SQLite transfer history.
 - [x] Receiver-acknowledged chunks with SHA-256 verification.
 - [x] Persist receiver partial files and confirmed offsets.
 - [x] Resume from the receiver's real partial-file length after reconnect.
-- [x] Stream source files sequentially rather than repeatedly reading from byte zero.
-- [x] Adjust chunk size using device memory class and observed transfer rate.
+- [x] Stream source files with bounded buffers.
+- [x] Adapt chunk size using device memory class and observed transfer rate.
+- [x] Configure local TCP sockets with no-delay and send/receive buffers.
 - [x] Add manual Pause / Resume controls for outgoing transfers in History.
-- [ ] Add bounded retry/backoff for failed chunks and control messages.
+- [ ] Add bounded retry/backoff for invalid chunks and control messages.
 - [ ] Add whole-file digest verification and corruption recovery tests.
 - [ ] Measure throughput, latency, battery use and thermal throttling on physical devices.
 
@@ -31,15 +34,19 @@
 - [x] Image / video thumbnails in the history.
 - [x] Save received images, videos and audio into Android MediaStore categories on Android 10+.
 - [x] Keep non-media files in a RÁFAGA Downloads location.
-- [ ] Add quick-open / share actions and richer thumbnail handling.
+- [x] Open and share received files through Android intents.
+- [x] Receive ACTION_SEND and ACTION_SEND_MULTIPLE from Android Sharesheet.
 - [ ] Add storage-quota checks, duplicate handling and cleanup controls.
+- [ ] Add quick-open / share actions for all MIME types and improve previews.
 
-## Stage 4 — Folder sharing and groups
-- [ ] Recursively traverse user-selected folders through Storage Access Framework.
-- [ ] Preserve relative paths, nested folders and empty directories.
-- [ ] Group folder manifests and per-file resume state.
-- [x] Star topology connection roles: host advertises, participants discover.
-- [x] Independent per-recipient transfer queues and progress.
+## Stage 4 — In-app storage and groups
+- [x] Browse a user-authorized storage folder inside RÁFAGA using Storage Access Framework.
+- [x] Multi-select files from the internal browser and add them to an outgoing transfer.
+- [x] Create ZIP archives of user-selected folders without leaving RÁFAGA.
+- [ ] Add independent recursive folder manifests that preserve structure without first creating a ZIP.
+- [ ] Preserve relative paths, nested folders and empty directories in native folder transfers.
+- [x] Wi-Fi Direct group owner and participant connection roles.
+- [x] Independent local TCP sessions and transfer progress per connected participant.
 - [ ] Group invitation by QR / short code.
 - [ ] Host controls: approve, remove, block, close room.
 - [ ] Host-loss behavior and recovery policy.
@@ -51,17 +58,16 @@
 - [x] Install base APK and split APK sets through PackageInstaller.
 - [x] Use Android's user-confirmed installation flow.
 - [x] Preserve extracted OBB files in RÁFAGA's app storage.
-- [ ] Add an OBB placement assistant for locations Android allows the user to grant.
+- [ ] Add Bundletool device-targeted split selection by ABI, density, language and features.
+- [ ] Add an OBB placement assistant for destinations Android lets the user authorize.
 - [ ] Test real split package samples and malformed archives.
-- [ ] Explain that Android/data and Android/obb access varies by Android version and user grants.
 
 ## Stage 6 — Release quality
 - [ ] Notifications and a foreground transfer service for long-running work.
-- [ ] Add a foreground transfer service and notifications for long-running background transfers.
-- [x] Restore acknowledged transfer state after ordinary process restart / reconnect.
+- [x] Restore acknowledged transfer state after ordinary process restart / reconnect when the source and folder grants remain available.
 - [ ] Test process death, reboot, SAF grant revocation and force-stop behavior on real devices.
-- [ ] Security review and fuzz tests for incoming manifests and archives.
+- [ ] Security review and fuzz tests for incoming frames, file names and archives.
 - [ ] Accessibility, translations and low-end device profiling.
 - [ ] Release signing, automated release workflow and reproducible builds.
 
-**Verification note:** CI compilation is not a substitute for testing two or more real Android phones. Transfer speeds and resume correctness must be benchmarked on devices before setting performance claims.
+**Verification note:** CI compilation is not a substitute for testing two or more real Android phones. Transfer speeds and reconnect behavior must be benchmarked on devices before setting performance claims.
