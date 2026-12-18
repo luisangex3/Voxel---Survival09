@@ -231,9 +231,19 @@ private fun RafagaApp(
     val storagePreferences = remember(context) {
         context.getSharedPreferences("rafaga-storage", 0)
     }
-    var storageTreeUri by remember(storagePreferences) {
-        mutableStateOf(storagePreferences.getString("tree_uri", null)?.let(Uri::parse))
+    var storageTarget by remember { mutableStateOf("internal") }
+    var internalStorageTreeUri by remember(storagePreferences) {
+        mutableStateOf(
+            storagePreferences.getString(
+                "internal_tree_uri",
+                storagePreferences.getString("tree_uri", null)
+            )?.let(Uri::parse)
+        )
     }
+    var sdStorageTreeUri by remember(storagePreferences) {
+        mutableStateOf(storagePreferences.getString("sd_tree_uri", null)?.let(Uri::parse))
+    }
+    val storageTreeUri = if (storageTarget == "sd") sdStorageTreeUri else internalStorageTreeUri
 
     var searchText by remember { mutableStateOf("") }
     var dialogTitle by remember { mutableStateOf<String?>(null) }
@@ -427,8 +437,13 @@ private fun RafagaApp(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
-            storagePreferences.edit().putString("tree_uri", uri.toString()).apply()
-            storageTreeUri = uri
+            val preferenceKey = if (storageTarget == "sd") "sd_tree_uri" else "internal_tree_uri"
+            storagePreferences.edit().putString(preferenceKey, uri.toString()).apply()
+            if (storageTarget == "sd") {
+                sdStorageTreeUri = uri
+            } else {
+                internalStorageTreeUri = uri
+            }
             showStorageBrowser = true
             connectionStatus = "Carpeta autorizada. Ya puedes navegarla desde RÁFAGA."
         }
@@ -686,8 +701,10 @@ private fun RafagaApp(
                     onSearchChange = { searchText = it },
                     onPickCategory = { pickFiles(it) },
                     onPickFolder = { folderPicker.launch(null) },
-                    onBrowseStorage = {
-                        if (storageTreeUri == null) folderPicker.launch(null)
+                    onBrowseStorage = { target ->
+                        storageTarget = target
+                        val savedTree = if (target == "sd") sdStorageTreeUri else internalStorageTreeUri
+                        if (savedTree == null) folderPicker.launch(null)
                         else showStorageBrowser = true
                     },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
@@ -916,7 +933,7 @@ private fun HomeContent(
     onSearchChange: (String) -> Unit,
     onPickCategory: (String) -> Unit,
     onPickFolder: () -> Unit,
-    onBrowseStorage: () -> Unit,
+    onBrowseStorage: (String) -> Unit,
     onHistory: () -> Unit,
     nearbyPeers: List<NearbyPeer>,
     connectedPeers: List<NearbyPeer>,
@@ -1049,7 +1066,7 @@ private fun HomeContent(
                 icon = "phone",
                 snapshot = internal,
                 emptyLabel = "No disponible",
-                onClick = onBrowseStorage
+                onClick = { onBrowseStorage("internal") }
             )
             Spacer(Modifier.height(15.dp))
             StorageLine(
@@ -1057,7 +1074,7 @@ private fun HomeContent(
                 icon = "sd",
                 snapshot = sd,
                 emptyLabel = "No detectada",
-                onClick = onBrowseStorage
+                onClick = { onBrowseStorage("sd") }
             )
             Text(
                 "Explorar archivos y carpetas desde RÁFAGA",
@@ -1066,7 +1083,7 @@ private fun HomeContent(
                 modifier = Modifier
                     .align(Alignment.End)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onBrowseStorage)
+                    .clickable { onBrowseStorage(storageTarget) }
                     .padding(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 4.dp)
             )
             Text(
