@@ -69,6 +69,7 @@ class WifiDirectTransferEngine(
     private var receiverRegistered = false
     private var serverSocket: ServerSocket? = null
     private var serverThreadStarted = false
+    @Volatile private var requestedPeerId: String? = null
     private val serverLock = Any()
 
     private data class IncomingTransfer(
@@ -172,7 +173,10 @@ class WifiDirectTransferEngine(
             while (active.get() && System.currentTimeMillis() < deadline) {
                 if (pausedTransferIds.contains(id)) return null
                 val reply = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
-                if (reply.optString("kind") == kind || reply.optString("kind") == "ERROR") return reply
+                if (reply.optString("kind") == kind ||
+                    reply.optString("kind") == "ERROR" ||
+                    reply.optString("kind") == "NACK"
+                ) return reply
             }
             return null
         }
@@ -372,6 +376,7 @@ class WifiDirectTransferEngine(
             postError("El teléfono ya no aparece en la búsqueda. Vuelve a buscarlo.")
             return
         }
+        requestedPeerId = endpointId
         val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
             wps.setup = WpsInfo.PBC
@@ -478,7 +483,10 @@ class WifiDirectTransferEngine(
                 }
                 val connectedSocket = socket
                     ?: throw lastError ?: IllegalStateException("No se pudo conectar al servidor Wi-Fi.")
-                val endpointId = discoveredDevices.values.firstOrNull()?.deviceAddress ?: host
+                val endpointId = requestedPeerId
+                    ?: discoveredDevices.values.firstOrNull()?.deviceAddress
+                    ?: host
+                requestedPeerId = null
                 PeerSession(endpointId, connectedSocket, false).start()
             } catch (error: Exception) {
                 postError(error.message ?: "No se pudo abrir el enlace TCP sobre Wi-Fi Direct.")
@@ -499,7 +507,15 @@ class WifiDirectTransferEngine(
         uris.forEach { uri ->
             io.execute {
                 runCatching { sendOne(session, uri) }
-                    .onFailure { error -> postError(error.message ?: "No se pudo enviar el archivo.") }
+                    .onFailure { error ->
+                        outgoingById.values.firstOrNull {
+                            it.endpointId == endpointId && it.sourceUri == uri
+                        }?.let { failed ->
+                            updateOutgoing(failed, "PAUSED")
+                            outgoingById.remove(failed.id)
+                        }
+                        postError(error.message ?: "No se pudo enviar el archivo.")
+                    }
             }
         }
     }
@@ -573,8 +589,9 @@ class WifiDirectTransferEngine(
 
         while (offset < detail.third) {
             if (pausedTransferIds.contains(id)) {
-                session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id))
+                runCatching { session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id)) }
                 updateOutgoing(transfer, "PAUSED")
+                outgoingById.remove(id)
                 return
             }
             if (!session.isActive()) {
@@ -599,6 +616,7 @@ class WifiDirectTransferEngine(
             if (reply == null) {
                 if (pausedTransferIds.contains(id)) {
                     updateOutgoing(transfer, "PAUSED")
+                    outgoingById.remove(id)
                     return
                 }
                 reply = session.awaitReply(id, "NACK", 1_000L)
@@ -655,7 +673,9 @@ class WifiDirectTransferEngine(
 
     fun pauseTransfer(transferId: String) {
         pausedTransferIds.add(transferId)
-        outgoingById[transferId]?.let { updateOutgoing(it, "PAUSED") }
+        outgoingById[transferId]?.let { transfer ->
+            updateOutgoing(transfer, "PAUSED")
+        }
     }
 
     private fun updateOutgoing(transfer: OutgoingTransfer, status: String) {
