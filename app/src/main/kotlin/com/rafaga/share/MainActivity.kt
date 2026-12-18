@@ -1120,7 +1120,7 @@ private fun HomeContent(
                 modifier = Modifier
                     .align(Alignment.End)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onBrowseStorage(storageTarget) }
+                    .clickable { onBrowseStorage("internal") }
                     .padding(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 4.dp)
             )
             Text(
