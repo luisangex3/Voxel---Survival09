@@ -12,6 +12,7 @@ RÁFAGA is an Android-first local file sharing app built with Kotlin and Jetpack
 - File transfer queues per connected recipient.
 - Receiver-acknowledged chunks with SHA-256 validation and durable SQLite offsets.
 - Reconnect recovery based on the receiver's actual partial file size.
+- Manual pause and resume controls for outgoing transfers in History.
 - Adaptive chunk sizes based on device memory class and observed throughput.
 - Transfer history with progress, state, speed and image/video thumbnails.
 - Received images, video and audio are published to Android MediaStore on Android 10+.
@@ -24,7 +25,9 @@ RÁFAGA is an Android-first local file sharing app built with Kotlin and Jetpack
 - Physical-device performance benchmarks across different manufacturers.
 - Group QR invitations and host moderation controls.
 - Recursive folder transfer (the folder picker exists, but the folder transfer engine is not finished).
-- Foreground transfer service, notifications and manual pause/resume controls.
+- Foreground transfer service and notifications for longer background sessions.
+- Manual pause/resume is implemented for outgoing file transfers; automatic continuation still requires RÁFAGA to be allowed to run again.
+
 
 ## Build
 
