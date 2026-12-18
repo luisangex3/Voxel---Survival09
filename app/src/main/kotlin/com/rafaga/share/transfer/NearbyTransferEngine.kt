@@ -229,7 +229,25 @@ class NearbyTransferEngine(
         }
     }
 
+    /** Peer-to-peer mode: both phones advertise and discover each other. */
     fun start(strategy: Strategy = Strategy.P2P_POINT_TO_POINT) {
+        startAdvertising(strategy)
+        startDiscovery(strategy)
+    }
+
+    /** Group host mode: this device advertises a P2P_STAR service. */
+    fun startHostingGroup() {
+        startAdvertising(Strategy.P2P_STAR)
+        client.stopDiscovery()
+    }
+
+    /** Group participant mode: discover the host's P2P_STAR service. */
+    fun startJoiningGroup() {
+        client.stopAdvertising()
+        startDiscovery(Strategy.P2P_STAR)
+    }
+
+    private fun startAdvertising(strategy: Strategy) {
         val localName = Build.MODEL.take(28).ifBlank { "Android" }
         client.startAdvertising(
             localName,
@@ -239,7 +257,9 @@ class NearbyTransferEngine(
         ).addOnFailureListener { error ->
             postError("No se pudo activar la recepción cercana: " + (error.message ?: "error de conexión"))
         }
+    }
 
+    private fun startDiscovery(strategy: Strategy) {
         client.startDiscovery(
             appContext.packageName,
             discoveryCallback,
