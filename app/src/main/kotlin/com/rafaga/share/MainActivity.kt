@@ -182,6 +182,7 @@ private fun RafagaApp() {
     var pendingStrategy by remember { mutableStateOf(Strategy.P2P_POINT_TO_POINT) }
     var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
     var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var pendingGroupRole by remember { mutableStateOf<String?>(null) }
 
     val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
@@ -262,9 +263,23 @@ private fun RafagaApp() {
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
-            engine?.start(pendingStrategy)
-            connectionStatus = "Buscando teléfonos cercanos…"
+            when (pendingGroupRole) {
+                "host" -> {
+                    engine?.startHostingGroup()
+                    connectionStatus = "Grupo creado. Esperando participantes…"
+                }
+                "join" -> {
+                    engine?.startJoiningGroup()
+                    connectionStatus = "Buscando grupos cercanos…"
+                }
+                else -> {
+                    engine?.start(pendingStrategy)
+                    connectionStatus = "Buscando teléfonos cercanos…"
+                }
+            }
+            pendingGroupRole = null
         } else {
+            pendingGroupRole = null
             connectionStatus = "Necesitamos permisos de dispositivos cercanos para buscar teléfonos."
             dialogTitle = "Permisos necesarios"
             dialogMessage = "Permite el acceso a dispositivos cercanos para que RÁFAGA pueda encontrar otros teléfonos. No se usa esta información para determinar tu ubicación."
@@ -352,6 +367,7 @@ private fun RafagaApp() {
             context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
         pendingStrategy = strategy
+        pendingGroupRole = groupRole
         if (missing.isEmpty()) {
             when (groupRole) {
                 "host" -> {
