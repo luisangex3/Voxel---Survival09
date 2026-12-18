@@ -17,6 +17,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.rafaga.share.storage.FolderZipPacker
+import com.rafaga.share.storage.StorageBrowserContent
+import androidx.documentfile.provider.DocumentFile
 import com.rafaga.share.transfer.WifiDirectTransferEngine
 import com.rafaga.share.installer.ApkInstallResult
 import com.rafaga.share.installer.ApkPackageInstaller
@@ -224,6 +227,13 @@ private fun RafagaApp(
 
     var selectedTab by remember { mutableStateOf(RafagaTab.HOME) }
     var selectedFiles by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var showStorageBrowser by remember { mutableStateOf(false) }
+    val storagePreferences = remember(context) {
+        context.getSharedPreferences("rafaga-storage", 0)
+    }
+    var storageTreeUri by remember(storagePreferences) {
+        mutableStateOf(storagePreferences.getString("tree_uri", null)?.let(Uri::parse))
+    }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -410,8 +420,16 @@ private fun RafagaApp(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
-            dialogTitle = "Carpeta seleccionada"
-            dialogMessage = "La carpeta quedó seleccionada. La lectura recursiva y el envío conservando sus subcarpetas se incorporarán al motor de carpetas."
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            storagePreferences.edit().putString("tree_uri", uri.toString()).apply()
+            storageTreeUri = uri
+            showStorageBrowser = true
+            connectionStatus = "Carpeta autorizada. Ya puedes navegarla desde RÁFAGA."
         }
     }
 
@@ -630,12 +648,47 @@ private fun RafagaApp(
         )
 
         Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
+            if (showStorageBrowser) {
+                StorageBrowserContent(
+                    treeUri = storageTreeUri,
+                    appFolder = File(context.getExternalFilesDir(null) ?: context.filesDir, "Rafaga/Outbox"),
+                    onRequestFolderPermission = { folderPicker.launch(null) },
+                    onClose = { showStorageBrowser = false },
+                    onAddSelected = { uris ->
+                        selectedFiles = (selectedFiles + uris).distinct()
+                        showStorageBrowser = false
+                        dialogTitle = "Archivos listos para enviar"
+                        dialogMessage = uris.size.toString() + " archivo(s) añadidos a la selección de envío."
+                    },
+                    onZipFolder = { folder ->
+                        apkExecutor.execute {
+                            val result = runCatching {
+                                FolderZipPacker.createZip(context, folder)
+                            }
+                            mainHandler.post {
+                                result.onSuccess { zipFile ->
+                                    selectedFiles = (selectedFiles + Uri.fromFile(zipFile)).distinct()
+                                    showStorageBrowser = false
+                                    dialogTitle = "Carpeta comprimida"
+                                    dialogMessage = "Se creó " + zipFile.name + " y se añadió a la cola de envío."
+                                }.onFailure { error ->
+                                    dialogTitle = "No se pudo comprimir la carpeta"
+                                    dialogMessage = error.message ?: "No se pudo crear el archivo ZIP."
+                                }
+                            }
+                        }
+                    }
+                )
+            } else when (selectedTab) {
                 RafagaTab.HOME -> HomeContent(
                     searchText = searchText,
                     onSearchChange = { searchText = it },
                     onPickCategory = { pickFiles(it) },
                     onPickFolder = { folderPicker.launch(null) },
+                    onBrowseStorage = {
+                        if (storageTreeUri == null) folderPicker.launch(null)
+                        else showStorageBrowser = true
+                    },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
                     nearbyPeers = discoveredPeers,
                     connectedPeers = connectedPeers,
@@ -862,6 +915,7 @@ private fun HomeContent(
     onSearchChange: (String) -> Unit,
     onPickCategory: (String) -> Unit,
     onPickFolder: () -> Unit,
+    onBrowseStorage: () -> Unit,
     onHistory: () -> Unit,
     nearbyPeers: List<NearbyPeer>,
     connectedPeers: List<NearbyPeer>,
@@ -994,9 +1048,7 @@ private fun HomeContent(
                 icon = "phone",
                 snapshot = internal,
                 emptyLabel = "No disponible",
-                onClick = {
-                    onDialog("Memoria de dispositivo", "La información de almacenamiento se calcula desde el espacio que Android reporta para el dispositivo.")
-                }
+                onClick = onBrowseStorage
             )
             Spacer(Modifier.height(15.dp))
             StorageLine(
@@ -1004,19 +1056,27 @@ private fun HomeContent(
                 icon = "sd",
                 snapshot = sd,
                 emptyLabel = "No detectada",
-                onClick = {
-                    onDialog("Tarjeta SD", "La tarjeta SD aparecerá cuando Android exponga un volumen externo accesible para RÁFAGA.")
-                }
+                onClick = onBrowseStorage
             )
             Text(
-                "Seleccionar carpeta completa",
+                "Explorar archivos y carpetas desde RÁFAGA",
                 color = Cyan,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .align(Alignment.End)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onPickFolder)
+                    .clickable(onClick = onBrowseStorage)
                     .padding(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 4.dp)
+            )
+            Text(
+                "Autorizar otra carpeta del teléfono",
+                color = TextMuted,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onPickFolder)
+                    .padding(top = 4.dp, start = 6.dp, end = 6.dp, bottom = 4.dp)
             )
         }
 
