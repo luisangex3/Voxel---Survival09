@@ -52,6 +52,7 @@ interface NearbyTransferListener {
     fun onConnectionChanged(endpointId: String, deviceName: String, connected: Boolean) {}
     fun onTransferChanged(record: TransferRecord) {}
     fun onFileReceived(record: TransferRecord) {}
+    fun onStatus(message: String) {}
     fun onError(message: String) {}
 }
 
