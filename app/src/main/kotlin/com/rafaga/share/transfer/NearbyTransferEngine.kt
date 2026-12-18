@@ -97,6 +97,7 @@ class NearbyTransferEngine(
         var sourceStream: InputStream? = null,
         var streamOffset: Long = 0L,
         var waitingForAck: Boolean = false,
+        var chunkRetryCount: Int = 0,
         var record: TransferRecord,
         val tuner: AdaptiveTransferTuner
     )
@@ -768,7 +769,8 @@ class NearbyTransferEngine(
         if (outgoing.endpointId != endpointId) return
 
         val nextOffset = json.getLong("nextOffset").coerceIn(0L, outgoing.totalBytes)
-        if (nextOffset < outgoing.offset) return
+        // A delayed duplicate ACK must never start a second copy of the current chunk.
+        if (nextOffset <= outgoing.offset) return
 
         val now = System.currentTimeMillis()
         val elapsed = (now - outgoing.lastChunkStartedAt).coerceAtLeast(1L)
@@ -780,6 +782,7 @@ class NearbyTransferEngine(
         outgoing.chunkBytes = tuning.chunkBytes
         outgoing.offset = nextOffset
         outgoing.waitingForAck = false
+        outgoing.chunkRetryCount = 0
         outgoing.record = outgoing.record.copy(
             transferredBytes = nextOffset,
             status = "SENDING",
@@ -808,6 +811,11 @@ class NearbyTransferEngine(
         val outgoing = outgoingById[transferId] ?: return
         if (outgoing.endpointId != endpointId) return
         val offset = json.optLong("resumeOffset", outgoing.offset).coerceIn(0L, outgoing.totalBytes)
+        outgoing.chunkRetryCount += 1
+        if (outgoing.chunkRetryCount > MAX_CHUNK_RETRIES) {
+            pauseOutgoing(outgoing, "El bloque no pudo verificarse después de varios intentos. Puedes reanudar la transferencia.")
+            return
+        }
         outgoing.offset = offset
         outgoing.waitingForAck = false
         runCatching { outgoing.sourceStream?.close() }
@@ -1197,5 +1205,6 @@ class NearbyTransferEngine(
 
     companion object {
         private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
+        private const val MAX_CHUNK_RETRIES = 4
     }
 }
