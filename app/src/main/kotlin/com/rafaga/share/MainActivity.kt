@@ -17,7 +17,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
-import com.google.android.gms.nearby.connection.Strategy
+import com.rafaga.share.transfer.WifiDirectTransferEngine
 import com.rafaga.share.installer.ApkInstallResult
 import com.rafaga.share.installer.ApkPackageInstaller
 import com.rafaga.share.transfer.IncomingConnectionRequest
@@ -182,7 +182,6 @@ private fun RafagaApp() {
     var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
     var selectingApksForInstall by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
-    var pendingStrategy by remember { mutableStateOf(Strategy.P2P_POINT_TO_POINT) }
     var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
     var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var pendingGroupRole by remember { mutableStateOf<String?>(null) }
@@ -197,7 +196,7 @@ private fun RafagaApp() {
 
     val engine = remember(context, historyStore) {
         runCatching {
-            NearbyTransferEngine(
+            WifiDirectTransferEngine(
                 context = context,
                 history = historyStore,
                 listener = object : NearbyTransferListener {
@@ -252,6 +251,10 @@ private fun RafagaApp() {
                         if (index >= 0) transferRows[index] = record else transferRows.add(0, record)
                     }
 
+                    override fun onStatus(message: String) {
+                        connectionStatus = message
+                    }
+
                     override fun onError(message: String) {
                         connectionStatus = message
                         dialogTitle = "Conexión"
@@ -269,15 +272,15 @@ private fun RafagaApp() {
             when (pendingGroupRole) {
                 "host" -> {
                     engine?.startHostingGroup()
-                    connectionStatus = "Grupo creado. Esperando participantes…"
+                    connectionStatus = "Creando grupo Wi-Fi Direct…"
                 }
                 "join" -> {
                     engine?.startJoiningGroup()
-                    connectionStatus = "Buscando grupos cercanos…"
+                    connectionStatus = "Buscando grupos Wi-Fi Direct…"
                 }
                 else -> {
-                    engine?.start(pendingStrategy)
-                    connectionStatus = "Buscando teléfonos cercanos…"
+                    engine?.start()
+                    connectionStatus = "Buscando teléfonos por Wi-Fi Direct…"
                 }
             }
             pendingGroupRole = null
@@ -355,48 +358,39 @@ private fun RafagaApp() {
         filePicker.launch(arrayOf("*/*"))
     }
 
-    fun startNearby(strategy: Strategy, groupRole: String? = null) {
-        val nearbyEngine = engine
-        if (nearbyEngine == null) {
-            connectionStatus = "Google Play Services no está disponible en este teléfono. Se necesita el transporte Wi-Fi Direct alternativo."
-            dialogTitle = "Compatibilidad del dispositivo"
-            dialogMessage = connectionStatus
+    fun startWifiDirect(groupRole: String? = null) {
+        val wifiEngine = engine
+        if (wifiEngine == null) {
+            connectionStatus = "Este teléfono no expone Wi-Fi Direct o no está disponible."
+            dialogTitle = "Wi-Fi Direct no disponible"
+            dialogMessage = "RÁFAGA necesita un teléfono con Wi-Fi Direct compatible. No se necesita Internet ni una red Wi-Fi externa."
             return
         }
 
         val required = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= 31) {
-            required += Manifest.permission.BLUETOOTH_ADVERTISE
-            required += Manifest.permission.BLUETOOTH_CONNECT
-            required += Manifest.permission.BLUETOOTH_SCAN
-        }
         if (Build.VERSION.SDK_INT >= 33) {
             required += Manifest.permission.NEARBY_WIFI_DEVICES
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            required += Manifest.permission.ACCESS_FINE_LOCATION
-            required += Manifest.permission.ACCESS_COARSE_LOCATION
         } else {
-            required += Manifest.permission.ACCESS_COARSE_LOCATION
+            required += Manifest.permission.ACCESS_FINE_LOCATION
         }
 
         val missing = required.filter {
             context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
-        pendingStrategy = strategy
         pendingGroupRole = groupRole
         if (missing.isEmpty()) {
             when (groupRole) {
                 "host" -> {
-                    nearbyEngine.startHostingGroup()
-                    connectionStatus = "Grupo creado. Esperando participantes…"
+                    wifiEngine.startHostingGroup()
+                    connectionStatus = "Creando grupo Wi-Fi Direct…"
                 }
                 "join" -> {
-                    nearbyEngine.startJoiningGroup()
-                    connectionStatus = "Buscando grupos cercanos…"
+                    wifiEngine.startJoiningGroup()
+                    connectionStatus = "Buscando grupos Wi-Fi Direct…"
                 }
                 else -> {
-                    nearbyEngine.start(strategy)
-                    connectionStatus = "Buscando teléfonos cercanos…"
+                    wifiEngine.start()
+                    connectionStatus = "Buscando teléfonos por Wi-Fi Direct…"
                 }
             }
         } else {
@@ -440,7 +434,7 @@ private fun RafagaApp() {
         val peer = connectedPeers.firstOrNull { it.name == record.peerName }
         if (peer == null) {
             selectedTab = RafagaTab.HOME
-            startNearby(Strategy.P2P_POINT_TO_POINT)
+            startWifiDirect()
             dialogTitle = "Reconectando dispositivo"
             dialogMessage = "Conecta con " + record.peerName + ". Cuando vuelva a estar conectado, RÁFAGA podrá continuar desde el último bloque confirmado."
             return
@@ -582,8 +576,8 @@ private fun RafagaApp() {
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     onFindDevices = { startNearby(Strategy.P2P_POINT_TO_POINT) },
-                    onCreateGroup = { startNearby(Strategy.P2P_STAR, "host") },
-                    onJoinGroup = { startNearby(Strategy.P2P_STAR, "join") },
+                    onCreateGroup = { startWifiDirect("host") },
+                    onJoinGroup = { startWifiDirect("join") },
                     onConnectPeer = { connectTo(it) },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
