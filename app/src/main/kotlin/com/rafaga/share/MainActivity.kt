@@ -317,6 +317,14 @@ private fun RafagaApp() {
                     }
                 }
             } else {
+                uris.forEach { uri ->
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                }
                 selectedFiles = uris
                 dialogTitle = "Archivos preparados"
                 dialogMessage = uris.size.toString() + " archivo(s) seleccionados. Conecta con un dispositivo cercano y pulsa Enviar para comenzar."
@@ -747,7 +755,7 @@ private fun HomeContent(
             Spacer(Modifier.height(12.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 OutlinedPillButton(
-                    text = "Buscar y conectar a PC & Mac",
+                    text = "Buscar teléfonos cercanos",
                     onClick = onFindDevices
                 )
             }
