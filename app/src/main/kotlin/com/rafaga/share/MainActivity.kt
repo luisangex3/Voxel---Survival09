@@ -26,7 +26,6 @@ import com.rafaga.share.installer.ApkPackageInstaller
 import com.rafaga.share.transfer.HotspotInvite
 import com.rafaga.share.transfer.IncomingConnectionRequest
 import com.rafaga.share.transfer.NearbyPeer
-import com.rafaga.share.transfer.NearbyTransferEngine
 import com.rafaga.share.transfer.NearbyTransferListener
 import com.rafaga.share.transfer.TransferHistoryStore
 import com.rafaga.share.transfer.TransferRecord
