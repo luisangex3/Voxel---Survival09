@@ -116,7 +116,7 @@ private val Pink = Color(0xFFF20A50)
 private val Purple = Color(0xFF7933ED)
 private val Green = Color(0xFF00CDA5)
 
-private fun createInviteQrPayload(invite: HotspotInvite): String =
+private fun createInviteQrPayload(invite: HotspotInvite, deviceName: String): String =
     JSONObject()
         .put("app", "rafaga")
         .put("version", 1)
@@ -994,7 +994,7 @@ DisposableEffect(engine) {
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     hotspotInvite = hotspotInvite,
-                    qrPayload = hotspotInvite?.let(::createInviteQrPayload).orEmpty(),
+                    qrPayload = hotspotInvite?.let { createInviteQrPayload(it, deviceName) }.orEmpty(),
                     onCopyInvite = { copyHotspotInvite(it) },
                     onCreateGroup = { showCreateGroupDialog = true },
                     onJoinGroup = { scanRafagaQr() },
