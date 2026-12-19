@@ -127,7 +127,8 @@ class HotspotTransferEngine(
         val endpointId: String = "",
         val peerId: String = "",
         var outputFile: java.io.RandomAccessFile? = null,
-        var wakeLockHeld: Boolean = false
+        var wakeLockHeld: Boolean = false,
+        var durableOffset: Long = 0L
     )
 
     private data class OutgoingTransfer(
@@ -165,6 +166,7 @@ class HotspotTransferEngine(
         @Volatile var pendingChunkLength: Int = 0
         @Volatile var pendingChunkHash: String = ""
         @Volatile var pendingChunkBatchEnd: Boolean = true
+        @Volatile var pendingBatchNackOffset: Long? = null
 
         fun start() {
             io.execute {
@@ -338,7 +340,7 @@ class HotspotTransferEngine(
                     val id = json.optString("transferId")
                     val incoming = incomingById[id]
                     if (incoming != null && !incoming.alreadyCompleted) {
-                        val length = incoming.partialFile?.length() ?: incoming.record.transferredBytes
+                        val length = incoming.durableOffset
                         val paused = incoming.record.copy(
                             transferredBytes = length,
                             status = "PAUSED",
@@ -377,8 +379,10 @@ class HotspotTransferEngine(
                 val part = incoming.partialFile
                 if (part != null) {
                     runCatching {
+                        incoming.outputFile?.close()
+                        incoming.outputFile = null
                         java.io.RandomAccessFile(part, "rw").use { output ->
-                            output.setLength(incoming.record.transferredBytes.coerceAtLeast(0L))
+                            output.setLength(incoming.durableOffset.coerceAtLeast(0L))
                             output.fd.sync()
                         }
                     }
@@ -390,6 +394,7 @@ class HotspotTransferEngine(
                     releaseTransferWakeLock()
                 }
                 incoming.record = incoming.record.copy(
+                    transferredBytes = incoming.durableOffset,
                     status = "PAUSED",
                     updatedAt = System.currentTimeMillis()
                 )
@@ -1153,7 +1158,8 @@ class HotspotTransferEngine(
                 id, previous.name, previous.mimeType, previous.totalBytes, previous.peerName,
                 null, previous, true,
                 endpointId = session.endpointId,
-                peerId = session.peerId
+                peerId = session.peerId,
+                durableOffset = total
             )
             session.sendJson(JSONObject().put("kind", "READY").put("transferId", id).put("offset", total))
             return
@@ -1188,7 +1194,8 @@ class HotspotTransferEngine(
         val incoming = IncomingTransfer(
             id, name, mime, total, session.peerName, part, record,
             endpointId = session.endpointId,
-            peerId = session.peerId
+            peerId = session.peerId,
+            durableOffset = offset
         )
         acquireTransferWakeLock()
         incoming.wakeLockHeld = true
@@ -1216,52 +1223,79 @@ class HotspotTransferEngine(
 
         val transfer = incomingById[id]
             ?: throw IllegalStateException("No existe una transferencia preparada para el bloque recibido.")
-        if (transfer.alreadyCompleted) {
-            session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", transfer.totalBytes))
-            return
-        }
+        if (transfer.alreadyCompleted) return
         val part = transfer.partialFile ?: throw IllegalStateException("No existe el archivo parcial.")
-        if (offset > part.length()) {
-            session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", part.length()))
-            return
-        }
 
-        val actualHash = sha256(chunk)
-        if (actualHash != expectedHash) {
-            session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", part.length()))
+        // A previous bad frame invalidates the entire current batch. Keep draining
+        // frames until batchEnd so the TCP protocol stays aligned, then rewind to
+        // the last durable offset and NACK exactly that point.
+        if (session.pendingBatchNackOffset != null) {
+            if (session.pendingChunkBatchEnd) {
+                rewindIncomingToDurable(transfer)
+                val durable = transfer.durableOffset
+                session.pendingBatchNackOffset = null
+                session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", durable))
+            }
             return
         }
 
         val currentLength = part.length()
-        if (offset < currentLength) {
-            if (offset + length <= currentLength && hashFileRange(part, offset, length) == expectedHash) {
-                if (session.pendingChunkBatchEnd) {
-                    runCatching { transfer.outputFile?.fd?.sync() }
-                    session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", currentLength))
-                }
-                return
+        val actualHash = sha256(chunk)
+        val duplicateIsValid = offset < currentLength &&
+            offset + length <= currentLength &&
+            actualHash == expectedHash &&
+            hashFileRange(part, offset, length) == expectedHash
+        val invalid = offset > currentLength ||
+            actualHash != expectedHash ||
+            (offset < currentLength && !duplicateIsValid)
+
+        if (invalid) {
+            session.pendingBatchNackOffset = transfer.durableOffset
+            if (session.pendingChunkBatchEnd) {
+                rewindIncomingToDurable(transfer)
+                val durable = transfer.durableOffset
+                session.pendingBatchNackOffset = null
+                session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", durable))
             }
-            session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", currentLength))
             return
         }
 
-        val output = transfer.outputFile ?: java.io.RandomAccessFile(part, "rw").also {
-            transfer.outputFile = it
+        if (!duplicateIsValid) {
+            val output = transfer.outputFile ?: java.io.RandomAccessFile(part, "rw").also {
+                transfer.outputFile = it
+            }
+            output.seek(offset)
+            output.write(chunk)
         }
-        output.seek(offset)
-        output.write(chunk)
-        if (session.pendingChunkBatchEnd) output.fd.sync()
-        val nextOffset = offset + length
-        transfer.record = transfer.record.copy(
-            transferredBytes = nextOffset,
-            status = "RECEIVING",
-            localUri = Uri.fromFile(part).toString(),
-            updatedAt = System.currentTimeMillis()
-        )
+
         if (session.pendingChunkBatchEnd) {
+            val output = transfer.outputFile ?: java.io.RandomAccessFile(part, "rw").also {
+                transfer.outputFile = it
+            }
+            output.fd.sync()
+            val nextOffset = maxOf(transfer.durableOffset, offset + length, part.length())
+                .coerceAtMost(transfer.totalBytes)
+            transfer.durableOffset = nextOffset
+            transfer.record = transfer.record.copy(
+                transferredBytes = nextOffset,
+                status = "RECEIVING",
+                localUri = Uri.fromFile(part).toString(),
+                updatedAt = System.currentTimeMillis()
+            )
             history.upsert(transfer.record)
             post { listener.onTransferChanged(transfer.record) }
             session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", nextOffset))
+        }
+    }
+
+    private fun rewindIncomingToDurable(transfer: IncomingTransfer) {
+        val part = transfer.partialFile ?: return
+        runCatching {
+            val output = transfer.outputFile ?: java.io.RandomAccessFile(part, "rw").also {
+                transfer.outputFile = it
+            }
+            output.setLength(transfer.durableOffset.coerceIn(0L, transfer.totalBytes))
+            output.fd.sync()
         }
     }
 
