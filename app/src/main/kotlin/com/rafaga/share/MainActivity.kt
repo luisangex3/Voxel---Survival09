@@ -1093,79 +1093,74 @@ private fun HomeContent(
         }
 
         SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Dispositivos en la red", color = TextMain, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                Text(
-                    "Más",
-                    color = TextMain,
-                    fontSize = 15.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                        onDialog("Dispositivos cercanos", connectionStatus)
-                    }.padding(4.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Conexión local", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (connectedPeers.isNotEmpty()) Green.copy(alpha = 0.15f) else CardSoft)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        if (connectedPeers.isNotEmpty()) "CONECTADO" else "SIN CONEXIÓN",
+                        color = if (connectedPeers.isNotEmpty()) Green else TextMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
-            Text(connectionStatus, color = TextMuted, fontSize = 11.sp)
-            Spacer(Modifier.height(12.dp))
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                OutlinedPillButton(
-                    text = "Buscar teléfonos cercanos",
-                    onClick = onFindDevices
-                )
-            }
-
-            if (nearbyPeers.isNotEmpty()) {
+            Text(connectionStatus, color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp)
+            if (connectedPeers.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                nearbyPeers.forEach { peer ->
+                connectedPeers.forEach { peer ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RafagaIcon("phone", color = Cyan, modifier = Modifier.size(28.dp))
+                        Box(
+                            modifier = Modifier.size(38.dp).background(Color(0xFF183B36), RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RafagaIcon("phone", color = Green, modifier = Modifier.size(22.dp))
+                        }
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            peer.name,
-                            color = TextMain,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val connected = connectedPeers.any { it.endpointId == peer.endpointId }
-                        Text(
-                            if (connected) "Conectado" else "Conectar",
-                            color = if (connected) Green else Cyan,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !connected) { onConnectPeer(peer) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(peer.name, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Conectado a la red local", color = Green, fontSize = 10.sp)
+                        }
+                        RafagaIcon("check", color = Green, modifier = Modifier.size(21.dp))
                     }
                 }
             } else {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    "Los teléfonos RÁFAGA que estén buscando aparecerán aquí.",
+                    "Crea una red RÁFAGA en este teléfono o únete a la red de otro. No necesitas Wi‑Fi de casa ni datos móviles.",
                     color = TextMuted,
                     fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    lineHeight = 16.sp
                 )
+                Spacer(Modifier.height(7.dp))
+                TextButton(onClick = onJoinGroup) {
+                    RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Introducir datos de conexión", color = Cyan)
+                }
             }
-
             if (selectedCount > 0) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(selectedCount.toString() + " archivo(s) seleccionados", color = TextMain, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("Enviar  →", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onSendSelected)
-                        .padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(
+                        "Enviar  →",
+                        color = Cyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onSendSelected)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
                 }
             }
         }
@@ -2153,6 +2148,10 @@ private fun RafagaIcon(
                     val y2 = 12f + kotlin.math.sin(angle).toFloat() * 10f
                     drawLine(color, Offset(x1, y1), Offset(x2, y2), stroke, StrokeCap.Round)
                 }
+            }
+            "check" -> {
+                p.moveTo(4f, 12.5f); p.lineTo(9.5f, 18f); p.lineTo(20f, 6f)
+                drawPath(p, color, style = line)
             }
             "wifi" -> {
                 p.moveTo(3f, 8f); p.cubicTo(8f, 3f, 16f, 3f, 21f, 8f)
