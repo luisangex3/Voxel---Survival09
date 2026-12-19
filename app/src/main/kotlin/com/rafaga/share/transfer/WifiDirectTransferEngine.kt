@@ -71,7 +71,6 @@ class HotspotTransferEngine(
     @Volatile private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var outboundNetwork: Network? = null
-    @Volatile private var requestedPeerId: String? = null
     private var serverSocket: ServerSocket? = null
     private var serverThreadStarted = false
     private val serverLock = Any()
@@ -342,7 +341,9 @@ class HotspotTransferEngine(
                             }
                             val ip = hostAddress
                             if (ip.isNullOrBlank()) {
-                                postError("Android creó el hotspot, pero RÁFAGA no pudo detectar la dirección local del teléfono. Cierra el hotspot y prueba otra vez.")
+                                runCatching { hotspotReservation?.close() }
+                                hotspotReservation = null
+                                postError("Android creó el hotspot, pero RÁFAGA no pudo detectar la dirección local del teléfono. Desactiva el hotspot y prueba otra vez.")
                                 return@execute
                             }
                             startServer()
@@ -370,9 +371,9 @@ class HotspotTransferEngine(
 
                 override fun onFailed(reason: Int) {
                     val detail = when (reason) {
-                        ERROR_NO_CHANNEL -> "No hay un canal Wi‑Fi disponible."
-                        ERROR_INCOMPATIBLE_MODE -> "El teléfono está usando un modo Wi‑Fi incompatible. Desconecta otros hotspots o desactiva el anclaje y vuelve a intentar."
-                        ERROR_TETHERING_DISALLOWED -> "El sistema o el fabricante no permite crear un hotspot local en este momento."
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "No hay un canal Wi‑Fi disponible."
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "El teléfono está usando un modo Wi‑Fi incompatible. Desconecta otros hotspots o desactiva el anclaje y vuelve a intentar."
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "El sistema o el fabricante no permite crear un hotspot local en este momento."
                         else -> "Android rechazó la creación del hotspot (código $reason). Comprueba que el Wi‑Fi esté encendido y que no haya otro punto de acceso activo."
                     }
                     postError(detail)
@@ -571,7 +572,6 @@ class HotspotTransferEngine(
                 val connectedSocket = socket
                     ?: throw lastError ?: IllegalStateException("No se pudo conectar al teléfono que comparte.")
                 val endpointId = "hotspot:$host"
-                requestedPeerId = endpointId
                 PeerSession(endpointId, connectedSocket, false).start()
                 postStatus("Canal de RÁFAGA abierto. Verificando el otro dispositivo…")
             } catch (error: Exception) {
