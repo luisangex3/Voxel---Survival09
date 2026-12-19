@@ -8,10 +8,12 @@ RÁFAGA is an Android file-sharing app built with Kotlin and Jetpack Compose. It
 
 - Redesigned dark Home / History / Profile interface with clearer create-group and join-group actions.
 - Android LocalOnlyHotspot host flow, which creates a local Wi‑Fi network without Internet access.
-- Android 10+ join flow using WifiNetworkSpecifier and the system's connection approval UI.
+- Android 10+ QR invitation flow using WifiNetworkSpecifier and the system's connection approval UI.
+- QR invitations carry the local hotspot credentials; the receiver does not type SSID, password or host IP.
+- NSD/mDNS discovery for phones already connected to the same Wi-Fi network, plus hosting over an existing Wi-Fi LAN.
 - Android 8–9 fallback through system Wi‑Fi settings, followed by a manual connect-back step.
 - Local TCP file transport with six-digit in-app pairing confirmation.
-- TCP no-delay sockets, configurable send/receive buffers and adaptive chunk sizes.
+- TCP no-delay sockets, larger configurable send/receive buffers, adaptive chunk sizes and bounded multi-chunk batches with one durable acknowledgement per batch.
 - Receiver-acknowledged chunks with SHA-256 validation, fsynced partial files and SQLite transfer history.
 - Reconnect recovery based on the receiver's actual partial-file length.
 - Manual pause and resume controls for outgoing transfers in History.
@@ -50,7 +52,7 @@ For normal files, the browser uses DocumentFile / Storage Access Framework grant
 ## What is not finished
 
 - Physical-device connection and transfer tests across Samsung, Xiaomi, Motorola, Pixel and other manufacturers.
-- Automatic hotspot peer discovery and QR invitations; the current connection shares SSID/password and uses gateway detection on Android 10+.
+- Test QR invitations, NSD/mDNS discovery and current-Wi-Fi hosting on multiple Android versions and manufacturers.
 - Foreground transfer service and notifications for long-running background sessions.
 - Full recursive folder transfer as a manifest of individual files. The current browser can pack a folder into a ZIP and transfer that ZIP.
 - Host moderation controls (approve, remove, block and close group).
