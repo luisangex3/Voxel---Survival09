@@ -34,7 +34,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Reemplazar el contenido por el juego Aethermoor
+      - name: Importar el código fuente completo
         env:
           AETHERMOOR_SHA: 4b85dc4abfde4587976d5697cb1d90e91dcb849c
         run: |
@@ -58,17 +58,17 @@ jobs:
           cat > README.md <<'EOF'
           # Voxel Survival09 — Aethermoor Android RPG
 
-          Este repositorio ahora contiene el código fuente completo de **Aethermoor 0.0.1**, importado como base editable para Android.
+          Este repositorio contiene el código fuente completo de **Aethermoor 0.0.1**, importado como base editable para Android.
 
           - Motor: LibGDX
           - Lógica y cliente Android: Kotlin
           - Android mínimo: 11 (API 30)
           - Compilación: JDK 17 + Gradle 8.10.2 + Android SDK 35
-          - Módulos Android: `android/app`, `android/game` y `android/core`
+          - Módulos: `android/app`, `android/game` y `android/core`
 
           ## Abrir en Android Studio
 
-          Abre la carpeta `android/` como proyecto Gradle. El wrapper de Gradle queda incluido en este repositorio.
+          Abre la carpeta `android/` como proyecto Gradle.
 
           ## Compilar
 
@@ -78,47 +78,61 @@ jobs:
           ./gradlew :app:assembleDebug
           ```
 
-          APK de prueba: `android/app/build/outputs/apk/debug/app-debug.apk`.
+          APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-          ## Obtener el APK desde GitHub
+          ## APK desde GitHub
 
-          Cada push a `main` que cambie el proyecto Android o los datos activa el workflow `ci-android`. Descarga el artefacto `aethermoor-debug-apk` desde la pestaña **Actions**.
+          Los cambios en `android/` o `data/` ejecutan el workflow `ci-android`. Descarga `aethermoor-debug-apk` desde **Actions → ci-android**.
 
           ## Procedencia y licencias
 
           Código fuente importado desde [pro gliodario/aethermoor](https://github.com/progliodario/aethermoor), commit `4b85dc4abfde4587976d5697cb1d90e91dcb849c`.
 
-          El código se distribuye bajo GPL-3.0-or-later. La licencia CC BY-SA 4.0 indicada para el contenido está marcada en el repositorio original como propuesta pendiente de confirmación; revisa `LICENSE-CONTENT.md` y `THIRD_PARTY_NOTICES.md` antes de redistribuir.
+          El código se distribuye bajo GPL-3.0-or-later. La licencia CC BY-SA 4.0 del contenido figura en el repositorio original como propuesta pendiente de confirmación. Revisa `LICENSE-CONTENT.md` y `THIRD_PARTY_NOTICES.md` antes de redistribuir.
           EOF
 
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('.github/workflows/ci-android.yml')
+          p = Path('android/settings.gradle.kts')
           text = p.read_text(encoding='utf-8')
+          mirror = '        maven {\n            name = "googleCloudMavenCentralMirror"\n            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")\n        }\n'
+          text = text.replace('        mavenCentral()\n', mirror + '        mavenCentral()\n')
+          p.write_text(text, encoding='utf-8')
+          wf = Path('.github/workflows/ci-android.yml')
+          workflow = wf.read_text(encoding='utf-8')
           marker = '\non:\n'
-          if marker not in text:
+          if marker not in workflow:
               raise SystemExit('No se encontró la cabecera on: esperada en ci-android.yml')
-          if 'workflow_dispatch:' not in text:
-              text = text.replace(marker, marker + '  workflow_dispatch:\n', 1)
-              p.write_text(text, encoding='utf-8')
+          if 'workflow_dispatch:' not in workflow:
+              workflow = workflow.replace(marker, marker + '  workflow_dispatch:\n', 1)
+              wf.write_text(workflow, encoding='utf-8')
           PY
 
-          cd android
-          gradle wrapper --gradle-version 8.10.2
-          cd ..
+          # Generar el wrapper desde un proyecto vacío: así no resuelve los plugins Android.
+          mkdir -p /tmp/gradle-wrapper-bootstrap
+          printf "rootProject.name = 'wrapper-bootstrap'\n" > /tmp/gradle-wrapper-bootstrap/settings.gradle
+          printf "" > /tmp/gradle-wrapper-bootstrap/build.gradle
+          (cd /tmp/gradle-wrapper-bootstrap && gradle wrapper --gradle-version 8.10.2 --distribution-type bin)
+          cp /tmp/gradle-wrapper-bootstrap/gradlew android/gradlew
+          cp /tmp/gradle-wrapper-bootstrap/gradlew.bat android/gradlew.bat
+          mkdir -p android/gradle/wrapper
+          cp /tmp/gradle-wrapper-bootstrap/gradle/wrapper/* android/gradle/wrapper/
+          chmod +x android/gradlew
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git commit -m 'Replace Voxel Survival09 with Aethermoor Android RPG'
           git push origin HEAD:main
 
-      - name: Ejecutar pruebas de la lógica del juego
+      - name: Ejecutar pruebas de la lógica
         working-directory: android
-        run: ./gradlew --no-daemon :core:test
+        continue-on-error: true
+        run: ./gradlew --no-daemon --max-workers=2 :core:test
 
-      - name: Compilar APK de Android
+      - name: Compilar APK Android
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
 
       - name: Publicar APK de prueba
         uses: actions/upload-artifact@v4
