@@ -324,6 +324,8 @@ private fun RafagaApp(
     var joinSecurityType by remember { mutableStateOf(1) }
     var joinPairingToken by remember { mutableStateOf("") }
     var isSearchingPeers by remember { mutableStateOf(false) }
+    var isJoiningGroup by remember { mutableStateOf(false) }
+    var isHostingGroup by remember { mutableStateOf(false) }
     var waitingForQrWifi by remember { mutableStateOf(false) }
     var wifiPanelAttempted by remember { mutableStateOf(false) }
     var wifiPanelResultTick by remember { mutableStateOf(0) }
@@ -393,8 +395,10 @@ private fun RafagaApp(
                             if (connectedPeers.none { it.endpointId == endpointId }) {
                                 connectedPeers.add(peer)
                             }
+                            isJoiningGroup = false
                             connectionStatus = "Conectado con " + deviceName
                         } else {
+                            isJoiningGroup = false
                             connectedPeers.removeAll { it.endpointId == endpointId }
                             connectionStatus = "Conexión interrumpida con " + deviceName
                             transferRows.replaceAll { row ->
@@ -418,6 +422,7 @@ private fun RafagaApp(
 
                     override fun onHotspotReady(invite: HotspotInvite) {
                         hotspotInvite = invite
+                        isHostingGroup = true
                     }
 
                     override fun onStatus(message: String) {
@@ -427,6 +432,8 @@ private fun RafagaApp(
                     override fun onError(message: String) {
                         connectionStatus = message
                         isSearchingPeers = false
+                        isJoiningGroup = false
+                        isHostingGroup = false
                         dialogTitle = "Conexión"
                         dialogMessage = message
                     }
@@ -541,6 +548,8 @@ private fun RafagaApp(
             pendingGroupRole = null
             pendingQrInvite = null
             isSearchingPeers = false
+            isJoiningGroup = false
+            isHostingGroup = false
             connectionStatus = "Necesitamos permisos de dispositivos cercanos para buscar teléfonos."
             dialogTitle = "Permisos necesarios"
             dialogMessage = "Permite el acceso a dispositivos cercanos para que RÁFAGA pueda encontrar otros teléfonos. No se usa esta información para determinar tu ubicación."
@@ -569,6 +578,7 @@ private fun RafagaApp(
         }
         waitingForQrWifi = false
         wifiPanelAttempted = false
+        isJoiningGroup = true
         if (invite.existingWifi) {
             engine?.connectToCurrentWifi(invite.hostAddress, invite.pairingToken)
             pendingQrInvite = null
@@ -693,6 +703,7 @@ private fun RafagaApp(
             return
         }
 
+        isHostingGroup = groupRole == "host" || groupRole == "host-wifi"
         val required = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33) {
             required += Manifest.permission.NEARBY_WIFI_DEVICES
@@ -1035,8 +1046,14 @@ DisposableEffect(engine) {
                     onStopGroup = {
                         engine?.stopLocalConnection()
                         hotspotInvite = null
+                        pendingQrInvite = null
                         discoveredPeers.clear()
                         isSearchingPeers = false
+                        isJoiningGroup = false
+                        isHostingGroup = false
+                        pendingWifiAction = null
+                        waitingForWifiAction = false
+                        waitingForQrWifi = false
                     },
                     searchingPeers = isSearchingPeers,
                     onConnectPeer = { peer ->
@@ -1277,6 +1294,7 @@ DisposableEffect(engine) {
                         connectionStatus = "Conéctate a " + joinSsid + " en Ajustes Wi‑Fi y vuelve para tocar «Ya me conecté»."
                     } else {
                         showJoinHotspotDialog = false
+                        isJoiningGroup = true
                         engine?.joinHotspot(joinSsid, joinPassword, joinHostAddress, joinSecurityType)
                     }
                 }) {
@@ -1287,6 +1305,7 @@ DisposableEffect(engine) {
                 if (legacyAndroid) {
                     TextButton(onClick = {
                         showJoinHotspotDialog = false
+                        isJoiningGroup = true
                         engine?.connectToCurrentWifi(joinHostAddress, joinPairingToken)
                     }) {
                         Text("Ya me conecté", color = Green)
@@ -1493,14 +1512,19 @@ private fun HomeContent(
             HotspotInviteCard(invite = invite, qrPayload = qrPayload, onCopy = { onCopyInvite(invite) })
         }
 
-        if (hotspotInvite != null || connectedPeers.isNotEmpty()) {
+        if (hotspotInvite != null || connectedPeers.isNotEmpty() || isJoiningGroup || isHostingGroup) {
             TextButton(
                 onClick = onStopGroup,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("■", color = Pink, fontSize = 15.sp)
                 Spacer(Modifier.width(7.dp))
-                Text("Detener grupo y liberar Wi-Fi", color = Pink, fontSize = 12.sp)
+                Text(
+                    if (isJoiningGroup && connectedPeers.isEmpty()) "Cancelar conexión y liberar Wi-Fi"
+                    else "Detener grupo y liberar Wi-Fi",
+                    color = Pink,
+                    fontSize = 12.sp
+                )
             }
         }
 
