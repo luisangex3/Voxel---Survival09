@@ -463,6 +463,7 @@ class HotspotTransferEngine(
                 override fun onStopped() {
                     hotspotReservation = null
                     activeInviteToken = ""
+                    releaseWifiLock()
                     postStatus("El punto de acceso de RÁFAGA se ha detenido.")
                 }
 
@@ -649,8 +650,11 @@ class HotspotTransferEngine(
                 }
             }.build()
         } catch (error: Exception) {
+            pendingInviteToken = ""
+            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError(error.message ?: "Los datos de la red Wi‑Fi no son válidos.")
             return
+        }            return
         }
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -675,6 +679,7 @@ class HotspotTransferEngine(
             override fun onUnavailable() {
                 outboundNetwork = null
                 pendingInviteToken = ""
+                if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
                 postError("Android no pudo unirse a esa red. Comprueba el nombre y la contraseña, y acepta la ventana de conexión.")
             }
 
@@ -694,9 +699,11 @@ class HotspotTransferEngine(
             postStatus("Acepta la conexión Wi‑Fi que mostrará Android.")
         } catch (error: SecurityException) {
             pendingInviteToken = ""
+            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError("Android necesita el permiso Dispositivos cercanos para unirse a esta red.")
         } catch (error: Exception) {
             pendingInviteToken = ""
+            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError(error.message ?: "No se pudo solicitar la conexión Wi‑Fi.")
         }
     }
@@ -1454,7 +1461,7 @@ class HotspotTransferEngine(
 
     /** Stop the active group and release radio resources without disposing the engine. */
     fun stopLocalConnection() {
-        sessions.values.toList().forEach { it.closeSession("El grupo RÁFAGA se ha detenido.") }
+        sessions.values.toList().forEach { it.closeSession("") }
         sessions.clear()
         peerSendQueues.values.forEach { it.shutdownNow() }
         peerSendQueues.clear()
