@@ -7,6 +7,7 @@ RÁFAGA is an Android file-sharing app built with Kotlin and Jetpack Compose. It
 ## Current implementation
 
 - Redesigned dark Home / History / Profile interface with clearer create-group and join-group actions.
+- Two group modes: create a local-only RÁFAGA hotspot with QR, or host over the Wi-Fi network already connected with a direct-IP QR and device search.
 - Android LocalOnlyHotspot host flow, which creates a local Wi‑Fi network without Internet access.
 - Android 10+ QR invitation flow using WifiNetworkSpecifier and the system's connection approval UI.
 - QR invitations carry the local hotspot credentials; the receiver does not type SSID, password or host IP.
