@@ -13,7 +13,7 @@
 - [x] Local TCP socket transport over the hotspot network.
 - [x] Six-digit in-app connection confirmation.
 - [x] Automatic gateway detection when joining on Android 10+.
-- [x] QR invitation with hotspot credentials and Android system join approval on Android 10+.
+- [x] QR invitation with hotspot credentials, a random pairing token and Android system join approval on Android 10+.
 - [x] NSD/mDNS advertising and discovery when devices are on the same Wi-Fi network.
 - [ ] Test QR hotspot joining and NSD discovery across multiple manufacturers and Android versions.
 - [ ] Test behavior while mobile tethering or incompatible Wi‑Fi modes are active.
