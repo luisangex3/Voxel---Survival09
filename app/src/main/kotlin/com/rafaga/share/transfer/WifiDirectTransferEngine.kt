@@ -470,7 +470,10 @@ class HotspotTransferEngine(
                                 }
                             }
                         } catch (error: Exception) {
-                            postError(error.message ?: "No se pudieron preparar los datos del hotspot.")
+                            runCatching { hotspotReservation?.close() }
+                            hotspotReservation = null
+                            activeInviteToken = ""
+                            fallbackToCurrentWifi(error.message ?: "No se pudieron preparar los datos del punto de acceso.")
                         }
                     }
                 }
@@ -903,7 +906,12 @@ class HotspotTransferEngine(
                     serverSocket = null
                     serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
                 }
-                if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
+                if (!closed.get()) {
+                    runCatching { hotspotReservation?.close() }
+                    hotspotReservation = null
+                    activeInviteToken = ""
+                    postError(error.message ?: "El servidor local se detuvo.")
+                }
                 return@execute
             } finally {
                 val restartForQueuedGroup = synchronized(serverLock) {
