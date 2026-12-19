@@ -561,8 +561,9 @@ class HotspotTransferEngine(
                     }
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         resolvingServices.remove(info.serviceName)
-                        val address = info.host?.hostAddress.orEmpty()
-                        if (address.isBlank() || address == "0.0.0.0") return
+                        val resolvedAddress = info.host as? Inet4Address ?: return
+                        val address = resolvedAddress.hostAddress.orEmpty()
+                        if (address.isBlank() || address == "0.0.0.0" || resolvedAddress.isLoopbackAddress) return
                         val endpoint = "hotspot:$address"
                         if (discoveredEndpoints.add(endpoint)) {
                             resolvedEndpointsByName[info.serviceName] = endpoint
@@ -675,7 +676,7 @@ class HotspotTransferEngine(
                         pendingInviteToken = ""
                         postError("Android conectó el Wi‑Fi, pero no informó la dirección del teléfono que comparte. Comprueba que ambos estén en la misma red.")
                     } else {
-                        connectToGroupOwner(gateway, network)
+                        connectToGroupOwner(gateway, network, inviteToken)
                     }
                 }
             }
@@ -731,16 +732,20 @@ class HotspotTransferEngine(
             postError("Conecta este teléfono a la misma red Wi-Fi del anfitrión y vuelve a escanear su QR.")
             return
         }
+        if (!isAddressOnNetwork(hostAddress, wifiNetwork)) {
+            postError("El QR pertenece a otra red. Conecta ambos teléfonos a la misma Wi-Fi y vuelve a escanearlo.")
+            return
+        }
         pendingInviteToken = inviteToken
         acquireWifiLock()
         outboundNetwork = wifiNetwork
-        connectToGroupOwner(hostAddress.trim(), wifiNetwork)
+        connectToGroupOwner(hostAddress.trim(), wifiNetwork, inviteToken)
     }
 
     fun requestConnection(endpointId: String) {
         val host = endpointId.removePrefix("hotspot:")
         acquireWifiLock()
-        connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork())
+        connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork(), "")
     }
 
     private fun findConnectedWifiNetwork(): Network? {
@@ -756,6 +761,27 @@ class HotspotTransferEngine(
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             }
         }.getOrNull()
+    }
+
+    private fun isAddressOnNetwork(hostAddress: String, network: Network): Boolean {
+        return runCatching {
+            val target = java.net.InetAddress.getByName(hostAddress) as? Inet4Address ?: return false
+            val links = connectivityManager.getLinkProperties(network)?.linkAddresses.orEmpty()
+            links.any { link ->
+                val local = link.address as? Inet4Address ?: return@any false
+                val prefix = link.prefixLength.coerceIn(0, 32)
+                val mask = if (prefix == 0) 0 else (-1 shl (32 - prefix))
+                (ipv4ToInt(local.address) and mask) == (ipv4ToInt(target.address) and mask)
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun ipv4ToInt(bytes: ByteArray): Int {
+        require(bytes.size == 4)
+        return ((bytes[0].toInt() and 0xff) shl 24) or
+            ((bytes[1].toInt() and 0xff) shl 16) or
+            ((bytes[2].toInt() and 0xff) shl 8) or
+            (bytes[3].toInt() and 0xff)
     }
 
     private fun findNetworkLocalAddress(network: Network): String? {
@@ -869,7 +895,11 @@ class HotspotTransferEngine(
         }
     }
 
-    private fun connectToGroupOwner(host: String, network: Network? = outboundNetwork ?: findConnectedWifiNetwork()) {
+    private fun connectToGroupOwner(
+        host: String,
+        network: Network? = outboundNetwork ?: findConnectedWifiNetwork(),
+        inviteToken: String = pendingInviteToken
+    ) {
         if (host.isBlank() || sessions.containsKey("hotspot:$host") || !connectingAddresses.add(host)) return
         io.execute {
             try {
@@ -877,24 +907,26 @@ class HotspotTransferEngine(
                 var lastError: Exception? = null
                 for (attempt in 0 until 12) {
                     if (closed.get() || sessions.containsKey("hotspot:$host")) return@execute
+                    var candidate: Socket? = null
                     try {
-                        socket = (network?.socketFactory?.createSocket() ?: Socket()).apply {
-                            tcpNoDelay = true
-                            keepAlive = true
-                            sendBufferSize = SOCKET_BUFFER_BYTES
-                            receiveBufferSize = SOCKET_BUFFER_BYTES
-                            connect(InetSocketAddress(host, PORT), 2500)
-                        }
+                        candidate = network?.socketFactory?.createSocket() ?: Socket()
+                        candidate.tcpNoDelay = true
+                        candidate.keepAlive = true
+                        candidate.sendBufferSize = SOCKET_BUFFER_BYTES
+                        candidate.receiveBufferSize = SOCKET_BUFFER_BYTES
+                        candidate.connect(InetSocketAddress(host, PORT), 2500)
+                        socket = candidate
                         break
                     } catch (error: Exception) {
+                        runCatching { candidate?.close() }
                         lastError = error
-                        Thread.sleep(600)
+                        val retryDelay = (350L shl attempt.coerceAtMost(3)).coerceAtMost(2_800L)
+                        Thread.sleep(retryDelay)
                     }
                 }
                 val connectedSocket = socket
                     ?: throw lastError ?: IllegalStateException("No se pudo conectar al teléfono que comparte.")
                 val endpointId = "hotspot:$host"
-                val inviteToken = pendingInviteToken
                 pendingInviteToken = ""
                 PeerSession(endpointId, connectedSocket, false, inviteToken).start()
                 postStatus("Canal de RÁFAGA abierto. Verificando el otro dispositivo…")
