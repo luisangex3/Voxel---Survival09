@@ -1056,7 +1056,10 @@ DisposableEffect(engine) {
                         waitingForQrWifi = false
                     },
                     searchingPeers = isSearchingPeers,
+                    isJoiningGroup = isJoiningGroup,
+                    isHostingGroup = isHostingGroup,
                     onConnectPeer = { peer ->
+                        isJoiningGroup = true
                         engine?.requestConnection(peer.endpointId)
                         connectionStatus = "Conectando con " + peer.name + "…"
                     },
@@ -1481,6 +1484,8 @@ private fun HomeContent(
     onStopSearch: () -> Unit,
     onStopGroup: () -> Unit,
     searchingPeers: Boolean,
+    isJoiningGroup: Boolean,
+    isHostingGroup: Boolean,
     onConnectPeer: (NearbyPeer) -> Unit,
     onManualJoin: () -> Unit,
     onSendSelected: () -> Unit,
