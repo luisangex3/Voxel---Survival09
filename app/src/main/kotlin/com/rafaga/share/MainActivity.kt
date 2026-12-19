@@ -927,7 +927,10 @@ DisposableEffect(engine) {
                         engine?.requestConnection(peer.endpointId)
                         connectionStatus = "Conectando con " + peer.name + "…"
                     },
-                    onManualJoin = { startLocalConnection("join") },
+                    onManualJoin = {
+                        joinPairingToken = ""
+                        startLocalConnection("join")
+                    },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
                     onOpenReceivedFile = { openReceivedFile(it) },
