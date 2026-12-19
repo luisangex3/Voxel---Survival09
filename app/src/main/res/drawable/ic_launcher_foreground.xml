@@ -20,7 +20,7 @@
         android:pathData="M41,34 C48,27 60,27 67,34" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,36.5a3,3 0,1 0,0.1 0z" />
+        android:pathData="M54,39.5 A3,3 0 1 0 54,33.5 A3,3 0 1 0 54,39.5 Z" />
 
     <!-- Left phone -->
     <path
@@ -37,7 +37,7 @@
         android:pathData="M31,42 H37 V43 H31 Z" />
     <path
         android:fillColor="#C58AFF"
-        android:pathData="M33,82a1.5,1.5 0,1 0,0.1 0z" />
+        android:pathData="M33,83.5 A1.5,1.5 0 1 0 33,80.5 A1.5,1.5 0 1 0 33,83.5 Z" />
 
     <!-- Right phone -->
     <path
@@ -54,7 +54,7 @@
         android:pathData="M71,42 H77 V43 H71 Z" />
     <path
         android:fillColor="#A76BFF"
-        android:pathData="M73,82a1.5,1.5 0,1 0,0.1 0z" />
+        android:pathData="M73,83.5 A1.5,1.5 0 1 0 73,80.5 A1.5,1.5 0 1 0 73,83.5 Z" />
 
     <!-- Two-way transfer arrows -->
     <path
