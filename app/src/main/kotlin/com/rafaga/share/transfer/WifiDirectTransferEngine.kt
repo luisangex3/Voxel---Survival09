@@ -1610,8 +1610,9 @@ class HotspotTransferEngine(
         peerSendQueues.clear()
         stopDiscovery()
         stopAdvertising()
-        runCatching { serverSocket?.close() }
         synchronized(serverLock) {
+            serverGeneration += 1
+            runCatching { serverSocket?.close() }
             serverSocket = null
             serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
         }
@@ -1632,8 +1633,9 @@ class HotspotTransferEngine(
         sessions.clear()
         stopDiscovery()
         stopAdvertising()
-        runCatching { serverSocket?.close() }
         synchronized(serverLock) {
+            serverGeneration += 1
+            runCatching { serverSocket?.close() }
             serverSocket = null
             serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
         }
