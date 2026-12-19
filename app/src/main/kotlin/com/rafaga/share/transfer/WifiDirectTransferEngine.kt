@@ -890,22 +890,23 @@ class HotspotTransferEngine(
         io.execute {
             var server: ServerSocket? = null
             try {
-                server = ServerSocket()
-                server.reuseAddress = true
+                val listeningSocket = ServerSocket()
+                server = listeningSocket
+                listeningSocket.reuseAddress = true
                 val shouldBind = synchronized(serverLock) {
                     if (closed.get() || serverGeneration != workerGeneration) {
                         false
                     } else {
-                        serverSocket = server
+                        serverSocket = listeningSocket
                         true
                     }
                 }
                 if (!shouldBind) {
-                    runCatching { server.close() }
+                    runCatching { listeningSocket.close() }
                     return@execute
                 }
 
-                server.bind(InetSocketAddress(PORT))
+                listeningSocket.bind(InetSocketAddress(PORT))
                 val callbacks = synchronized(serverLock) {
                     if (closed.get() || serverGeneration != workerGeneration) {
                         emptyList()
@@ -915,13 +916,13 @@ class HotspotTransferEngine(
                         }
                     }
                 }
-                if (closed.get() || server.isClosed) return@execute
+                if (closed.get() || listeningSocket.isClosed) return@execute
 
                 registerNsdService()
                 postStatus("RÁFAGA activo. Esperando teléfonos…")
                 callbacks.forEach { callback -> runCatching(callback) }
-                while (!closed.get() && !server.isClosed) {
-                    val socket = server.accept()
+                while (!closed.get() && !listeningSocket.isClosed) {
+                    val socket = listeningSocket.accept()
                     socket.tcpNoDelay = true
                     socket.keepAlive = true
                     socket.sendBufferSize = SOCKET_BUFFER_BYTES
