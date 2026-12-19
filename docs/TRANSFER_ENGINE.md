@@ -1,25 +1,40 @@
-# RÁFAGA offline Wi-Fi transfer engine
+# RÁFAGA local-hotspot transfer engine
 
-## Transport
+## Transport overview
 
-The current prototype uses Android's native Wi-Fi Direct APIs to discover peers, create a group, join a host and negotiate a local peer-to-peer link. The group owner opens a TCP server socket; other participants connect to the group owner's local address. File bytes travel over this local socket. The transfer does not use a router, mobile data or an Internet service.
+RÁFAGA uses an Android local-only Wi‑Fi hotspot as the shared network. The phone that creates the room requests `WifiManager.startLocalOnlyHotspot()`. Android supplies the SSID, passphrase and security mode through the returned `LocalOnlyHotspotReservation`. The hotspot has no Internet access; its purpose is to let nearby devices communicate locally.
 
-Android's INTERNET permission is declared because Android requires it for TCP socket creation. That permission does not mean RÁFAGA sends file data to the Internet.
+On Android 10 (API 29) and later, the joining phone builds a `WifiNetworkSpecifier` and requests a Wi‑Fi network through `ConnectivityManager.requestNetwork()`. Android presents its system approval UI. When the network becomes available, RÁFAGA reads the default gateway from that network's link properties and opens the TCP socket using that specific `Network.socketFactory`, rather than accidentally sending file data over the phone's cellular default network.
 
-Wi-Fi Direct availability, firmware behavior, channel selection and throughput vary by manufacturer. Devices must have Wi-Fi enabled and support Wi-Fi Direct. On older Android versions, discovery also depends on location permission and the system Location setting; Android 13+ uses NEARBY_WIFI_DEVICES for nearby Wi-Fi operations.
+On Android 8–9 (API 26–28), the joining phone opens system Wi‑Fi settings, joins the SSID manually, returns to RÁFAGA and enters the host address displayed by the sender. There is no supported silent connection path on these releases.
+
+The host opens a TCP server on port 45872. Both devices run the same authenticated transfer protocol over the local socket. No Internet service, router, cloud relay or mobile data is needed for the file bytes.
+
+Android permission requirements follow the official Wi‑Fi API guidance: apps targeting API 33+ request `NEARBY_WIFI_DEVICES`; apps targeting earlier SDK levels need `ACCESS_FINE_LOCATION` for the relevant Wi‑Fi APIs. `INTERNET` remains declared because Android requires it for TCP sockets, not because RÁFAGA uploads files to an Internet service.
+
+## Important compatibility limits
+
+- `LocalOnlyHotspot` is available from API 26, but Android or the manufacturer can refuse to start it due to incompatible Wi‑Fi/tethering modes, no available channel, or policy restrictions.
+- The hotspot is not guaranteed to coexist with ordinary tethering. Stop an active mobile hotspot if Android reports an incompatible mode.
+- Android 10+ requires the user to accept the system's `WifiNetworkSpecifier` connection request.
+- Android 8–9 needs a manual settings step and manual host IP input.
+- Host IP discovery scans local IPv4 interfaces and prioritizes common local-hotspot gateway addresses. OEM variations still require physical-device verification.
+- Security modes vary by device. WPA2 and WPA3 SAE are supported in the join UI; WPA3 transition mode uses WPA2-compatible negotiation.
+- A successful CI build does not verify that two particular devices can form the hotspot or transfer at a given speed. Test both host and join roles on real devices.
 
 ## Pairing and protocol
 
-1. **Discovery:** phones use Wi-Fi Direct peer discovery. One phone may create a group; other devices discover and join it.
-2. **Local socket:** the group owner accepts TCP connections; participants connect to its local Wi-Fi Direct address.
-3. **Pairing:** both sides display the same six-digit in-app authentication code and must approve the connection.
-4. **Offer:** the sender transmits a stable transfer ID, file name, MIME type and total byte count.
-5. **Resume negotiation:** the receiver checks its persisted partial file and replies with the actual partial-file length. The sender does not trust a UI-only percentage.
-6. **Chunk:** the sender streams one bounded block, computes SHA-256, and writes the block plus metadata over TCP.
-7. **Receiver verification:** the receiver validates ID, offset, length and SHA-256, writes at the expected position and fsyncs the partial file.
-8. **Durable acknowledgement:** only after the partial file is synced and transfer history is updated does the receiver ACK the next offset.
-9. **Resume:** reconnecting or manually resuming renegotiates the receiver's actual offset. The sender then sends only missing bytes.
-10. **Finalize:** once the partial file has the announced length, the receiver publishes it to MediaStore or RÁFAGA's Downloads location and sends a final DONE response.
+1. **Create hotspot:** the host requests a local-only hotspot and exposes its SSID, passphrase, security type, gateway address and TCP port.
+2. **Join hotspot:** Android 10+ asks the user to approve joining; older releases use system Wi‑Fi settings.
+3. **Local socket:** the host accepts TCP connections; the joining phone connects to the host gateway on port 45872.
+4. **Pairing:** both sides display the same six-digit in-app authentication code and must approve the connection.
+5. **Offer:** the sender transmits a stable transfer ID, file name, MIME type and total byte count.
+6. **Resume negotiation:** the receiver checks its persisted partial file and replies with the actual partial-file length. The sender does not trust a UI-only percentage.
+7. **Chunk:** the sender streams one bounded block, computes SHA-256, and writes the block plus metadata over TCP.
+8. **Receiver verification:** the receiver validates ID, offset, length and SHA-256, writes at the expected position and fsyncs the partial file.
+9. **Durable acknowledgement:** only after the partial file is synced and transfer history is updated does the receiver ACK the next offset.
+10. **Resume:** reconnecting or manually resuming renegotiates the receiver's actual offset. The sender then sends only missing bytes.
+11. **Finalize:** once the partial file has the announced length, the receiver publishes it to MediaStore or RÁFAGA's Downloads location and sends a final DONE response.
 
 ## Recovery and pause rules
 
@@ -39,7 +54,7 @@ Wi-Fi Direct availability, firmware behavior, channel selection and throughput v
 - Chunk size adapts to device memory class and measured transfer rate, with a bounded maximum.
 - One chunk per transfer waits for a receiver ACK, preventing unbounded in-flight data and making the durable progress offset clear.
 - Group recipients have independent sessions and separate progress records.
-- Wi-Fi Direct + local TCP avoids Internet routing; it does not guarantee a fixed MB/s value. Real throughput depends on both phones' Wi-Fi radios, antennas, firmware, distance, interference, storage speeds and thermal behavior.
+- Local TCP avoids Internet routing; it does not guarantee a fixed MB/s value. Real throughput depends on both phones' Wi‑Fi radios, antennas, firmware, distance, interference, storage speeds and thermal behavior.
 
 ## Storage browser and Android shares
 
@@ -53,10 +68,6 @@ Android 11+ restricts selection of some storage roots and protected locations in
 
 On Android 10+, received images, videos and audio are inserted into the appropriate MediaStore collection so they appear in the user's media library. Other files go to RÁFAGA's Downloads location. History shows file type, transfer state, progress, measured speed and image/video thumbnails.
 
-## Group topology
-
-A Wi-Fi Direct group owner hosts the local TCP listener. Participants join the Wi-Fi Direct group and establish independent authenticated TCP sessions to the owner. Files are sent separately to each connected participant. Group QR invitations and host moderation (approve, remove, block, close) remain future features.
-
 ## Security
 
 - The six-digit code must be verified and approved on both phones.
@@ -66,3 +77,11 @@ A Wi-Fi Direct group owner hosts the local TCP listener. Participants join the W
 - Archive extraction for app packages validates paths and enforces entry / expanded-size limits.
 - APK sets must have matching package, version and signer before a PackageInstaller session is created.
 - Incoming APKs are never installed silently; Android's confirmation UI is shown.
+
+## Future work
+
+- Automatic peer discovery, QR invitations and simpler joining.
+- Foreground transfer service with ongoing notification and controls.
+- Host moderation (approve, remove, block and close room).
+- Whole-file digest verification and corruption recovery tests.
+- Physical-device compatibility, throughput, battery and thermal benchmarks.
