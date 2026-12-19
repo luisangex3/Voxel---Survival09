@@ -565,10 +565,6 @@ class HotspotTransferEngine(
         inviteToken: String = ""
     ) {
         ensureOpen()
-        if (ssid.isBlank() && inviteToken.isBlank()) {
-            postError("Escribe el nombre de la red que creó el otro teléfono.")
-            return
-        }
         if (Build.VERSION.SDK_INT < 29) {
             postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
@@ -653,9 +649,15 @@ class HotspotTransferEngine(
 
     fun connectToCurrentWifi(hostAddress: String, inviteToken: String = "") {
         ensureOpen()
+        val wifiNetwork = findConnectedWifiNetwork()
+        if (wifiNetwork == null) {
+            pendingInviteToken = ""
+            postError("Conecta este teléfono a la misma red Wi-Fi del anfitrión y vuelve a escanear su QR.")
+            return
+        }
         pendingInviteToken = inviteToken
-        outboundNetwork = findConnectedWifiNetwork()
-        connectToGroupOwner(hostAddress.trim(), outboundNetwork)
+        outboundNetwork = wifiNetwork
+        connectToGroupOwner(hostAddress.trim(), wifiNetwork)
     }
 
     fun requestConnection(endpointId: String) {
