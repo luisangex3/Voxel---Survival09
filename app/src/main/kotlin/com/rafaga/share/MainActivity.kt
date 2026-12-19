@@ -125,6 +125,7 @@ private fun createInviteQrPayload(invite: HotspotInvite): String =
         .put("security", invite.securityType)
         .put("host", invite.hostAddress)
         .put("token", invite.pairingToken)
+        .put("mode", if (invite.existingWifi) "existing-wifi" else "hotspot")
         .put("port", 45872)
         .put("device", Build.MODEL)
         .put("createdAt", System.currentTimeMillis())
@@ -433,6 +434,7 @@ private fun RafagaApp(
                 val host = invite.optString("host").trim()
                 val security = invite.optInt("security", 1)
                 val pairingToken = invite.optString("token")
+                val existingWifi = invite.optString("mode") == "existing-wifi"
                 require(pairingToken.length in 32..64) { "El código de invitación está incompleto." }
                 require(ssid.isNotBlank() && ssid.length <= 32) { "El código no contiene un nombre de red válido." }
                 require(password.length <= 63) { "La contraseña del grupo no es válida." }
@@ -443,11 +445,14 @@ private fun RafagaApp(
                 require(security in 0..3) { "El modo de seguridad de este grupo no es compatible." }
                 joinSecurityType = security
                 joinPairingToken = pairingToken
-                if (Build.VERSION.SDK_INT < 29) {
+                val scannedInvite = HotspotInvite(ssid, password, host, security, pairingToken, existingWifi)
+                if (existingWifi) {
+                    pendingQrInvite = scannedInvite
+                } else if (Build.VERSION.SDK_INT < 29) {
                     showJoinHotspotDialog = true
                     connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
                 } else {
-                    pendingQrInvite = HotspotInvite(ssid, password, host, security, pairingToken)
+                    pendingQrInvite = scannedInvite
                 }
             }.onFailure { error ->
                 dialogTitle = "Código QR no válido"
@@ -504,6 +509,11 @@ private fun RafagaApp(
 
     LaunchedEffect(pendingQrInvite) {
         val invite = pendingQrInvite ?: return@LaunchedEffect
+        if (invite.existingWifi) {
+            engine?.connectToCurrentWifi(invite.hostAddress, invite.pairingToken)
+            pendingQrInvite = null
+            return@LaunchedEffect
+        }
         if (Build.VERSION.SDK_INT < 29) return@LaunchedEffect
         val requiredPermission = if (Build.VERSION.SDK_INT >= 33) {
             Manifest.permission.NEARBY_WIFI_DEVICES
@@ -1614,7 +1624,12 @@ private fun GroupActionCard(
 @Composable
 private fun HotspotInviteCard(invite: HotspotInvite, qrPayload: String, onCopy: () -> Unit) {
     SectionCard {
-        Text("Escanea para unirte", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (invite.existingWifi) "Escanea para conectar en esta Wi-Fi" else "Escanea para unirte",
+            color = TextMain,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -1629,7 +1644,10 @@ private fun HotspotInviteCard(invite: HotspotInvite, qrPayload: String, onCopy: 
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "El otro teléfono escanea este código y Android le pedirá confirmar la conexión Wi-Fi.",
+            if (invite.existingWifi)
+                "El otro teléfono debe estar conectado a esta misma Wi-Fi. Escanea y se conectará directamente a RÁFAGA."
+            else
+                "El otro teléfono escanea este código y Android le pedirá confirmar la conexión Wi-Fi.",
             color = TextMuted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
