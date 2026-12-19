@@ -81,6 +81,7 @@ class HotspotTransferEngine(
     private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
     private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
     private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
+    private val resolvedEndpointsByName = ConcurrentHashMap<String, String>()
     @Volatile private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     @Volatile private var nsdDiscoveryListener: NsdManager.DiscoveryListener? = null
 
@@ -417,6 +418,10 @@ class HotspotTransferEngine(
             postError("La búsqueda local no está disponible en este teléfono.")
             return
         }
+        if (findConnectedWifiNetwork() == null) {
+            postError("Conecta ambos teléfonos a la misma Wi-Fi o escanea el QR para unirte al punto de acceso RÁFAGA.")
+            return
+        }
         if (nsdDiscoveryListener != null) {
             postStatus("Buscando teléfonos RÁFAGA en la red Wi-Fi…")
             return
@@ -443,6 +448,7 @@ class HotspotTransferEngine(
                         if (address.isBlank() || address == "0.0.0.0") return
                         val endpoint = "hotspot:$address"
                         if (discoveredEndpoints.add(endpoint)) {
+                            resolvedEndpointsByName[info.serviceName] = endpoint
                             post { listener.onPeerFound(NearbyPeer(endpoint, info.serviceName.removePrefix("Rafaga-"))) }
                         }
                     }
@@ -450,6 +456,10 @@ class HotspotTransferEngine(
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
                 resolvingServices.remove(serviceInfo.serviceName)
+                resolvedEndpointsByName.remove(serviceInfo.serviceName)?.let { endpoint ->
+                    discoveredEndpoints.remove(endpoint)
+                    post { listener.onPeerLost(endpoint) }
+                }
             }
             override fun onDiscoveryStopped(serviceType: String) {
                 postStatus("Búsqueda de teléfonos detenida.")
@@ -479,7 +489,11 @@ class HotspotTransferEngine(
         val listenerToStop = nsdDiscoveryListener ?: return
         nsdDiscoveryListener = null
         runCatching { nsdManager?.stopServiceDiscovery(listenerToStop) }
+        discoveredEndpoints.toList().forEach { endpoint ->
+            post { listener.onPeerLost(endpoint) }
+        }
         discoveredEndpoints.clear()
+        resolvedEndpointsByName.clear()
         resolvingServices.clear()
         runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
     }
