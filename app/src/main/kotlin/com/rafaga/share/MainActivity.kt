@@ -327,6 +327,8 @@ private fun RafagaApp(
     var waitingForQrWifi by remember { mutableStateOf(false) }
     var wifiPanelAttempted by remember { mutableStateOf(false) }
     var wifiPanelResultTick by remember { mutableStateOf(0) }
+    var pendingWifiAction by remember { mutableStateOf<String?>(null) }
+    var waitingForWifiAction by remember { mutableStateOf(false) }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -669,14 +671,17 @@ private fun RafagaApp(
     fun startLocalConnection(groupRole: String? = null) {
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
         if (wifiManager?.isWifiEnabled == false) {
+            pendingWifiAction = groupRole
+            waitingForWifiAction = true
             dialogTitle = "Activa el Wi-Fi"
-            dialogMessage = "RÁFAGA necesita que actives el Wi-Fi del teléfono. No necesitas conectarte a Internet."
+            dialogMessage = "RÁFAGA conservará esta acción. Enciende el Wi-Fi y vuelve a la aplicación para continuar automáticamente."
             runCatching {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                val intent = if (Build.VERSION.SDK_INT >= 29) {
+                    Intent(Settings.Panel.ACTION_WIFI)
                 } else {
-                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    Intent(Settings.ACTION_WIFI_SETTINGS)
                 }
+                wifiPanelLauncher.launch(intent)
             }
             return
         }
@@ -729,6 +734,22 @@ private fun RafagaApp(
             pendingGroupRole = null
         } else {
             permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(wifiPanelResultTick) {
+        val action = pendingWifiAction ?: return@LaunchedEffect
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        if (wifiManager?.isWifiEnabled == true) {
+            pendingWifiAction = null
+            waitingForWifiAction = false
+            dialogTitle = null
+            dialogMessage = null
+            startLocalConnection(action)
+        } else {
+            waitingForWifiAction = true
+            dialogTitle = "Wi-Fi todavía apagado"
+            dialogMessage = "La acción sigue guardada. Enciende el Wi-Fi y pulsa «Reintentar» para continuar."
         }
     }
 
@@ -1113,6 +1134,10 @@ DisposableEffect(engine) {
                     waitingForQrWifi = false
                     wifiPanelAttempted = false
                 }
+                if (waitingForWifiAction) {
+                    pendingWifiAction = null
+                    waitingForWifiAction = false
+                }
                 dialogTitle = null
                 dialogMessage = null
             },
@@ -1123,7 +1148,7 @@ DisposableEffect(engine) {
             text = { Text(dialogMessage.orEmpty(), lineHeight = 20.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    if (waitingForQrWifi && pendingQrInvite != null) {
+                    if ((waitingForQrWifi && pendingQrInvite != null) || (waitingForWifiAction && pendingWifiAction != null)) {
                         dialogTitle = null
                         dialogMessage = null
                         val intent = if (Build.VERSION.SDK_INT >= 29) {
@@ -1137,7 +1162,14 @@ DisposableEffect(engine) {
                         dialogMessage = null
                     }
                 }) {
-                    Text(if (waitingForQrWifi) "Reintentar conexión" else "Entendido", color = Cyan)
+                    Text(
+                        when {
+                            waitingForQrWifi -> "Reintentar conexión"
+                            waitingForWifiAction -> "Abrir ajustes Wi-Fi"
+                            else -> "Entendido"
+                        },
+                        color = Cyan
+                    )
                 }
             }
         )
@@ -1168,17 +1200,7 @@ DisposableEffect(engine) {
                     }
                     TextButton(onClick = {
                         showCreateGroupDialog = false
-                        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                        if (wifiManager?.isWifiEnabled == false) {
-                            dialogTitle = "Activa el Wi-Fi"
-                            dialogMessage = "Enciende el Wi-Fi del teléfono para crear un grupo sobre la red que ya utilizas."
-                            runCatching {
-                                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
-                                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                            }
-                        } else {
-                            startLocalConnection("host-wifi")
-                        }
+                        startLocalConnection("host-wifi")
                     }) {
                         RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
