@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
-    <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
 
     <!-- Nearby Connections and local transfer support -->
     <uses-permission android:name="android.permission.INTERNET" />
