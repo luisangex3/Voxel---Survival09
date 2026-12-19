@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aethermoor.invalid/schemas/hints.schema.json",
+  "title": "The hints of the first minutes (spec 16, \"Hints\")",
+  "type": "object",
+  "required": [
+    "id",
+    "hints"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*:hints/[a-z0-9_]+$"
+    },
+    "hints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "when",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "when": {
+            "enum": [
+              "start",
+              "quest",
+              "enemy_near",
+              "gather",
+              "hurt",
+              "stone",
+              "talent_points",
+              "night",
+              "companion",
+              "renown",
+              "plot",
+              "chest",
+              "home",
+              "wind",
+              "fog",
+              "storm",
+              "season",
+              "tag",
+              "rain"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "text_touch": {
+            "type": "string"
+          },
+          "text_pad": {
+            "type": "string",
+            "description": "The text for a game controller (spec 16, \"The last device\"); without it the controller shows `text`."
+          }
+        }
+      }
+    }
+  }
+}

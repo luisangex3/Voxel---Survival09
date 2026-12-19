@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../schemas/stamp.schema.json",
+  "id": "base:stamp/amber",
+  "w": 25,
+  "h": 21,
+  "anchor": [
+    12,
+    0
+  ],
+  "rows": [
+    "...........===...........",
+    ".oooooooooo===oooooooooo.",
+    ".oooooooooo===oooooooooo.",
+    ".oo...................oo.",
+    ".oo.................$.oo.",
+    ".oo...P...P...P...a...oo.",
+    ".oo...................oo.",
+    ".oo..t.............t..oo.",
+    ".oo...................oo.",
+    ".oo.....P...L...P.....oo.",
+    ".oo...................oo.",
+    ".oo...................oo.",
+    ".oo...................oo.",
+    ".oo...P...a...P...P...oo.",
+    ".oo...................oo.",
+    ".oo.........t.........oo.",
+    ".oo.$.................oo.",
+    ".oo...................oo.",
+    ".ooooooooooooooooooooooo.",
+    ".ooooooooooooooooooooooo.",
+    "........................."
+  ],
+  "legend": {
+    "$": {
+      "prop": "base:art/prop/bones",
+      "radius_x100": 10
+    },
+    "=": {
+      "tile": 11
+    },
+    "L": {
+      "spawner": "base:enemy/amber_queen"
+    },
+    "P": {
+      "spawner": "base:enemy/slime_amber"
+    },
+    "a": {
+      "spawner": "base:enemy/slime_sand"
+    },
+    "o": {
+      "prop": "base:art/prop/rock",
+      "radius_x100": 30
+    },
+    "t": {
+      "prop": "base:art/prop/tree_oak",
+      "radius_x100": 30
+    }
+  },
+  "spots": []
+}

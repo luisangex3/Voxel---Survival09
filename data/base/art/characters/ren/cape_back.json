@@ -1,0 +1,726 @@
+{
+  "$schema": "../../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/char/ren/cape_back",
+  "canvas": {
+    "w": 48,
+    "h": 56,
+    "origin": [
+      24,
+      6
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 24,
+          "y0": 6,
+          "x1": 24,
+          "y1": 48.68,
+          "stops": [
+            [
+              0,
+              "#392541"
+            ],
+            [
+              1,
+              "#18101D"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.34
+      },
+      "only": [
+        "gideon"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 905,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1155,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1405,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 11.3 25.4 12.04 46.74 Q 18.48 49.26 24 47.71 Q 29.52 49.26 35.96 46.74 Q 36.7 25.4 31.91 6.58 Q 24 4.64 16.09 6.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1655,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 25.84 5.42 L 31.91 6.58 Q 36.7 25.4 35.96 46.74 Q 31.36 48.68 27.68 48.29 Q 29.52 25.4 25.84 5.42 Z"
+      },
+      "fill": {
+        "color": "#5A4F92"
+      },
+      "alpha": 0.3,
+      "blend": "multiply",
+      "only": [
+        "gideon"
+      ],
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 18.48 11.82 Q 16.09 29.28 17.01 46.74 M 24 8.91 Q 24.55 29.28 24 47.71 M 29.52 11.82 Q 31.91 29.28 30.99 46.74"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.28
+      },
+      "alpha": 0.5,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "polygon": [
+          [
+            24,
+            17.64
+          ],
+          [
+            27.13,
+            22.49
+          ],
+          [
+            24,
+            27.73
+          ],
+          [
+            20.87,
+            22.49
+          ]
+        ]
+      },
+      "stroke": {
+        "color": "#BC303E",
+        "width": 0.47
+      },
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          22.49,
+          1.01,
+          1.07
+        ]
+      },
+      "fill": {
+        "color": "#BC303E"
+      },
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          22.49,
+          1.01,
+          1.07
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 909,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          22.49,
+          1.01,
+          1.07
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1159,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          22.49,
+          1.01,
+          1.07
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1409,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          22.49,
+          1.01,
+          1.07
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1659,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "fill": {
+        "color": "#DCBE6B"
+      },
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.22
+      },
+      "only": [
+        "gideon"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 910,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1160,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1410,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "gideon"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.09 6.58 Q 24 4.64 31.91 6.58 L 31.36 8.72 Q 24 6.78 16.64 8.72 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1660,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "gideon"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          48,
+          56
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 11.3,
+          "y0": 4.64,
+          "x1": 17.65,
+          "y1": 29.18,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.08
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          48,
+          56
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 18.92,
+          "cy": 14.46,
+          "r": 46.85,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.26
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          48,
+          56
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2581,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.07
+    }
+  ],
+  "palette": {
+    "skin": "#F0D0B3",
+    "hair": "#2E2A38",
+    "eye": "#4E6EA1",
+    "shirt": "#446FC5",
+    "shirt_dark": "#32549B",
+    "pants": "#4B4F60",
+    "boots": "#392E2B",
+    "outline": "#1E1B27"
+  },
+  "variants": {
+    "red": {
+      "shirt": "#C65045",
+      "shirt_dark": "#9C3A33",
+      "eye": "#674B2F"
+    },
+    "green": {
+      "shirt": "#55A068",
+      "shirt_dark": "#3D7D4D",
+      "hair": "#573B27",
+      "eye": "#42774B",
+      "pants": "#584A3A"
+    },
+    "ochre": {
+      "shirt": "#CEA14C",
+      "shirt_dark": "#A17C34",
+      "skin": "#D4A881",
+      "hair": "#1E1B27",
+      "eye": "#573B22",
+      "pants": "#684B36"
+    },
+    "purple": {
+      "shirt": "#875FB7",
+      "shirt_dark": "#694692",
+      "hair": "#C8C1B2",
+      "eye": "#875FB7",
+      "pants": "#3E306F"
+    },
+    "teal": {
+      "shirt": "#48A4A4",
+      "shirt_dark": "#357D7D",
+      "skin": "#885B41",
+      "hair": "#1A161F",
+      "eye": "#2D2019",
+      "pants": "#295C6C"
+    },
+    "cream": {
+      "shirt": "#E8E4DD",
+      "shirt_dark": "#BCB8AD",
+      "pants": "#695A4B",
+      "hair": "#995434",
+      "eye": "#6C8841"
+    },
+    "brown": {
+      "shirt": "#896B4D",
+      "shirt_dark": "#674F36",
+      "skin": "#C3906C",
+      "hair": "#291E17",
+      "eye": "#382A1C",
+      "pants": "#483526"
+    },
+    "sakura": {
+      "skin": "#F5D9C4",
+      "hair": "#D87FB5",
+      "eye": "#9B55C5",
+      "shirt": "#8862C6",
+      "shirt_dark": "#68489F",
+      "pants": "#3C3B58",
+      "boots": "#2A222F"
+    },
+    "daichi": {
+      "skin": "#D4A97F",
+      "hair": "#1E1A18",
+      "eye": "#573B22",
+      "shirt": "#CA5734",
+      "shirt_dark": "#9A4125",
+      "pants": "#2E3237",
+      "boots": "#1E1E1E"
+    },
+    "haruka": {
+      "skin": "#EECDB3",
+      "hair": "#765337",
+      "eye": "#45965E",
+      "shirt": "#56A47C",
+      "shirt_dark": "#407F61",
+      "pants": "#685A47",
+      "boots": "#483A2C"
+    },
+    "marco": {
+      "skin": "#E2BF9F",
+      "hair": "#1D1815",
+      "eye": "#483323",
+      "shirt": "#ECECEC",
+      "shirt_dark": "#BDBDC7",
+      "pants": "#3C4A58",
+      "boots": "#2A2A2F"
+    },
+    "yuki": {
+      "skin": "#F1D9C5",
+      "hair": "#DCDCEE",
+      "eye": "#B53F52",
+      "shirt": "#3A3A55",
+      "shirt_dark": "#2A2A3F",
+      "pants": "#262638",
+      "boots": "#14141D"
+    },
+    "lena": {
+      "skin": "#EDD5C7",
+      "hair": "#392B2B",
+      "eye": "#5D7995",
+      "shirt": "#D8DCE5",
+      "shirt_dark": "#AFB4C2",
+      "pants": "#4B4F63",
+      "boots": "#26262F"
+    },
+    "gideon": {
+      "skin": "#CBA68E",
+      "hair": "#822D2D",
+      "eye": "#D12F3D",
+      "shirt": "#392F46",
+      "shirt_dark": "#261F30",
+      "pants": "#1E1A27",
+      "boots": "#120E17"
+    }
+  }
+}

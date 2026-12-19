@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/bounty_standing_whisperwood",
+  "name": "$i18n:quest.bounty_standing_whisperwood.name",
+  "kind": "side",
+  "faction": "guild",
+  "repeatable": true,
+  "stages": [
+    {
+      "id": "hunt",
+      "journal": "$i18n:quest.bounty_standing_whisperwood.task",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/moonshade_alpha",
+          "count": 1
+        }
+      ],
+      "next": "end",
+      "place": "whisperwood_hollow"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 1500
+    },
+    {
+      "effect": "add_gold",
+      "amount": 1200
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 30
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/storm_sovereign",
+  "name": "$i18n:enemy.storm_sovereign.name",
+  "level": 13,
+  "stats": {
+    "hp": 380,
+    "atk": 36,
+    "def": 11,
+    "mdef": 11,
+    "speed_x100": 380
+  },
+  "element": "wind",
+  "stagger_pct": 25,
+  "sound": "alpha",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 160,
+  "drops": [
+    {
+      "item": "base:item/thunderfang",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/star_brooch",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/starglass_staff",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/comet_robe",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 52,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/storm_sovereign"
+}

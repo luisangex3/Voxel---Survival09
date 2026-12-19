@@ -1,0 +1,176 @@
+{
+  "$schema": "../../schemas/talents.schema.json",
+  "id": "base:talents/all",
+  "points_per_level": 1,
+  "talents": [
+    {
+      "id": "might",
+      "name": "$i18n:talent.might.name",
+      "stat": "attack",
+      "pct_per_rank": 5,
+      "max_rank": 10
+    },
+    {
+      "id": "vigor",
+      "name": "$i18n:talent.vigor.name",
+      "stat": "health",
+      "pct_per_rank": 6,
+      "max_rank": 10
+    },
+    {
+      "id": "focus",
+      "name": "$i18n:talent.focus.name",
+      "stat": "mana",
+      "pct_per_rank": 8,
+      "max_rank": 10
+    },
+    {
+      "id": "guard",
+      "name": "$i18n:talent.guard.name",
+      "stat": "defense",
+      "pct_per_rank": 8,
+      "max_rank": 10
+    },
+    {
+      "id": "keen_eye",
+      "name": "$i18n:talent.keen_eye.name",
+      "stat": "critical",
+      "pct_per_rank": 15,
+      "max_rank": 5,
+      "requires": {
+        "talent": "might",
+        "rank": 5
+      }
+    },
+    {
+      "id": "second_wind",
+      "name": "$i18n:talent.second_wind.name",
+      "stat": "health",
+      "pct_per_rank": 8,
+      "max_rank": 5,
+      "requires": {
+        "talent": "vigor",
+        "rank": 5
+      }
+    },
+    {
+      "id": "arcana",
+      "name": "$i18n:talent.arcana.name",
+      "stat": "magic",
+      "pct_per_rank": 10,
+      "max_rank": 5,
+      "requires": {
+        "talent": "focus",
+        "rank": 5
+      }
+    },
+    {
+      "id": "fleet_foot",
+      "name": "$i18n:talent.fleet_foot.name",
+      "stat": "speed",
+      "pct_per_rank": 4,
+      "max_rank": 5,
+      "requires": {
+        "talent": "guard",
+        "rank": 5
+      }
+    },
+    {
+      "id": "legend",
+      "name": "$i18n:talent.legend.name",
+      "stat": "attack",
+      "pct_per_rank": 10,
+      "max_rank": 5,
+      "requires": {
+        "talent": "keen_eye",
+        "rank": 5
+      }
+    },
+    {
+      "id": "bulwark",
+      "name": "$i18n:talent.bulwark.name",
+      "stat": "defense",
+      "pct_per_rank": 12,
+      "max_rank": 5,
+      "requires": {
+        "talent": "second_wind",
+        "rank": 5
+      }
+    },
+    {
+      "id": "whirlwind",
+      "name": "$i18n:talent.whirlwind.name",
+      "stat": "whirl",
+      "pct_per_rank": 10,
+      "max_rank": 3,
+      "requires": {
+        "talent": "might",
+        "rank": 3
+      }
+    },
+    {
+      "id": "bloodlust",
+      "name": "$i18n:talent.bloodlust.name",
+      "stat": "kill_heal",
+      "pct_per_rank": 4,
+      "max_rank": 5,
+      "requires": {
+        "talent": "vigor",
+        "rank": 3
+      }
+    },
+    {
+      "id": "flow",
+      "name": "$i18n:talent.flow.name",
+      "stat": "kill_mana",
+      "pct_per_rank": 8,
+      "max_rank": 5,
+      "requires": {
+        "talent": "focus",
+        "rank": 3
+      }
+    },
+    {
+      "id": "riposte",
+      "name": "$i18n:talent.riposte.name",
+      "stat": "riposte",
+      "pct_per_rank": 60,
+      "max_rank": 5,
+      "requires": {
+        "talent": "guard",
+        "rank": 3
+      }
+    },
+    {
+      "id": "shockwave",
+      "name": "$i18n:talent.shockwave.name",
+      "stat": "burst",
+      "pct_per_rank": 60,
+      "max_rank": 5,
+      "requires": {
+        "talent": "might",
+        "rank": 5
+      },
+      "active": {
+        "mp": 12,
+        "cooldown_ticks": 480,
+        "radius_x100": 350
+      }
+    },
+    {
+      "id": "mend",
+      "name": "$i18n:talent.mend.name",
+      "stat": "mend",
+      "pct_per_rank": 15,
+      "max_rank": 5,
+      "requires": {
+        "talent": "vigor",
+        "rank": 5
+      },
+      "active": {
+        "mp": 10,
+        "cooldown_ticks": 900
+      }
+    }
+  ]
+}

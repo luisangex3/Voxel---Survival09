@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/knight_plate_keenness_leech",
+  "name": "$i18n:item.knight_plate_keenness_leech.name",
+  "description": "$i18n:item.knight_plate_keenness_leech.desc",
+  "kind": "armor",
+  "rarity": "epic",
+  "price": 3900,
+  "armor": {
+    "def": 12,
+    "mdef": 5
+  },
+  "affix": {
+    "crit_pm": 80,
+    "drain_pm": 100
+  },
+  "affix_roll": {
+    "min_pct": 100,
+    "max_pct": 150
+  },
+  "affix_family": "knight_plate_pair"
+}

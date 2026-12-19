@@ -1,0 +1,245 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/prop/trap_tar",
+  "canvas": {
+    "w": 36,
+    "h": 22,
+    "origin": [
+      18,
+      12
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          12,
+          15,
+          7
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 991,
+          "octaves": 2,
+          "stops": [
+            [
+              0.3,
+              "#0E0A0C"
+            ],
+            [
+              0.6,
+              "$p.tar"
+            ],
+            [
+              0.85,
+              "#2B2328"
+            ]
+          ]
+        }
+      },
+      "alpha": 0.92
+    },
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          12,
+          15,
+          7
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.294
+    },
+    {
+      "shape": {
+        "ellipse": [
+          12,
+          10,
+          1.6,
+          1.12
+        ]
+      },
+      "stroke": {
+        "color": "$p.shine",
+        "width": 0.4
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "ellipse": [
+          21,
+          13,
+          1.2,
+          0.84
+        ]
+      },
+      "stroke": {
+        "color": "$p.shine",
+        "width": 0.4
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "ellipse": [
+          25,
+          10.5,
+          0.9,
+          0.63
+        ]
+      },
+      "stroke": {
+        "color": "$p.shine",
+        "width": 0.4
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "path": "M 10.00 9.50 C 10.00 8.62 12.24 7.90 15.00 7.90 C 17.76 7.90 20.00 8.62 20.00 9.50 C 20.00 10.38 17.76 11.10 15.00 11.10 C 12.24 11.10 10.00 10.38 10.00 9.50 Z"
+      },
+      "fill": {
+        "color": "#887B87"
+      },
+      "alpha": 0.3,
+      "clip": true,
+      "blend": "add",
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 3,
+          "y0": 5,
+          "x1": 10.5,
+          "y1": 12.7,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 12,
+          "cy": 8.08,
+          "r": 31.5,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.34
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2200,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.16
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.2,
+          "seed": 2201,
+          "octaves": 3,
+          "stops": [
+            [
+              0.72,
+              "#FFFFFF"
+            ],
+            [
+              0.94,
+              "#3A3040"
+            ]
+          ],
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.2
+    }
+  ],
+  "palette": {
+    "tar": "#191418",
+    "shine": "#584B57"
+  }
+}

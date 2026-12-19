@@ -1,0 +1,74 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/iron_foreman",
+  "name": "$i18n:enemy.iron_foreman.name",
+  "level": 11,
+  "stats": {
+    "hp": 480,
+    "atk": 30,
+    "def": 14,
+    "mdef": 8,
+    "speed_x100": 290
+  },
+  "element": "earth",
+  "stagger_pct": 25,
+  "sound": "knight",
+  "weaknesses_pm": {
+    "water": 1500
+  },
+  "xp": 260,
+  "drops": [
+    {
+      "item": "base:item/foreman_maul",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/slate_shard",
+      "qty_min": 3,
+      "qty_max": 5,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/golem_amulet",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/forgeborn_axe",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/forgeborn_plate",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 55,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/iron_foreman"
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/coral_matron",
+  "name": "$i18n:enemy.coral_matron.name",
+  "level": 10,
+  "stats": {
+    "hp": 300,
+    "atk": 27,
+    "def": 11,
+    "mdef": 8,
+    "speed_x100": 250
+  },
+  "element": "none",
+  "stagger_pct": 25,
+  "sound": "matron",
+  "weaknesses_pm": {
+    "wind": 1500
+  },
+  "xp": 110,
+  "drops": [
+    {
+      "item": "base:item/coralweave_vest",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/pearl_pendant",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/tidecaller_cutlass",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/sailcloth_vest",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 52,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/coral_matron"
+}

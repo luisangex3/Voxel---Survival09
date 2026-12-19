@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/cinderblade",
+  "name": "$i18n:item.cinderblade.name",
+  "description": "$i18n:item.cinderblade.desc",
+  "kind": "weapon",
+  "rarity": "epic",
+  "price": 2800,
+  "weapon": {
+    "atk": 37,
+    "matk": 0,
+    "element": "fire"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/slime_tide",
+  "name": "$i18n:enemy.slime_tide.name",
+  "level": 5,
+  "stats": {
+    "hp": 82,
+    "atk": 15,
+    "def": 8,
+    "mdef": 5,
+    "speed_x100": 280
+  },
+  "element": "water",
+  "sound": "slime",
+  "weaknesses_pm": {
+    "earth": 1500
+  },
+  "xp": 27,
+  "drops": [
+    {
+      "item": "base:item/tide_pearl",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 450
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 35,
+  "behavior": "base:behavior/melee_chaser_basic",
+  "art": "base:art/creature/slime_tide"
+}

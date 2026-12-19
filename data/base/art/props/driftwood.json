@@ -1,0 +1,322 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/prop/driftwood",
+  "canvas": {
+    "w": 40,
+    "h": 20,
+    "origin": [
+      20,
+      16
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          21,
+          16,
+          18,
+          2.8
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.3,
+      "blur": 0.98
+    },
+    {
+      "shape": {
+        "ellipse": [
+          21,
+          16,
+          10.8,
+          1.54
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.24,
+      "blur": 0.7
+    },
+    {
+      "shape": {
+        "path": "M 4 14 Q 14 8 26 10 Q 32 11 37 7"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 4.3
+      }
+    },
+    {
+      "shape": {
+        "path": "M 4 14 Q 14 8 26 10 Q 32 11 37 7"
+      },
+      "stroke": {
+        "color": "$p.wood",
+        "width": 3.4
+      }
+    },
+    {
+      "shape": {
+        "path": "M 4 14 Q 14 8 26 10 Q 32 11 37 7"
+      },
+      "stroke": {
+        "color": "#F0E8D9",
+        "width": 1.02
+      },
+      "alpha": 0.7
+    },
+    {
+      "shape": {
+        "path": "M 20 10 Q 23 5 28 3"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 2.9
+      }
+    },
+    {
+      "shape": {
+        "path": "M 20 10 Q 23 5 28 3"
+      },
+      "stroke": {
+        "color": "$p.wood",
+        "width": 2
+      }
+    },
+    {
+      "shape": {
+        "path": "M 20 10 Q 23 5 28 3"
+      },
+      "stroke": {
+        "color": "#F0E8D9",
+        "width": 0.6
+      },
+      "alpha": 0.7
+    },
+    {
+      "shape": {
+        "path": "M 12 11.6 Q 10 7 6 6"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 2.5
+      }
+    },
+    {
+      "shape": {
+        "path": "M 12 11.6 Q 10 7 6 6"
+      },
+      "stroke": {
+        "color": "$p.wood",
+        "width": 1.6
+      }
+    },
+    {
+      "shape": {
+        "path": "M 12 11.6 Q 10 7 6 6"
+      },
+      "stroke": {
+        "color": "#F0E8D9",
+        "width": 0.48
+      },
+      "alpha": 0.7
+    },
+    {
+      "shape": {
+        "path": "M 8 13.6 Q 16 10.6 25 11.6"
+      },
+      "stroke": {
+        "color": "$p.dark",
+        "width": 0.3
+      },
+      "alpha": 0.7
+    },
+    {
+      "shape": {
+        "ellipse": [
+          30,
+          15.4,
+          1.6,
+          1.1
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 29.6,
+          "cy": 15,
+          "r": 2,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#E4C9BC"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          30,
+          15.4,
+          1.6,
+          1.1
+        ]
+      },
+      "stroke": {
+        "color": "#A38275",
+        "width": 0.16
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "ellipse": [
+          11,
+          15.6,
+          3,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "#457669"
+      },
+      "alpha": 0.6,
+      "blur": 0.4
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          20
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 8,
+          "y0": 14.3,
+          "x1": 13.9,
+          "y1": 15.51,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          20
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 15.08,
+          "cy": 14.78,
+          "r": 24.78,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.34
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          20
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2317,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.16
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          20
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.2,
+          "seed": 2318,
+          "octaves": 3,
+          "stops": [
+            [
+              0.72,
+              "#FFFFFF"
+            ],
+            [
+              0.94,
+              "#3A3040"
+            ]
+          ],
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.2
+    }
+  ],
+  "palette": {
+    "wood": "#B5A895",
+    "dark": "#685E53"
+  }
+}

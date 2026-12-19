@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/clerk_warm_2",
+  "name": "$i18n:quest.clerk_warm_2.name",
+  "kind": "side",
+  "faction": "guild",
+  "stages": [
+    {
+      "id": "hunt",
+      "journal": "$i18n:quest.clerk_warm_2.hunt",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/slime_mint",
+          "count": 10
+        }
+      ],
+      "next": "gather"
+    },
+    {
+      "id": "gather",
+      "journal": "$i18n:quest.clerk_warm_2.gather",
+      "objectives": [
+        {
+          "type": "collect",
+          "item": "base:item/mint_leaf",
+          "count": 8
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": []
+}

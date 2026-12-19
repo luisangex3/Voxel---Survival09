@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/guild/vault",
+  "name": "$i18n:quest.vault.name",
+  "kind": "guild",
+  "faction": "guild",
+  "stages": [
+    {
+      "id": "kill",
+      "journal": "$i18n:quest.vault.kill",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/vault_warden",
+          "count": 1
+        }
+      ],
+      "next": "report",
+      "place": "ashen_vault"
+    },
+    {
+      "id": "report",
+      "journal": "$i18n:quest.vault.report",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "guild_clerk_mira"
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 1400
+    },
+    {
+      "effect": "add_gold",
+      "amount": 4500
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 800
+    }
+  ]
+}

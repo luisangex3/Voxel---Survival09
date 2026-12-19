@@ -1,0 +1,389 @@
+{
+  "$schema": "../../schemas/titles.schema.json",
+  "id": "base:titles/all",
+  "titles": [
+    {
+      "id": "newcomer",
+      "name": "$i18n:title.newcomer",
+      "kind": "level",
+      "count": 2,
+      "atk_pct": 2
+    },
+    {
+      "id": "slime_hunter",
+      "name": "$i18n:title.slime_hunter",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "enemy": "base:enemy/slime_green"
+    },
+    {
+      "id": "pest_control",
+      "name": "$i18n:title.pest_control",
+      "kind": "kills",
+      "count": 25,
+      "atk_pct": 3,
+      "xp_pct": 10
+    },
+    {
+      "id": "wolf_bane",
+      "name": "$i18n:title.wolf_bane",
+      "kind": "kills_of",
+      "count": 8,
+      "atk_pct": 3,
+      "enemy": "base:enemy/wolf_grey"
+    },
+    {
+      "id": "adventurer",
+      "name": "$i18n:title.adventurer",
+      "kind": "level",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "helper",
+      "name": "$i18n:title.helper",
+      "kind": "quests",
+      "count": 5,
+      "atk_pct": 3
+    },
+    {
+      "id": "naturalist",
+      "name": "$i18n:title.naturalist",
+      "kind": "species",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "forager",
+      "name": "$i18n:title.forager",
+      "kind": "gathered",
+      "count": 30,
+      "atk_pct": 3,
+      "gather_bonus": 1
+    },
+    {
+      "id": "artisan",
+      "name": "$i18n:title.artisan",
+      "kind": "crafted",
+      "count": 15,
+      "atk_pct": 3,
+      "craft_bonus": 1,
+      "fine_pm": 100
+    },
+    {
+      "id": "unbreakable",
+      "name": "$i18n:title.unbreakable",
+      "kind": "parried",
+      "count": 25,
+      "atk_pct": 3,
+      "parry_bonus": 8
+    },
+    {
+      "id": "boar_hunter",
+      "name": "$i18n:title.boar_hunter",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "gather_bonus": 1,
+      "enemy": "base:enemy/wild_boar"
+    },
+    {
+      "id": "elk_stalker",
+      "name": "$i18n:title.elk_stalker",
+      "kind": "kills_of",
+      "count": 8,
+      "atk_pct": 3,
+      "xp_pct": 10,
+      "enemy": "base:enemy/ridge_elk"
+    },
+    {
+      "id": "veteran",
+      "name": "$i18n:title.veteran",
+      "kind": "kills",
+      "count": 150,
+      "atk_pct": 5,
+      "xp_pct": 15
+    },
+    {
+      "id": "seasoned_forager",
+      "name": "$i18n:title.seasoned_forager",
+      "kind": "gathered",
+      "count": 150,
+      "atk_pct": 3,
+      "gather_bonus": 1
+    },
+    {
+      "id": "master_artisan",
+      "name": "$i18n:title.master_artisan",
+      "kind": "crafted",
+      "count": 40,
+      "atk_pct": 3,
+      "craft_bonus": 1,
+      "fine_pm": 150
+    },
+    {
+      "id": "great_hunter",
+      "name": "$i18n:title.great_hunter",
+      "kind": "species",
+      "count": 45,
+      "atk_pct": 6,
+      "xp_pct": 15
+    },
+    {
+      "id": "gel_slayer",
+      "name": "$i18n:title.gel_slayer",
+      "kind": "kills_of",
+      "count": 1,
+      "atk_pct": 5,
+      "enemy": "base:enemy/gel_king"
+    },
+    {
+      "id": "hero",
+      "name": "$i18n:title.hero",
+      "kind": "level",
+      "count": 25,
+      "atk_pct": 8
+    },
+    {
+      "id": "chronicler",
+      "name": "$i18n:title.chronicler",
+      "kind": "species",
+      "count": 30,
+      "atk_pct": 8
+    },
+    {
+      "id": "legend",
+      "name": "$i18n:title.legend",
+      "kind": "quests",
+      "count": 40,
+      "atk_pct": 10,
+      "xp_pct": 25
+    },
+    {
+      "id": "fine_hand",
+      "name": "$i18n:title.fine_hand",
+      "kind": "crafted_fine",
+      "count": 10,
+      "atk_pct": 3,
+      "fine_pm": 150
+    },
+    {
+      "id": "beast_friend",
+      "name": "$i18n:title.beast_friend",
+      "kind": "tamed",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "bottomless",
+      "name": "$i18n:title.bottomless",
+      "kind": "pocket_kept",
+      "count": 25,
+      "atk_pct": 3
+    },
+    {
+      "id": "well_fed",
+      "name": "$i18n:title.well_fed",
+      "kind": "used",
+      "count": 100,
+      "atk_pct": 3
+    },
+    {
+      "id": "green_thumb",
+      "name": "$i18n:title.green_thumb",
+      "kind": "harvested",
+      "count": 20,
+      "atk_pct": 3,
+      "gather_bonus": 1
+    },
+    {
+      "id": "guild_champion",
+      "name": "$i18n:title.guild_champion",
+      "kind": "faction:guild",
+      "count": 15,
+      "atk_pct": 3,
+      "xp_pct": 10
+    },
+    {
+      "id": "ring_walker",
+      "name": "$i18n:title.ring_walker",
+      "kind": "faction:wayfarers",
+      "count": 12,
+      "atk_pct": 3,
+      "gather_bonus": 1
+    },
+    {
+      "id": "keeper_of_legends",
+      "name": "$i18n:title.keeper_of_legends",
+      "kind": "faction:chroniclers",
+      "count": 5,
+      "atk_pct": 6
+    },
+    {
+      "id": "heart_of_the_folk",
+      "name": "$i18n:title.heart_of_the_folk",
+      "kind": "faction:folk",
+      "count": 30,
+      "atk_pct": 3,
+      "craft_bonus": 1
+    },
+    {
+      "id": "friend_verdalis",
+      "name": "$i18n:title.friend_verdalis",
+      "kind": "renown:verdalis",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_whisperwood",
+      "name": "$i18n:title.friend_whisperwood",
+      "kind": "renown:whisperwood",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_ironspine",
+      "name": "$i18n:title.friend_ironspine",
+      "kind": "renown:ironspine",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_sunscar",
+      "name": "$i18n:title.friend_sunscar",
+      "kind": "renown:sunscar",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_frostveil",
+      "name": "$i18n:title.friend_frostveil",
+      "kind": "renown:frostveil",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_tidehaven",
+      "name": "$i18n:title.friend_tidehaven",
+      "kind": "renown:tidehaven",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_ashen_wastes",
+      "name": "$i18n:title.friend_ashen_wastes",
+      "kind": "renown:ashen_wastes",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "friend_lumeria",
+      "name": "$i18n:title.friend_lumeria",
+      "kind": "renown:lumeria",
+      "count": 10,
+      "atk_pct": 3
+    },
+    {
+      "id": "sower",
+      "name": "$i18n:title.sower",
+      "kind": "sown",
+      "count": 40,
+      "atk_pct": 3
+    },
+    {
+      "id": "harvest_lord",
+      "name": "$i18n:title.harvest_lord",
+      "kind": "harvested",
+      "count": 80,
+      "atk_pct": 3,
+      "gather_bonus": 1
+    },
+    {
+      "id": "gourmet",
+      "name": "$i18n:title.gourmet",
+      "kind": "used",
+      "count": 300,
+      "atk_pct": 3,
+      "xp_pct": 5
+    },
+    {
+      "id": "duelist",
+      "name": "$i18n:title.duelist",
+      "kind": "parried",
+      "count": 150,
+      "atk_pct": 4,
+      "parry_bonus": 8
+    },
+    {
+      "id": "slayer_of_hundreds",
+      "name": "$i18n:title.slayer_of_hundreds",
+      "kind": "kills",
+      "count": 500,
+      "atk_pct": 6,
+      "xp_pct": 10
+    },
+    {
+      "id": "runesmith",
+      "name": "$i18n:title.runesmith",
+      "kind": "engraved",
+      "count": 3,
+      "atk_pct": 5,
+      "fine_pm": 50
+    },
+    {
+      "id": "homemaker",
+      "name": "$i18n:title.homemaker",
+      "kind": "furnished",
+      "count": 6,
+      "atk_pct": 3,
+      "xp_pct": 5
+    },
+    {
+      "id": "temperer",
+      "name": "$i18n:title.temperer",
+      "kind": "tempered",
+      "count": 5,
+      "atk_pct": 3
+    },
+    {
+      "id": "dungeon_lord",
+      "name": "$i18n:title.dungeon_lord",
+      "kind": "defenses_won",
+      "count": 1,
+      "atk_pct": 5
+    },
+    {
+      "id": "snowbound",
+      "name": "$i18n:title.snowbound",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "enemy": "base:enemy/slime_snow"
+    },
+    {
+      "id": "sunkissed",
+      "name": "$i18n:title.sunkissed",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "enemy": "base:enemy/slime_sun"
+    },
+    {
+      "id": "leaf_dancer",
+      "name": "$i18n:title.leaf_dancer",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "enemy": "base:enemy/slime_leaf"
+    },
+    {
+      "id": "rain_walker",
+      "name": "$i18n:title.rain_walker",
+      "kind": "kills_of",
+      "count": 10,
+      "atk_pct": 3,
+      "enemy": "base:enemy/slime_rain"
+    }
+  ]
+}

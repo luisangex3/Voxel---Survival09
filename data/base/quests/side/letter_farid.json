@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/letter_farid",
+  "name": "$i18n:quest.letter_farid.name",
+  "kind": "side",
+  "faction": "wayfarers",
+  "stages": [
+    {
+      "id": "task",
+      "journal": "$i18n:quest.letter_farid.task",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "outpost_waterseller_farid"
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 300
+    },
+    {
+      "effect": "add_gold",
+      "amount": 340
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 15
+    }
+  ]
+}

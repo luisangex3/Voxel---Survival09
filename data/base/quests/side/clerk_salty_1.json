@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/clerk_salty_1",
+  "name": "$i18n:quest.clerk_salty_1.name",
+  "kind": "side",
+  "faction": "guild",
+  "stages": [
+    {
+      "id": "hunt",
+      "journal": "$i18n:quest.clerk_salty_1.hunt",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/slime_tide",
+          "count": 10
+        }
+      ],
+      "next": "gather"
+    },
+    {
+      "id": "gather",
+      "journal": "$i18n:quest.clerk_salty_1.gather",
+      "objectives": [
+        {
+          "type": "collect",
+          "item": "base:item/tide_pearl",
+          "count": 6
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": []
+}

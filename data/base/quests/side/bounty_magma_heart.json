@@ -1,0 +1,46 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/bounty_magma_heart",
+  "name": "$i18n:quest.bounty_magma_heart.name",
+  "kind": "side",
+  "faction": "guild",
+  "stages": [
+    {
+      "id": "task",
+      "journal": "$i18n:quest.bounty_magma_heart.task",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/magma_heart",
+          "count": 1
+        }
+      ],
+      "next": "end",
+      "place": "ashen_vent"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 900
+    },
+    {
+      "effect": "add_gold",
+      "amount": 1000
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 45
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/ember_brew",
+      "qty": 2
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/ember_ring",
+      "qty": 1
+    }
+  ]
+}

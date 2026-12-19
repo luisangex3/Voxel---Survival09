@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/dune_mother",
+  "name": "$i18n:enemy.dune_mother.name",
+  "level": 11,
+  "stats": {
+    "hp": 280,
+    "atk": 30,
+    "def": 9,
+    "mdef": 6,
+    "speed_x100": 350
+  },
+  "element": "none",
+  "stagger_pct": 25,
+  "sound": "alpha",
+  "weaknesses_pm": {
+    "water": 1500
+  },
+  "xp": 105,
+  "drops": [
+    {
+      "item": "base:item/pack_mothers_fang",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/sand_charm",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/dune_scimitar",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/sandsilk_robe",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 50,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/dune_mother"
+}

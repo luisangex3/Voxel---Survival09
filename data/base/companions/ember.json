@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../schemas/companion.schema.json",
+  "id": "base:companion/ember",
+  "name": "$i18n:companion.ember.name",
+  "art": "base:art/creature/wolf_tawny",
+  "scale_pct": 60,
+  "atk_base": 10,
+  "atk_per_level": 1,
+  "range_x100": 250,
+  "cooldown_ticks": 90,
+  "speed_x100": 360,
+  "follow_x100": 220,
+  "care_bond": 10,
+  "care_ticks": 600,
+  "care_pct": 5,
+  "duo_bond": 20,
+  "duo_pct": 300,
+  "duo_range_x100": 400,
+  "duo_cooldown_ticks": 600,
+  "moments": [
+    {
+      "bond": 5,
+      "text": "$i18n:companion.ember.moment_5"
+    },
+    {
+      "bond": 15,
+      "text": "$i18n:companion.ember.moment_15"
+    },
+    {
+      "bond": 30,
+      "text": "$i18n:companion.ember.moment_30"
+    }
+  ]
+}

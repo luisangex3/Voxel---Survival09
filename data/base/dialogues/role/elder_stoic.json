@@ -1,0 +1,543 @@
+{
+  "$schema": "../../../../schemas/dialogue.schema.json",
+  "id": "base:dialogue/role/elder_stoic",
+  "start": "start",
+  "nodes": {
+    "start": {
+      "type": "condition",
+      "when": {
+        "renown_at_least": 3
+      },
+      "then": "known",
+      "else": "hello"
+    },
+    "menu": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.role.faction_gift.folk",
+          "next": "faction_gift",
+          "when": {
+            "all": [
+              {
+                "faction_at_least": {
+                  "faction": "folk",
+                  "count": 20
+                }
+              },
+              {
+                "not": {
+                  "flag": "faction_gift_folk"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "text": "$i18n:dlg.role.friend.ask",
+          "next": "friend_offer",
+          "when": {
+            "all": [
+              {
+                "renown_at_least": 8
+              },
+              {
+                "not": {
+                  "any": [
+                    {
+                      "quest_active": "base:quest/side/friend_frostveil"
+                    },
+                    {
+                      "quest_done": "base:quest/side/friend_frostveil"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "text": "$i18n:dlg.role.friend.status",
+          "when": {
+            "quest_active": "base:quest/side/friend_frostveil"
+          },
+          "next": "friend_busy"
+        },
+        {
+          "text": "$i18n:dlg.role.friend.report",
+          "when": {
+            "all": [
+              {
+                "quest_done": "base:quest/side/friend_frostveil"
+              },
+              {
+                "not": {
+                  "flag": "friend_frostveil_paid"
+                }
+              }
+            ]
+          },
+          "next": "friend_paid"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.ask",
+          "when": {
+            "not": {
+              "any": [
+                {
+                  "quest_active": "base:quest/side/winter_pelts"
+                },
+                {
+                  "quest_done": "base:quest/side/winter_pelts"
+                }
+              ]
+            }
+          },
+          "next": "errand_offer"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.status",
+          "when": {
+            "quest_active": "base:quest/side/winter_pelts"
+          },
+          "next": "errand_busy"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.report",
+          "when": {
+            "all": [
+              {
+                "quest_done": "base:quest/side/winter_pelts"
+              },
+              {
+                "not": {
+                  "flag": "errand_winter_pelts_paid"
+                }
+              }
+            ]
+          },
+          "next": "errand_paid"
+        },
+        {
+          "text": "$i18n:dlg.role.hunt.ask",
+          "when": {
+            "all": [
+              {
+                "flag": "errand_winter_pelts_paid"
+              },
+              {
+                "not": {
+                  "any": [
+                    {
+                      "quest_active": "base:quest/side/pit_warden"
+                    },
+                    {
+                      "quest_done": "base:quest/side/pit_warden"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "next": "hunt_offer"
+        },
+        {
+          "text": "$i18n:dlg.role.hunt.status",
+          "when": {
+            "quest_active": "base:quest/side/pit_warden"
+          },
+          "next": "hunt_busy"
+        },
+        {
+          "text": "$i18n:dlg.role.hunt.report",
+          "when": {
+            "all": [
+              {
+                "quest_done": "base:quest/side/pit_warden"
+              },
+              {
+                "not": {
+                  "flag": "hunt_pit_warden_paid"
+                }
+              }
+            ]
+          },
+          "next": "hunt_paid"
+        },
+        {
+          "text": "$i18n:dlg.role.rumor",
+          "next": "rumor"
+        },
+        {
+          "text": "$i18n:dlg.role.seasonal.ask",
+          "when": {
+            "all": [
+              {
+                "season": "summer"
+              },
+              {
+                "not": {
+                  "any": [
+                    {
+                      "quest_active": "base:quest/side/season_short_summer"
+                    },
+                    {
+                      "quest_done": "base:quest/side/season_short_summer"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "next": "seasonal_offer"
+        },
+        {
+          "text": "$i18n:dlg.role.seasonal.ask",
+          "when": {
+            "all": [
+              {
+                "not": {
+                  "season": "summer"
+                }
+              },
+              {
+                "not": {
+                  "any": [
+                    {
+                      "quest_active": "base:quest/side/season_short_summer"
+                    },
+                    {
+                      "quest_done": "base:quest/side/season_short_summer"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "next": "seasonal_wait"
+        },
+        {
+          "text": "$i18n:dlg.role.seasonal.status",
+          "when": {
+            "quest_active": "base:quest/side/season_short_summer"
+          },
+          "next": "seasonal_busy"
+        },
+        {
+          "text": "$i18n:dlg.role.seasonal.report",
+          "when": {
+            "all": [
+              {
+                "quest_done": "base:quest/side/season_short_summer"
+              },
+              {
+                "not": {
+                  "flag": "season_short_summer_paid"
+                }
+              }
+            ]
+          },
+          "next": "seasonal_paid"
+        },
+        {
+          "text": "$i18n:dlg.role.bye",
+          "next": "end"
+        }
+      ]
+    },
+    "rumor": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.tone.stoic.rumor",
+      "next": "end"
+    },
+    "errand_offer": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.errand.stoic.offer",
+      "next": "errand_choice"
+    },
+    "errand_choice": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.role.errand.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/winter_pelts"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.later",
+          "next": "end"
+        }
+      ]
+    },
+    "errand_busy": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.errand.stoic.busy",
+      "next": "end"
+    },
+    "errand_paid": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "errand_winter_pelts_paid",
+          "value": true
+        },
+        {
+          "effect": "add_xp",
+          "amount": 260
+        },
+        {
+          "effect": "add_gold",
+          "amount": 520
+        },
+        {
+          "effect": "add_item",
+          "item": "base:item/potion_small",
+          "qty": 3
+        }
+      ],
+      "next": "errand_thanks"
+    },
+    "errand_thanks": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.errand.stoic.thanks",
+      "next": "end"
+    },
+    "hunt_offer": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.hunt.stoic.offer",
+      "next": "hunt_choice"
+    },
+    "hunt_choice": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.role.errand.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/pit_warden"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.later",
+          "next": "end"
+        }
+      ]
+    },
+    "hunt_busy": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.hunt.stoic.busy",
+      "next": "end"
+    },
+    "hunt_paid": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "hunt_pit_warden_paid",
+          "value": true
+        },
+        {
+          "effect": "add_xp",
+          "amount": 300
+        },
+        {
+          "effect": "add_gold",
+          "amount": 700
+        },
+        {
+          "effect": "add_guild_points",
+          "amount": 40
+        },
+        {
+          "effect": "add_item",
+          "item": "base:item/potion_large",
+          "qty": 2
+        }
+      ],
+      "next": "hunt_thanks"
+    },
+    "hunt_thanks": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.hunt.stoic.thanks",
+      "next": "end"
+    },
+    "seasonal_offer": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.seasonal.stoic.offer",
+      "next": "seasonal_choice"
+    },
+    "seasonal_choice": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.role.errand.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/season_short_summer"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.later",
+          "next": "end"
+        }
+      ]
+    },
+    "seasonal_wait": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.seasonal.stoic.wait",
+      "next": "end"
+    },
+    "seasonal_busy": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.seasonal.stoic.busy",
+      "next": "end"
+    },
+    "seasonal_paid": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "season_short_summer_paid",
+          "value": true
+        },
+        {
+          "effect": "add_xp",
+          "amount": 380
+        },
+        {
+          "effect": "add_gold",
+          "amount": 760
+        },
+        {
+          "effect": "add_item",
+          "item": "base:item/potion_large",
+          "qty": 2
+        }
+      ],
+      "next": "seasonal_thanks"
+    },
+    "seasonal_thanks": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.seasonal.stoic.thanks",
+      "next": "end"
+    },
+    "hello": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.role.elder.stoic.hello",
+      "next": "menu"
+    },
+    "known": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.role.elder.stoic.known",
+      "next": "menu"
+    },
+    "friend_offer": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.friend.stoic.offer",
+      "next": "friend_choice"
+    },
+    "friend_choice": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.role.errand.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/friend_frostveil"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.role.errand.later",
+          "next": "end"
+        }
+      ]
+    },
+    "friend_busy": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.friend.stoic.busy",
+      "next": "end"
+    },
+    "friend_paid": {
+      "type": "effects",
+      "next": "friend_thanks",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "friend_frostveil_paid",
+          "value": true
+        },
+        {
+          "effect": "add_xp",
+          "amount": 750
+        },
+        {
+          "effect": "add_gold",
+          "amount": 1400
+        },
+        {
+          "effect": "add_item",
+          "item": "base:item/potion_large",
+          "qty": 2
+        }
+      ]
+    },
+    "friend_thanks": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.friend.stoic.thanks",
+      "next": "end"
+    },
+    "faction_gift": {
+      "type": "effects",
+      "next": "faction_gift_said",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "faction_gift_folk",
+          "value": true
+        },
+        {
+          "effect": "add_item",
+          "item": "base:item/folk_charm",
+          "qty": 1
+        }
+      ]
+    },
+    "faction_gift_said": {
+      "type": "say",
+      "speaker": "npc",
+      "text": "$i18n:dlg.faction_gift.folk.stoic",
+      "next": "end"
+    }
+  }
+}

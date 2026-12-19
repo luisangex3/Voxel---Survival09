@@ -1,0 +1,229 @@
+{
+  "$schema": "../../../../schemas/dialogue.schema.json",
+  "id": "base:dialogue/npc/tobin",
+  "start": "c0",
+  "nodes": {
+    "c0": {
+      "type": "condition",
+      "when": {
+        "quest_done": "base:quest/side/fenwick_letter"
+      },
+      "then": "t0",
+      "else": "a0"
+    },
+    "t0": {
+      "type": "condition",
+      "when": {
+        "flag": "town_fenwick_letter_thanked"
+      },
+      "then": "c1",
+      "else": "thanks0"
+    },
+    "thanks0": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_letter.thanks",
+      "next": "flag0"
+    },
+    "flag0": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "town_fenwick_letter_thanked",
+          "value": true
+        }
+      ],
+      "next": "end"
+    },
+    "a0": {
+      "type": "condition",
+      "when": {
+        "quest_active": "base:quest/side/fenwick_letter"
+      },
+      "then": "busy0",
+      "else": "offer0"
+    },
+    "busy0": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_letter.busy",
+      "next": "end"
+    },
+    "offer0": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_letter.offer",
+      "next": "choice0"
+    },
+    "choice0": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.wayfarer.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/fenwick_letter"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.wayfarer.later",
+          "next": "end"
+        }
+      ]
+    },
+    "c1": {
+      "type": "condition",
+      "when": {
+        "quest_done": "base:quest/side/fenwick_gel_king"
+      },
+      "then": "t1",
+      "else": "a1"
+    },
+    "t1": {
+      "type": "condition",
+      "when": {
+        "flag": "town_fenwick_gel_king_thanked"
+      },
+      "then": "c2",
+      "else": "thanks1"
+    },
+    "thanks1": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_gel_king.thanks",
+      "next": "flag1"
+    },
+    "flag1": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "town_fenwick_gel_king_thanked",
+          "value": true
+        }
+      ],
+      "next": "end"
+    },
+    "a1": {
+      "type": "condition",
+      "when": {
+        "quest_active": "base:quest/side/fenwick_gel_king"
+      },
+      "then": "busy1",
+      "else": "offer1"
+    },
+    "busy1": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_gel_king.busy",
+      "next": "end"
+    },
+    "offer1": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_gel_king.offer",
+      "next": "choice1"
+    },
+    "choice1": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.wayfarer.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/fenwick_gel_king"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.wayfarer.later",
+          "next": "end"
+        }
+      ]
+    },
+    "c2": {
+      "type": "condition",
+      "when": {
+        "quest_done": "base:quest/side/fenwick_golden_carp"
+      },
+      "then": "t2",
+      "else": "a2"
+    },
+    "t2": {
+      "type": "condition",
+      "when": {
+        "flag": "town_fenwick_golden_carp_thanked"
+      },
+      "then": "after",
+      "else": "thanks2"
+    },
+    "thanks2": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_golden_carp.thanks",
+      "next": "flag2"
+    },
+    "flag2": {
+      "type": "effects",
+      "effects": [
+        {
+          "effect": "set_flag",
+          "flag": "town_fenwick_golden_carp_thanked",
+          "value": true
+        }
+      ],
+      "next": "end"
+    },
+    "a2": {
+      "type": "condition",
+      "when": {
+        "quest_active": "base:quest/side/fenwick_golden_carp"
+      },
+      "then": "busy2",
+      "else": "offer2"
+    },
+    "busy2": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_golden_carp.busy",
+      "next": "end"
+    },
+    "offer2": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.fenwick_golden_carp.offer",
+      "next": "choice2"
+    },
+    "choice2": {
+      "type": "choice",
+      "choices": [
+        {
+          "text": "$i18n:dlg.wayfarer.accept",
+          "effects": [
+            {
+              "effect": "start_quest",
+              "quest": "base:quest/side/fenwick_golden_carp"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": "$i18n:dlg.wayfarer.later",
+          "next": "end"
+        }
+      ]
+    },
+    "after": {
+      "type": "say",
+      "speaker": "fenwick_child_tobin",
+      "text": "$i18n:dlg.town.tobin.after",
+      "next": "end"
+    }
+  }
+}

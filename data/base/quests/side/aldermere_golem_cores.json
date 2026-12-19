@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/aldermere_golem_cores",
+  "name": "$i18n:quest.aldermere_golem_cores.name",
+  "kind": "side",
+  "faction": "folk",
+  "stages": [
+    {
+      "id": "task",
+      "journal": "$i18n:quest.aldermere_golem_cores.task",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/stone_golem",
+          "count": 3
+        },
+        {
+          "type": "collect",
+          "item": "base:item/golem_core",
+          "count": 2
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 520
+    },
+    {
+      "effect": "add_gold",
+      "amount": 640
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 30
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/potion_medium",
+      "qty": 3
+    }
+  ]
+}

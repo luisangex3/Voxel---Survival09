@@ -1,0 +1,72 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/barrow_warden",
+  "name": "$i18n:enemy.barrow_warden.name",
+  "level": 8,
+  "stats": {
+    "hp": 320,
+    "atk": 24,
+    "def": 10,
+    "mdef": 6,
+    "speed_x100": 300
+  },
+  "element": "dark",
+  "stagger_pct": 25,
+  "sound": "knight",
+  "weaknesses_pm": {},
+  "xp": 140,
+  "drops": [
+    {
+      "item": "base:item/warden_blade",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/wolf_fang",
+      "qty_min": 2,
+      "qty_max": 4,
+      "weight_pm": 800
+    },
+    {
+      "item": "base:item/fang_necklace",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/shepherds_blade",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/meadow_coat",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 55,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/barrow_warden"
+}

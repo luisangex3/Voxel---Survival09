@@ -1,0 +1,367 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/creature/wisp",
+  "canvas": {
+    "w": 36,
+    "h": 46,
+    "origin": [
+      18,
+      42
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          42,
+          8,
+          2
+        ]
+      },
+      "fill": {
+        "color": "#14112C"
+      },
+      "alpha": 0.2,
+      "blur": 0.8
+    },
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          21,
+          8.4,
+          8.4
+        ]
+      },
+      "fill": {
+        "color": "$p.halo"
+      },
+      "alpha": 0.5,
+      "blur": 5.6,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          8,
+          34,
+          1.92,
+          1.92
+        ]
+      },
+      "fill": {
+        "color": "$p.halo"
+      },
+      "alpha": 0.6,
+      "blur": 1.28,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          8,
+          34,
+          0.8,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "$p.light"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          27,
+          31,
+          1.44,
+          1.44
+        ]
+      },
+      "fill": {
+        "color": "$p.halo"
+      },
+      "alpha": 0.6,
+      "blur": 0.96,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          27,
+          31,
+          0.6,
+          0.6
+        ]
+      },
+      "fill": {
+        "color": "$p.light"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          12,
+          40,
+          1.2,
+          1.2
+        ]
+      },
+      "fill": {
+        "color": "$p.halo"
+      },
+      "alpha": 0.6,
+      "blur": 0.8,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          12,
+          40,
+          0.5,
+          0.5
+        ]
+      },
+      "fill": {
+        "color": "$p.light"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          38,
+          1.68,
+          1.68
+        ]
+      },
+      "fill": {
+        "color": "$p.halo"
+      },
+      "alpha": 0.6,
+      "blur": 1.12,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          24,
+          38,
+          0.7,
+          0.7
+        ]
+      },
+      "fill": {
+        "color": "$p.light"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 18 2.6 Q 21 9 26 14 Q 31 20 28.6 27 Q 25 34 18 34 Q 11 34 7.4 27 Q 5 20 10 14 Q 12 12 13 8 Q 15.6 10 16 13 Q 17.6 8 18 2.6 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 18,
+          "y0": 2,
+          "x1": 18,
+          "y1": 34,
+          "stops": [
+            [
+              0,
+              "$p.dark"
+            ],
+            [
+              0.5,
+              "$p.body"
+            ],
+            [
+              1,
+              "$p.light"
+            ]
+          ]
+        }
+      },
+      "blur": 0.5
+    },
+    {
+      "shape": {
+        "path": "M 18 12 Q 21 17 23 21 Q 25 26 22 30 Q 18 32 14 30 Q 11 26 13.6 21 Q 15.6 17 18 12 Z"
+      },
+      "fill": {
+        "color": "$p.light"
+      },
+      "alpha": 0.9,
+      "blur": 0.6
+    },
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          25,
+          4.6,
+          5
+        ]
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "alpha": 0.85,
+      "blur": 1.2
+    },
+    {
+      "shape": {
+        "ellipse": [
+          15.4,
+          23.6,
+          1.1,
+          1.7
+        ]
+      },
+      "fill": {
+        "color": "$p.eye"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          15.1,
+          23,
+          0.35,
+          0.4
+        ]
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          20.6,
+          23.6,
+          1.1,
+          1.7
+        ]
+      },
+      "fill": {
+        "color": "$p.eye"
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          20.3,
+          23,
+          0.35,
+          0.4
+        ]
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          46
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 5,
+          "y0": 2.6,
+          "x1": 11.5,
+          "y1": 23.45,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          46
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 12.8,
+          "cy": 10.94,
+          "r": 39.8,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          46
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2200,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14
+    }
+  ],
+  "palette": {
+    "body": "#76D4F5",
+    "light": "#EAFAFE",
+    "dark": "#3478C0",
+    "outline": "#122A52",
+    "eye": "#122A52",
+    "halo": "#A3E8F9"
+  }
+}

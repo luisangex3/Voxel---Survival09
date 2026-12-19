@@ -1,0 +1,102 @@
+{
+  "$schema": "../../../schemas/stamp.schema.json",
+  "id": "base:stamp/outpost_whisperwood",
+  "w": 23,
+  "h": 13,
+  "anchor": [
+    11,
+    7
+  ],
+  "rows": [
+    ".......................",
+    ".:':':'::.....:':':'::.",
+    ".:b_____:.....:b_____:.",
+    ".'____S_:.....'____I_:.",
+    ".:______:.....:______:.",
+    ".:::;::::.....::::;:::.",
+    ".........ccccc.........",
+    "......~..ccwTc..~......",
+    ".........cVccc.........",
+    ".....t.....=.....t.....",
+    "........?..=.+.....*...",
+    "...........=...........",
+    "t..........=..........t"
+  ],
+  "legend": {
+    "'": {
+      "tile": 36
+    },
+    "*": {
+      "prop": "base:art/prop/tent",
+      "radius_x100": 60
+    },
+    "+": {
+      "prop": "base:art/prop/signpost",
+      "radius_x100": 15
+    },
+    ":": {
+      "tile": 35
+    },
+    ";": {
+      "tile": 37
+    },
+    "=": {
+      "tile": 11
+    },
+    "?": {
+      "prop": "base:art/prop/campfire",
+      "radius_x100": 30
+    },
+    "I": {
+      "tile": 13,
+      "npc": "innkeeper"
+    },
+    "S": {
+      "tile": 13,
+      "npc": "shopkeeper"
+    },
+    "T": {
+      "tile": 14,
+      "prop": "base:art/prop/threshold_stone",
+      "radius_x100": 35
+    },
+    "V": {
+      "tile": 13,
+      "npc": "villager"
+    },
+    "_": {
+      "tile": 13
+    },
+    "b": {
+      "tile": 13,
+      "prop": "base:art/prop/barrel",
+      "radius_x100": 25
+    },
+    "c": {
+      "tile": 14
+    },
+    "t": {
+      "prop": "base:art/prop/tree_oak",
+      "radius_x100": 30
+    },
+    "w": {
+      "tile": 14,
+      "prop": "base:art/prop/well",
+      "radius_x100": 40
+    },
+    "~": {
+      "prop": "base:art/prop/crate",
+      "radius_x100": 30
+    }
+  },
+  "spots": [
+    [
+      10,
+      7
+    ],
+    [
+      12,
+      8
+    ]
+  ]
+}

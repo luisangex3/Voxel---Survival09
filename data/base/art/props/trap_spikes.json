@@ -1,0 +1,344 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/prop/trap_spikes",
+  "canvas": {
+    "w": 36,
+    "h": 22,
+    "origin": [
+      18,
+      12
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          12,
+          15,
+          7
+        ]
+      },
+      "fill": {
+        "color": "$p.pit"
+      },
+      "alpha": 0.9
+    },
+    {
+      "shape": {
+        "ellipse": [
+          18,
+          12,
+          15,
+          7
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.288
+    },
+    {
+      "shape": {
+        "path": "M 6.6 11.5 L 8.0 6.9 L 9.4 11.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 6.6 11.5 L 8.0 6.9 L 9.4 11.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 11.6 11.5 L 13.0 6.9 L 14.4 11.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 11.6 11.5 L 13.0 6.9 L 14.4 11.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 16.6 11.5 L 18.0 6.9 L 19.4 11.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 16.6 11.5 L 18.0 6.9 L 19.4 11.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 21.6 11.5 L 23.0 6.9 L 24.4 11.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 21.6 11.5 L 23.0 6.9 L 24.4 11.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 26.6 11.5 L 28.0 6.9 L 29.4 11.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 26.6 11.5 L 28.0 6.9 L 29.4 11.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 9.1 15.5 L 10.5 10.9 L 11.9 15.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 9.1 15.5 L 10.5 10.9 L 11.9 15.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.1 15.5 L 15.5 10.9 L 16.9 15.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 14.1 15.5 L 15.5 10.9 L 16.9 15.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 19.1 15.5 L 20.5 10.9 L 21.9 15.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 19.1 15.5 L 20.5 10.9 L 21.9 15.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 24.1 15.5 L 25.5 10.9 L 26.9 15.5 Z"
+      },
+      "fill": {
+        "color": "$p.iron"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 24.1 15.5 L 25.5 10.9 L 26.9 15.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 8.00 9.50 C 8.00 8.40 10.69 7.50 14.00 7.50 C 17.31 7.50 20.00 8.40 20.00 9.50 C 20.00 10.60 17.31 11.50 14.00 11.50 C 10.69 11.50 8.00 10.60 8.00 9.50 Z"
+      },
+      "fill": {
+        "color": "#E9ECF3"
+      },
+      "alpha": 0.25,
+      "clip": true,
+      "blend": "add",
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 3,
+          "y0": 5,
+          "x1": 10.5,
+          "y1": 12.7,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 12,
+          "cy": 8.08,
+          "r": 31.5,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.34
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2528,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.16
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          36,
+          22
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.2,
+          "seed": 2529,
+          "octaves": 3,
+          "stops": [
+            [
+              0.72,
+              "#FFFFFF"
+            ],
+            [
+              0.94,
+              "#3A3040"
+            ]
+          ],
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.2
+    }
+  ],
+  "palette": {
+    "pit": "#292126",
+    "iron": "#9BA0AA"
+  }
+}

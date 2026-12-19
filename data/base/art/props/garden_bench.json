@@ -1,0 +1,475 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/prop/garden_bench",
+  "canvas": {
+    "w": 44,
+    "h": 30,
+    "origin": [
+      22,
+      26
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          22.5,
+          26,
+          20,
+          3.4
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.38,
+      "blur": 1.19
+    },
+    {
+      "shape": {
+        "ellipse": [
+          22.5,
+          26,
+          12,
+          1.87
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.304,
+      "blur": 0.85
+    },
+    {
+      "shape": {
+        "rect": [
+          6,
+          15,
+          3.4,
+          11
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 771,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#5B412D"
+            ],
+            [
+              0.5,
+              "#745339"
+            ],
+            [
+              0.72,
+              "#886B55"
+            ]
+          ],
+          "scale_y": 3.2
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          6,
+          15,
+          3.4,
+          11
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          34,
+          15,
+          3.4,
+          11
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 771,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#5B412D"
+            ],
+            [
+              0.5,
+              "#745339"
+            ],
+            [
+              0.72,
+              "#886B55"
+            ]
+          ],
+          "scale_y": 3.2
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          34,
+          15,
+          3.4,
+          11
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 2 12 L 42 12 L 42 17 L 2 17 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.4,
+          "seed": 772,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#7D5B3D"
+            ],
+            [
+              0.5,
+              "#A0764E"
+            ],
+            [
+              0.72,
+              "#AD8967"
+            ]
+          ],
+          "scale_y": 6.4
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 2 12 L 42 12 L 42 17 L 2 17 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.4
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 2.4 13.6 L 41.6 13.6"
+      },
+      "stroke": {
+        "color": "#553B26",
+        "width": 0.3
+      },
+      "alpha": 0.6
+    },
+    {
+      "shape": {
+        "path": "M 2.4 15.4 L 41.6 15.4"
+      },
+      "stroke": {
+        "color": "#553B26",
+        "width": 0.3
+      },
+      "alpha": 0.6
+    },
+    {
+      "shape": {
+        "path": "M 4 3 L 40 3 L 40 9 L 4 9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.4,
+          "seed": 773,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#8A6847"
+            ],
+            [
+              0.5,
+              "#B0865B"
+            ],
+            [
+              0.72,
+              "#BB9672"
+            ]
+          ],
+          "scale_y": 6.4
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 4 3 L 40 3 L 40 9 L 4 9 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.36
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          6,
+          3,
+          2,
+          10
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 774,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#5B412D"
+            ],
+            [
+              0.5,
+              "#745339"
+            ],
+            [
+              0.72,
+              "#886B55"
+            ]
+          ],
+          "scale_y": 3.2
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          6,
+          3,
+          2,
+          10
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          36,
+          3,
+          2,
+          10
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 774,
+          "octaves": 4,
+          "stops": [
+            [
+              0.28,
+              "#5B412D"
+            ],
+            [
+              0.5,
+              "#745339"
+            ],
+            [
+              0.72,
+              "#886B55"
+            ]
+          ],
+          "scale_y": 3.2
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          36,
+          3,
+          2,
+          10
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 30 3 L 40 3 L 40 17 L 30 17 Z"
+      },
+      "fill": {
+        "color": "#5A508F"
+      },
+      "alpha": 0.28,
+      "blur": 0.8,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "path": "M 4.00 3.00 L 40.00 3.00 L 40.00 4.00 L 4.00 4.00 Z"
+      },
+      "fill": {
+        "color": "#FBE8C8"
+      },
+      "alpha": 0.45,
+      "clip": true,
+      "blend": "add",
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          44,
+          30
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 2,
+          "y0": 3,
+          "x1": 12,
+          "y1": 15.65,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          44,
+          30
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 14,
+          "cy": 8.06,
+          "r": 42,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.34
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          44,
+          30
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2571,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.16
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          44,
+          30
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.2,
+          "seed": 2572,
+          "octaves": 3,
+          "stops": [
+            [
+              0.72,
+              "#FFFFFF"
+            ],
+            [
+              0.94,
+              "#3A3040"
+            ]
+          ],
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.2
+    }
+  ],
+  "palette": {
+    "wood": "#A0764E"
+  }
+}

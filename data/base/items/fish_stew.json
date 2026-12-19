@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/fish_stew",
+  "name": "$i18n:item.fish_stew.name",
+  "description": "$i18n:item.fish_stew.desc",
+  "kind": "food",
+  "rarity": "uncommon",
+  "price": 60,
+  "stack_max": 99,
+  "use": {
+    "effects": [
+      {
+        "effect": "heal",
+        "amount": 120
+      },
+      {
+        "effect": "fortify",
+        "amount": 10,
+        "ticks": 1800
+      }
+    ]
+  }
+}

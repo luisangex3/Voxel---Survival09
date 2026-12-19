@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/slime_glow",
+  "name": "$i18n:enemy.slime_glow.name",
+  "level": 7,
+  "stats": {
+    "hp": 100,
+    "atk": 20,
+    "def": 8,
+    "mdef": 8,
+    "speed_x100": 270
+  },
+  "element": "light",
+  "sound": "slime",
+  "weaknesses_pm": {
+    "dark": 1500
+  },
+  "xp": 42,
+  "drops": [
+    {
+      "item": "base:item/star_dust",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 500
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 35,
+  "behavior": "base:behavior/melee_chaser_basic",
+  "art": "base:art/creature/slime_glow"
+}

@@ -1,0 +1,4843 @@
+{
+  "$schema": "../../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/char/ren/torso_back",
+  "canvas": {
+    "w": 40,
+    "h": 56,
+    "origin": [
+      20,
+      25
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "polygon": [
+          [
+            18.44,
+            7.8
+          ],
+          [
+            21.56,
+            7.8
+          ],
+          [
+            21.56,
+            10.68
+          ],
+          [
+            18.44,
+            10.68
+          ]
+        ]
+      },
+      "fill": {
+        "color": "$p.skin"
+      }
+    },
+    {
+      "shape": {
+        "polygon": [
+          [
+            18.44,
+            7.8
+          ],
+          [
+            21.56,
+            7.8
+          ],
+          [
+            21.56,
+            10.68
+          ],
+          [
+            18.44,
+            10.68
+          ]
+        ]
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.23
+      },
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "polygon": [
+          [
+            18.44,
+            7.8
+          ],
+          [
+            21.56,
+            7.8
+          ],
+          [
+            21.56,
+            10.68
+          ],
+          [
+            18.44,
+            10.68
+          ]
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.6,
+          "seed": 1063,
+          "octaves": 3,
+          "stops": [
+            [
+              0.36,
+              "#BB8282"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.12
+    },
+    {
+      "shape": {
+        "path": "M 18.44 7.8 L 21.56 7.8 L 21.56 9.8 Q 20 9.09 18.44 9.8 Z"
+      },
+      "fill": {
+        "color": "#AA6D80"
+      },
+      "alpha": 0.4,
+      "blend": "multiply",
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 27.88,
+          "stops": [
+            [
+              0,
+              "$p.shirt"
+            ],
+            [
+              1,
+              "$p.shirt_dark"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.28
+      },
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1065,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1315,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1565,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.98 9.85 L 22.02 9.85 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 Q 20 28.54 14.06 27 L 14.88 22 Q 15.35 19.8 14.78 16.86 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1815,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 22.21 9.9 L 25.5 11.35 Q 27.59 11.98 27.01 12.51 L 25.22 16.86 Q 24.65 19.8 25.12 22 L 25.94 27 L 22.34 28.1 Q 23.56 19.06 22.21 9.9 Z"
+      },
+      "fill": {
+        "color": "#5A4F92"
+      },
+      "alpha": 0.35,
+      "blend": "multiply",
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.99 12.51 Q 12.41 11.98 14.5 11.35 L 17.24 10.21 L 14.9 12.13 L 14.44 16.12 Z"
+      },
+      "fill": {
+        "color": "#FEF4DB"
+      },
+      "alpha": 0.14,
+      "blur": 0.29,
+      "clip": true,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "path": "M 20 10.53 Q 20.24 17.59 20 26.76"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "alpha": 0.4
+    },
+    {
+      "shape": {
+        "path": "M 17.98 9.85 Q 20 10.83 22.02 9.85"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.29
+      }
+    },
+    {
+      "shape": {
+        "path": "M 15.54 15.39 Q 16.58 17.59 15.9 20.09 M 24.46 15.39 Q 23.58 17.59 24.24 19.8"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.17
+      },
+      "alpha": 0.4
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "color": "#483528"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.29
+      },
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1071,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1321,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1571,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1821,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.81 21.78 Q 20 23.07 25.19 21.78"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.25
+      },
+      "alpha": 0.3
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "fill": {
+        "color": "$p.pants"
+      }
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1073,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1323,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1573,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1823,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.35 24.38 Q 20 25.81 25.65 24.38 L 25.94 27 Q 20 28.54 14.06 27 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.42
+      }
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 35.58,
+          "stops": [
+            [
+              0,
+              "#F5F7FA"
+            ],
+            [
+              1,
+              "#C3C5C8"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "sakura"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1075,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1325,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1575,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1825,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 21.83 10.24 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 L 22.7 37.57 Q 23.86 22 21.83 10.24 Z"
+      },
+      "fill": {
+        "color": "#5A4F92"
+      },
+      "alpha": 0.3,
+      "blend": "multiply",
+      "only": [
+        "sakura"
+      ],
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 10.39 L 20 37.57"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.2
+      },
+      "alpha": 0.5,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "sakura"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1078,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1328,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1578,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1828,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.2
+      },
+      "only": [
+        "sakura"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1079,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1329,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1579,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "sakura"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1829,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "sakura"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.5 15.24 Q 20 15.97 25.5 15.24 L 25.26 16.56 Q 20 17.3 14.74 16.56 Z"
+      },
+      "fill": {
+        "color": "#EDE05B"
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.5 15.24 Q 20 15.97 25.5 15.24 L 25.26 16.56 Q 20 17.3 14.74 16.56 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.16
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.64 15.68 Q 20 16.41 25.36 15.68"
+      },
+      "stroke": {
+        "color": "#F4F4F8",
+        "width": 0.36
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.81 19.35 Q 20 20.09 25.19 19.35 L 25.2 20.68 Q 20 21.41 14.8 20.68 Z"
+      },
+      "fill": {
+        "color": "#EDE05B"
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.81 19.35 Q 20 20.09 25.19 19.35 L 25.2 20.68 Q 20 21.41 14.8 20.68 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.15
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.86 19.8 Q 20 20.53 25.14 19.8"
+      },
+      "stroke": {
+        "color": "#F4F4F8",
+        "width": 0.35
+      },
+      "clip": true,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "fill": {
+        "color": "#EDE05B"
+      },
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.16
+      },
+      "only": [
+        "daichi"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1084,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1334,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1584,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "daichi"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 16.37 12.38 L 23.63 12.38 L 23.52 14.27 L 16.48 14.27 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1834,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "daichi"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.87 11.47 L 20.5 21.56 M 25.13 11.47 L 19.5 21.56"
+      },
+      "stroke": {
+        "color": "#F4F0E7",
+        "width": 0.87
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.83 21.41 Q 20 22.48 25.17 21.41"
+      },
+      "stroke": {
+        "color": "#F4F0E7",
+        "width": 0.94
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#F4F0E7"
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "haruka"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1087,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1337,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1587,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1837,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "haruka"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 18.56 28.32"
+      },
+      "stroke": {
+        "color": "#F4F0E7",
+        "width": 0.93
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#F4F0E7"
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "haruka"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1089,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1339,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1589,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1839,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "haruka"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 21.44 28.32"
+      },
+      "stroke": {
+        "color": "#F4F0E7",
+        "width": 0.93
+      },
+      "only": [
+        "haruka"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.87 11.47 L 20.5 21.56 M 25.13 11.47 L 19.5 21.56"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.87
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.83 21.41 Q 20 22.48 25.17 21.41"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.94
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "marco"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1093,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1343,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1593,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1843,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "marco"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 18.56 28.32"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.93
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "marco"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1095,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1345,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1595,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1845,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "marco"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 21.44 28.32"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.93
+      },
+      "only": [
+        "marco"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "color": "#1C1C23"
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "yuki"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1097,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1347,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1597,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.72 21.78 Q 20 23.07 25.28 21.78 L 25.52 23.9 Q 20 25.33 14.48 23.9 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1847,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 8.8,
+          "x1": 20,
+          "y1": 13.18,
+          "stops": [
+            [
+              0,
+              "#D4505E"
+            ],
+            [
+              1,
+              "#902837"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.26
+      },
+      "only": [
+        "yuki"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1098,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1348,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1598,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.95 9.28 Q 20 10.24 24.05 9.28 L 24.74 12.04 Q 20 13.47 15.26 12.04 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1848,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 15.77 10.62 Q 20 11.86 24.23 10.62"
+      },
+      "stroke": {
+        "color": "#721C2A",
+        "width": 0.29
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 11.71,
+          "x1": 20,
+          "y1": 32.28,
+          "stops": [
+            [
+              0,
+              "#C4404E"
+            ],
+            [
+              1,
+              "#812230"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "yuki"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1100,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1350,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1600,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 19.64 11.71 L 16.72 11.78 L 16.04 32.28 L 18.92 30.96 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1850,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 18.74 26.76 L 16.31 27.44"
+      },
+      "stroke": {
+        "color": "#721C2A",
+        "width": 0.4
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 11.71,
+          "x1": 20,
+          "y1": 32.28,
+          "stops": [
+            [
+              0,
+              "#C4404E"
+            ],
+            [
+              1,
+              "#812230"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "yuki"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1102,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1352,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1602,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20.36 11.71 L 23.28 11.78 L 23.96 28.98 L 21.08 27.66 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1852,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "yuki"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 21.2 23.19 L 23.54 23.9"
+      },
+      "stroke": {
+        "color": "#721C2A",
+        "width": 0.41
+      },
+      "only": [
+        "yuki"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 35.58,
+          "stops": [
+            [
+              0,
+              "#3B3B45"
+            ],
+            [
+              1,
+              "#22222A"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "lena"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1104,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1354,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1604,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 Q 20 38.45 12.62 36.24 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1854,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 21.83 10.24 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.38 36.24 L 22.7 37.57 Q 23.86 22 21.83 10.24 Z"
+      },
+      "fill": {
+        "color": "#5A4F92"
+      },
+      "alpha": 0.3,
+      "blend": "multiply",
+      "only": [
+        "lena"
+      ],
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 10.39 L 20 37.57"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.2
+      },
+      "alpha": 0.5,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "color": "#E8ECF3"
+      },
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "lena"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1107,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1357,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1607,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.7 20.97 L 25.3 20.97 L 25.48 22.24 L 14.52 22.24 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1857,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "color": "#E8ECF3"
+      },
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.2
+      },
+      "only": [
+        "lena"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1108,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1358,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1608,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "lena"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.8 10.2 Q 20 11.27 22.2 10.2 L 22.58 9.58 Q 20 10.39 17.42 9.58 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1858,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "lena"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 14.96,
+          "y0": 22,
+          "x1": 25.04,
+          "y1": 22,
+          "stops": [
+            [
+              0,
+              "#E4E8EF"
+            ],
+            [
+              0.5,
+              "#8B909E"
+            ],
+            [
+              1,
+              "#4B4E5A"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.29
+      },
+      "only": [
+        "red"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1109,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1359,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1609,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.51 11.72 L 17.8 10.2 Q 20 11.12 22.2 10.2 L 25.49 11.72 L 24.52 19.06 Q 20 20.97 15.48 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1859,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 11.27 L 20 20.09"
+      },
+      "stroke": {
+        "color": "#4D505B",
+        "width": 0.32
+      },
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.83 12.49 Q 16.91 15.39 16.48 18.33"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.4
+      },
+      "alpha": 0.5,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 14.96,
+          "y0": 22,
+          "x1": 25.04,
+          "y1": 22,
+          "stops": [
+            [
+              0,
+              "#E4E8EF"
+            ],
+            [
+              0.5,
+              "#8B909E"
+            ],
+            [
+              1,
+              "#4B4E5A"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.26
+      },
+      "only": [
+        "red"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1112,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1362,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1612,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.36 12.66 Q 12.64 10.53 15.77 10.48 L 15.12 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1862,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 14.96,
+          "y0": 22,
+          "x1": 25.04,
+          "y1": 22,
+          "stops": [
+            [
+              0,
+              "#E4E8EF"
+            ],
+            [
+              0.5,
+              "#8B909E"
+            ],
+            [
+              1,
+              "#4B4E5A"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.26
+      },
+      "only": [
+        "red"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1113,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1363,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1613,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "red"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 27.64 12.66 Q 27.36 10.53 24.23 10.48 L 24.88 12.98 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1863,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "red"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 16.12,
+          "stops": [
+            [
+              0,
+              "#52875B"
+            ],
+            [
+              1,
+              "#2D5036"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.3
+      },
+      "only": [
+        "green"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1114,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1364,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1614,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.35 12.56 Q 12.1 11.25 15.4 10.58 L 24.6 10.58 Q 27.9 11.25 27.65 12.56 L 26.06 14.94 Q 20 17.15 13.94 14.94 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1864,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "green"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 24.26 15.68 L 15.23 22.95"
+      },
+      "stroke": {
+        "color": "#573B22",
+        "width": 0.54
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "fill": {
+        "color": "#66452B"
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.23
+      },
+      "only": [
+        "green"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1116,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1366,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1616,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 22.2 10.64 L 25.89 10.23 L 26.79 17.88 L 23.56 19.06 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1866,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "green"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 23.31 10.22 L 22.94 7.91"
+      },
+      "stroke": {
+        "color": "#E7E0CB",
+        "width": 0.29
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 24.32 10.19 L 23.96 7.76"
+      },
+      "stroke": {
+        "color": "#E7E0CB",
+        "width": 0.29
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 25.34 10.16 L 24.97 7.6"
+      },
+      "stroke": {
+        "color": "#E7E0CB",
+        "width": 0.29
+      },
+      "only": [
+        "green"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.96 10.86 L 20.84 21.85"
+      },
+      "stroke": {
+        "color": "#66452B",
+        "width": 0.79
+      },
+      "only": [
+        "ochre"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 24.04 10.86 L 19.16 21.85"
+      },
+      "stroke": {
+        "color": "#66452B",
+        "width": 0.79
+      },
+      "only": [
+        "ochre"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 50.99,
+          "stops": [
+            [
+              0,
+              "#694EA6"
+            ],
+            [
+              1,
+              "#2E215A"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.36
+      },
+      "only": [
+        "purple"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1122,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1372,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1622,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 12.8 12.47 Q 12.31 11.83 14.5 11.28 L 17.79 9.9 L 20 11.71 L 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 Q 20 51.43 12.26 48.79 L 14.63 17.59 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1872,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "purple"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 22.21 9.9 L 25.5 11.28 Q 27.69 11.83 27.2 12.47 L 25.37 17.59 L 27.74 48.79 L 23.06 50.55 Q 24.49 26.76 22.21 9.9 Z"
+      },
+      "fill": {
+        "color": "#5A4F92"
+      },
+      "alpha": 0.3,
+      "blend": "multiply",
+      "only": [
+        "purple"
+      ],
+      "blur": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "fill": {
+        "color": "#DCBE6B"
+      },
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "purple"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1124,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1374,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1624,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.74 21.56 Q 20 22.95 25.26 21.56 L 25.47 23.19 Q 20 24.86 14.53 23.19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1874,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "purple"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 12.44 46.59 Q 20 49.23 27.56 46.59"
+      },
+      "stroke": {
+        "color": "#DCBE6B",
+        "width": 0.6
+      },
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 17.35 25.57 Q 16.4 37.79 16.94 48.79 M 22.65 25.57 Q 23.6 37.79 23.06 48.79"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "alpha": 0.45,
+      "only": [
+        "purple"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "fill": {
+        "linear": {
+          "x0": 20,
+          "y0": 10.24,
+          "x1": 20,
+          "y1": 23.19,
+          "stops": [
+            [
+              0,
+              "#EBC86C"
+            ],
+            [
+              1,
+              "#B38736"
+            ]
+          ]
+        }
+      },
+      "only": [
+        "teal"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.25
+      },
+      "only": [
+        "teal"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1127,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "teal"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1377,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "teal"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1627,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "teal"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 26.41 11.83 L 24.04 10.72 L 14.86 20.97 L 14.79 23.19 L 16.57 23.43 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1877,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "teal"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 14.87 11.47 L 20.5 21.56 M 25.13 11.47 L 19.5 21.56"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.87
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 14.83 21.41 Q 20 22.48 25.17 21.41"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.94
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "cream"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1130,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1380,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1630,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 17.54 20.09 17.12 22.48 Q 17.74 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1880,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "cream"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 18.56 28.32"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.93
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "color": "#FFFFFF"
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "stroke": {
+        "color": "$p.outline",
+        "width": 0.19
+      },
+      "only": [
+        "cream"
+      ],
+      "alpha": 0.45
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.45,
+          "seed": 1132,
+          "octaves": 3,
+          "stops": [
+            [
+              0.32,
+              "#8A8496"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.18,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.14,
+          "seed": 1382,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#7A7486"
+            ],
+            [
+              0.62,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.14,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1632,
+          "octaves": 3,
+          "stops": [
+            [
+              0.66,
+              "#FFFFFF"
+            ],
+            [
+              0.9,
+              "#3A314D"
+            ]
+          ],
+          "scale_y": 4.5,
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.32,
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 20 22 Q 22.46 20.09 22.88 22.48 Q 22.26 24.38 20 22 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.9,
+          "seed": 1882,
+          "octaves": 2,
+          "stops": [
+            [
+              0.6,
+              "#000000"
+            ],
+            [
+              0.85,
+              "#FEF6EA"
+            ]
+          ],
+          "scale_y": 4.5
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.14,
+      "only": [
+        "cream"
+      ],
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20 22 L 21.44 28.32"
+      },
+      "stroke": {
+        "color": "#FFFFFF",
+        "width": 0.93
+      },
+      "only": [
+        "cream"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 15.78 10.92 L 16.98 21.85"
+      },
+      "stroke": {
+        "color": "#3C2A1C",
+        "width": 0.87
+      },
+      "only": [
+        "brown"
+      ]
+    },
+    {
+      "shape": {
+        "path": "M 24.22 10.92 L 23.02 21.85"
+      },
+      "stroke": {
+        "color": "#3C2A1C",
+        "width": 0.87
+      },
+      "only": [
+        "brown"
+      ]
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          56
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 12.1,
+          "y0": 7.8,
+          "x1": 16.05,
+          "y1": 31.8,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.08
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          56
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 16.84,
+          "cy": 17.4,
+          "r": 45.81,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.26
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          40,
+          56
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2739,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.07
+    }
+  ],
+  "palette": {
+    "skin": "#F0D0B3",
+    "hair": "#2E2A38",
+    "eye": "#4E6EA1",
+    "shirt": "#446FC5",
+    "shirt_dark": "#32549B",
+    "pants": "#4B4F60",
+    "boots": "#392E2B",
+    "outline": "#1E1B27"
+  },
+  "variants": {
+    "red": {
+      "shirt": "#C65045",
+      "shirt_dark": "#9C3A33",
+      "eye": "#674B2F"
+    },
+    "green": {
+      "shirt": "#55A068",
+      "shirt_dark": "#3D7D4D",
+      "hair": "#573B27",
+      "eye": "#42774B",
+      "pants": "#584A3A"
+    },
+    "ochre": {
+      "shirt": "#CEA14C",
+      "shirt_dark": "#A17C34",
+      "skin": "#D4A881",
+      "hair": "#1E1B27",
+      "eye": "#573B22",
+      "pants": "#684B36"
+    },
+    "purple": {
+      "shirt": "#875FB7",
+      "shirt_dark": "#694692",
+      "hair": "#C8C1B2",
+      "eye": "#875FB7",
+      "pants": "#3E306F"
+    },
+    "teal": {
+      "shirt": "#48A4A4",
+      "shirt_dark": "#357D7D",
+      "skin": "#885B41",
+      "hair": "#1A161F",
+      "eye": "#2D2019",
+      "pants": "#295C6C"
+    },
+    "cream": {
+      "shirt": "#E8E4DD",
+      "shirt_dark": "#BCB8AD",
+      "pants": "#695A4B",
+      "hair": "#995434",
+      "eye": "#6C8841"
+    },
+    "brown": {
+      "shirt": "#896B4D",
+      "shirt_dark": "#674F36",
+      "skin": "#C3906C",
+      "hair": "#291E17",
+      "eye": "#382A1C",
+      "pants": "#483526"
+    },
+    "sakura": {
+      "skin": "#F5D9C4",
+      "hair": "#D87FB5",
+      "eye": "#9B55C5",
+      "shirt": "#8862C6",
+      "shirt_dark": "#68489F",
+      "pants": "#3C3B58",
+      "boots": "#2A222F"
+    },
+    "daichi": {
+      "skin": "#D4A97F",
+      "hair": "#1E1A18",
+      "eye": "#573B22",
+      "shirt": "#CA5734",
+      "shirt_dark": "#9A4125",
+      "pants": "#2E3237",
+      "boots": "#1E1E1E"
+    },
+    "haruka": {
+      "skin": "#EECDB3",
+      "hair": "#765337",
+      "eye": "#45965E",
+      "shirt": "#56A47C",
+      "shirt_dark": "#407F61",
+      "pants": "#685A47",
+      "boots": "#483A2C"
+    },
+    "marco": {
+      "skin": "#E2BF9F",
+      "hair": "#1D1815",
+      "eye": "#483323",
+      "shirt": "#ECECEC",
+      "shirt_dark": "#BDBDC7",
+      "pants": "#3C4A58",
+      "boots": "#2A2A2F"
+    },
+    "yuki": {
+      "skin": "#F1D9C5",
+      "hair": "#DCDCEE",
+      "eye": "#B53F52",
+      "shirt": "#3A3A55",
+      "shirt_dark": "#2A2A3F",
+      "pants": "#262638",
+      "boots": "#14141D"
+    },
+    "lena": {
+      "skin": "#EDD5C7",
+      "hair": "#392B2B",
+      "eye": "#5D7995",
+      "shirt": "#D8DCE5",
+      "shirt_dark": "#AFB4C2",
+      "pants": "#4B4F63",
+      "boots": "#26262F"
+    },
+    "gideon": {
+      "skin": "#CBA68E",
+      "hair": "#822D2D",
+      "eye": "#D12F3D",
+      "shirt": "#392F46",
+      "shirt_dark": "#261F30",
+      "pants": "#1E1A27",
+      "boots": "#120E17"
+    }
+  }
+}

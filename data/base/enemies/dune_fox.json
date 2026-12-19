@@ -1,0 +1,54 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/dune_fox",
+  "name": "$i18n:enemy.dune_fox.name",
+  "level": 3,
+  "stats": {
+    "hp": 45,
+    "atk": 8,
+    "def": 2,
+    "mdef": 2,
+    "speed_x100": 400
+  },
+  "element": "none",
+  "sound": "fox",
+  "season_bonus": {
+    "winter": 1
+  },
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 13,
+  "drops": [
+    {
+      "item": "base:item/game_meat",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 700
+    },
+    {
+      "item": "base:item/fox_pelt",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 550
+    },
+    {
+      "item": "base:item/iron_sword_vigor",
+      "pick": [
+        "base:item/iron_sword_might",
+        "base:item/iron_sword_keenness",
+        "base:item/iron_sword_leech",
+        "base:item/leather_vest_vigor",
+        "base:item/leather_vest_might",
+        "base:item/leather_vest_keenness",
+        "base:item/leather_vest_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 38,
+  "behavior": "base:behavior/skittish",
+  "art": "base:art/creature/dune_fox"
+}

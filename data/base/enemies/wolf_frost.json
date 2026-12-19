@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/wolf_frost",
+  "name": "$i18n:enemy.wolf_frost.name",
+  "level": 6,
+  "stats": {
+    "hp": 84,
+    "atk": 18,
+    "def": 7,
+    "mdef": 6,
+    "speed_x100": 340
+  },
+  "element": "water",
+  "sound": "wolf",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 34,
+  "drops": [
+    {
+      "item": "base:item/frost_pelt",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 600
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 40,
+  "behavior": "base:behavior/stalker",
+  "art": "base:art/creature/wolf_frost"
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/cave_spider",
+  "name": "$i18n:enemy.cave_spider.name",
+  "level": 7,
+  "stats": {
+    "hp": 100,
+    "atk": 22,
+    "def": 7,
+    "mdef": 5,
+    "speed_x100": 300
+  },
+  "element": "none",
+  "sound": "spider",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 44,
+  "drops": [
+    {
+      "item": "base:item/spider_silk",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 550
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 36,
+  "behavior": "base:behavior/stalker",
+  "art": "base:art/creature/cave_spider"
+}

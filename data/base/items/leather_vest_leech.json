@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/leather_vest_leech",
+  "name": "$i18n:item.leather_vest_leech.name",
+  "description": "$i18n:item.leather_vest_leech.desc",
+  "kind": "armor",
+  "rarity": "uncommon",
+  "price": 160,
+  "armor": {
+    "def": 2,
+    "mdef": 1
+  },
+  "affix": {
+    "drain_pm": 60
+  },
+  "affix_roll": {
+    "min_pct": 100,
+    "max_pct": 150
+  },
+  "affix_family": "leather_vest"
+}

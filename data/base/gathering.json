@@ -1,0 +1,347 @@
+{
+  "$schema": "../../schemas/gathering.schema.json",
+  "id": "base:gathering/nodes",
+  "nodes": [
+    {
+      "prop": "base:art/prop/bush",
+      "sound": "plant",
+      "cooldown_ticks": 7200,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/wild_berries",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 800
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 300
+        }
+      ],
+      "season_bonus": {
+        "summer": 1,
+        "autumn": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/tree_oak",
+      "sound": "wood",
+      "cooldown_ticks": 10800,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/wood_log",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 400
+        }
+      ],
+      "season_bonus": {
+        "winter": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/pine",
+      "sound": "wood",
+      "cooldown_ticks": 10800,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/wood_log",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 900
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 500
+        }
+      ],
+      "season_bonus": {
+        "winter": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/dead_tree",
+      "sound": "wood",
+      "cooldown_ticks": 9000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/dry_branch",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 1000
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/rock",
+      "sound": "stone",
+      "cooldown_ticks": 12600,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/stone_chunk",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 150
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/cactus",
+      "sound": "plant",
+      "cooldown_ticks": 9000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/cactus_pulp",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 900
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/mushrooms",
+      "sound": "plant",
+      "cooldown_ticks": 8000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/spore_cap",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 750
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 400
+        },
+        {
+          "item": "base:item/moss_clump",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 150
+        }
+      ],
+      "season_bonus": {
+        "autumn": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/flowers",
+      "sound": "plant",
+      "cooldown_ticks": 6000,
+      "reach_x100": 130,
+      "drops": [
+        {
+          "item": "base:item/wildflowers",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 200
+        }
+      ],
+      "season_bonus": {
+        "spring": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/coop",
+      "sound": "plant",
+      "cooldown_ticks": 5400,
+      "reach_x100": 170,
+      "drops": [
+        {
+          "item": "base:item/egg",
+          "qty_min": 2,
+          "qty_max": 4,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/hen_feather",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 500
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/pen",
+      "sound": "plant",
+      "cooldown_ticks": 7200,
+      "reach_x100": 180,
+      "drops": [
+        {
+          "item": "base:item/fresh_milk",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 1000
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/fern",
+      "sound": "plant",
+      "cooldown_ticks": 6000,
+      "reach_x100": 130,
+      "drops": [
+        {
+          "item": "base:item/fern_frond",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 1000
+        }
+      ],
+      "season_bonus": {
+        "spring": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/stump",
+      "sound": "wood",
+      "cooldown_ticks": 12000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/wood_log",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 800
+        },
+        {
+          "item": "base:item/moss_clump",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 300
+        },
+        {
+          "item": "base:item/spore_cap",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 250
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/log",
+      "sound": "wood",
+      "cooldown_ticks": 12000,
+      "reach_x100": 160,
+      "drops": [
+        {
+          "item": "base:item/wood_log",
+          "qty_min": 2,
+          "qty_max": 3,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/spore_cap",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 400
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/driftwood",
+      "sound": "wood",
+      "cooldown_ticks": 9000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/driftwood",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 1000
+        },
+        {
+          "item": "base:item/sea_shell",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 350
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/dry_shrub",
+      "sound": "plant",
+      "cooldown_ticks": 7000,
+      "reach_x100": 140,
+      "drops": [
+        {
+          "item": "base:item/dry_branch",
+          "qty_min": 1,
+          "qty_max": 3,
+          "weight_pm": 1000
+        }
+      ]
+    },
+    {
+      "prop": "base:art/prop/ice_shard",
+      "sound": "stone",
+      "cooldown_ticks": 14000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/ice_crystal",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 900
+        }
+      ],
+      "season_bonus": {
+        "winter": 1
+      }
+    },
+    {
+      "prop": "base:art/prop/reeds",
+      "sound": "water",
+      "cooldown_ticks": 6000,
+      "reach_x100": 150,
+      "drops": [
+        {
+          "item": "base:item/river_fish",
+          "qty_min": 1,
+          "qty_max": 2,
+          "weight_pm": 900
+        },
+        {
+          "item": "base:item/golden_carp",
+          "qty_min": 1,
+          "qty_max": 1,
+          "weight_pm": 60
+        }
+      ],
+      "season_bonus": {
+        "summer": 1
+      }
+    }
+  ]
+}

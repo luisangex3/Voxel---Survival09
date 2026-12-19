@@ -1,0 +1,56 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/way_ilvi_3",
+  "name": "$i18n:quest.way_ilvi_3.name",
+  "kind": "side",
+  "faction": "wayfarers",
+  "stages": [
+    {
+      "id": "hunt",
+      "journal": "$i18n:quest.way_ilvi_3.hunt",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/wolf_polar",
+          "count": 12
+        },
+        {
+          "type": "collect",
+          "item": "base:item/polar_fur",
+          "count": 8
+        }
+      ],
+      "next": "report"
+    },
+    {
+      "id": "report",
+      "journal": "$i18n:quest.way_ilvi_3.report",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "wayfarer_ilvi"
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 640
+    },
+    {
+      "effect": "add_gold",
+      "amount": 1400
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 45
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/icefishers_spear",
+      "qty": 1
+    }
+  ]
+}

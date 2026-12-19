@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/way_tamsin_2",
+  "name": "$i18n:quest.way_tamsin_2.name",
+  "kind": "side",
+  "faction": "wayfarers",
+  "stages": [
+    {
+      "id": "deliver",
+      "journal": "$i18n:quest.way_tamsin_2.deliver",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "wayfarer_dorn"
+        }
+      ],
+      "next": "report"
+    },
+    {
+      "id": "report",
+      "journal": "$i18n:quest.way_tamsin_2.report",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "wayfarer_tamsin"
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 180
+    },
+    {
+      "effect": "add_gold",
+      "amount": 400
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 25
+    }
+  ]
+}

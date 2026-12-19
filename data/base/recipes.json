@@ -1,0 +1,1815 @@
+{
+  "$schema": "../../schemas/recipes.schema.json",
+  "id": "base:recipes/all",
+  "recipes": [
+    {
+      "id": "tonic",
+      "output": {
+        "item": "base:item/tonic",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/wild_berries",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "potion_small",
+      "output": {
+        "item": "base:item/potion_small",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/healing_herb",
+          "qty": 3
+        },
+        {
+          "item": "base:item/slime_gel",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "potion_medium",
+      "output": {
+        "item": "base:item/potion_medium",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/healing_herb",
+          "qty": 5
+        },
+        {
+          "item": "base:item/slime_gel",
+          "qty": 3
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "potion_mana_small",
+      "output": {
+        "item": "base:item/potion_mana_small",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 2
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "travel_ration",
+      "output": {
+        "item": "base:item/travel_ration",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wild_berries",
+          "qty": 5
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "honey_cake",
+      "output": {
+        "item": "base:item/honey_cake",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/wild_berries",
+          "qty": 3
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "hand_axe",
+      "output": {
+        "item": "base:item/hand_axe",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/stone_chunk",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_hand_axe"
+    },
+    {
+      "id": "iron_sword",
+      "output": {
+        "item": "base:item/iron_sword",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/iron_ore",
+          "qty": 5
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_iron_sword"
+    },
+    {
+      "id": "hearty_stew",
+      "output": {
+        "item": "base:item/hearty_stew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/spore_cap",
+          "qty": 2
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "fish_stew",
+      "output": {
+        "item": "base:item/fish_stew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/crab_shell",
+          "qty": 2
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "grilled_fish",
+      "output": {
+        "item": "base:item/grilled_fish",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/river_fish",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "fishermans_stew",
+      "output": {
+        "item": "base:item/fish_stew",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/river_fish",
+          "qty": 3
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "roast_meat",
+      "output": {
+        "item": "base:item/roast_meat",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "hunters_stew",
+      "output": {
+        "item": "base:item/hunters_stew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 2
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "hunters_jerkin",
+      "output": {
+        "item": "base:item/hunters_jerkin",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/leather_vest",
+          "qty": 1
+        },
+        {
+          "item": "base:item/boar_hide",
+          "qty": 3
+        },
+        {
+          "item": "base:item/elk_antler",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "antler_spear",
+      "output": {
+        "item": "base:item/antler_spear",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 2
+        },
+        {
+          "item": "base:item/elk_antler",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fox_cloak",
+      "output": {
+        "item": "base:item/fox_cloak",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/fox_pelt",
+          "qty": 4
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "royal_feast",
+      "output": {
+        "item": "base:item/royal_feast",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/hearty_stew",
+          "qty": 1
+        },
+        {
+          "item": "base:item/honey_cake",
+          "qty": 1
+        },
+        {
+          "item": "base:item/wild_berries",
+          "qty": 5
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "potion_large",
+      "output": {
+        "item": "base:item/potion_large",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/potion_medium",
+          "qty": 2
+        },
+        {
+          "item": "base:item/spore_cap",
+          "qty": 2
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "potion_mana_medium",
+      "output": {
+        "item": "base:item/potion_mana_medium",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/potion_mana_small",
+          "qty": 2
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wisp_ember",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "leather_vest",
+      "output": {
+        "item": "base:item/leather_vest",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/tawny_fur",
+          "qty": 4
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_leather_vest"
+    },
+    {
+      "id": "studded_leather",
+      "output": {
+        "item": "base:item/studded_leather",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/leather_vest",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 4
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_studded_leather"
+    },
+    {
+      "id": "pike",
+      "output": {
+        "item": "base:item/pike",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/iron_ore",
+          "qty": 4
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_pike"
+    },
+    {
+      "id": "moonmoss_draught",
+      "output": {
+        "item": "base:item/moonmoss_draught",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/moss_clump",
+          "qty": 2
+        },
+        {
+          "item": "base:item/shade_wisp",
+          "qty": 1
+        },
+        {
+          "item": "base:item/owl_feather",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "miners_broth",
+      "output": {
+        "item": "base:item/miners_broth",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/rust_flake",
+          "qty": 2
+        },
+        {
+          "item": "base:item/wolf_fang",
+          "qty": 2
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "desert_nectar",
+      "output": {
+        "item": "base:item/desert_nectar",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/amber_drop",
+          "qty": 2
+        },
+        {
+          "item": "base:item/scorpion_sting",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "frost_tonic",
+      "output": {
+        "item": "base:item/frost_tonic",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ice_crystal",
+          "qty": 2
+        },
+        {
+          "item": "base:item/polar_fur",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "pearl_elixir",
+      "output": {
+        "item": "base:item/pearl_elixir",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/pearl_dust",
+          "qty": 2
+        },
+        {
+          "item": "base:item/tide_pearl",
+          "qty": 1
+        },
+        {
+          "item": "base:item/coral_fragment",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "ember_brew",
+      "output": {
+        "item": "base:item/ember_brew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ember_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/magma_shard",
+          "qty": 1
+        },
+        {
+          "item": "base:item/char_chunk",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "starlight_elixir",
+      "output": {
+        "item": "base:item/starlight_elixir",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/star_dust",
+          "qty": 2
+        },
+        {
+          "item": "base:item/nebula_ash",
+          "qty": 1
+        },
+        {
+          "item": "base:item/storm_feather",
+          "qty": 1
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "windleaf_brew",
+      "output": {
+        "item": "base:item/windleaf_brew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/storm_feather",
+          "qty": 1
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "cleansing_draught",
+      "output": {
+        "item": "base:item/cleansing_draught",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/healing_herb",
+          "qty": 2
+        },
+        {
+          "item": "base:item/spore_cap",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "four_seasons_tea",
+      "output": {
+        "item": "base:item/four_seasons_tea",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/snowflake",
+          "qty": 1
+        },
+        {
+          "item": "base:item/sun_drop",
+          "qty": 1
+        },
+        {
+          "item": "base:item/amber_leaf",
+          "qty": 1
+        },
+        {
+          "item": "base:item/rain_pearl",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "flower_tea",
+      "output": {
+        "item": "base:item/flower_tea",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/wildflowers",
+          "qty": 3
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "fern_salad",
+      "output": {
+        "item": "base:item/fern_salad",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/fern_frond",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wild_berries",
+          "qty": 2
+        }
+      ],
+      "fine_pm": 150
+    },
+    {
+      "id": "shell_broth",
+      "output": {
+        "item": "base:item/fish_stew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/sea_shell",
+          "qty": 2
+        },
+        {
+          "item": "base:item/river_fish",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "driftwood_pike",
+      "output": {
+        "item": "base:item/pike",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/driftwood",
+          "qty": 4
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 3
+        }
+      ],
+      "fine_pm": 150,
+      "fine_item": "base:item/fine_pike"
+    },
+    {
+      "id": "ember_cloak",
+      "output": {
+        "item": "base:item/ember_cloak",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ember_pelt",
+          "qty": 4
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "omelette",
+      "output": {
+        "item": "base:item/omelette",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/egg",
+          "qty": 2
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "goat_cheese",
+      "output": {
+        "item": "base:item/goat_cheese",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/fresh_milk",
+          "qty": 3
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "berry_pancakes",
+      "output": {
+        "item": "base:item/berry_pancakes",
+        "qty": 2
+      },
+      "inputs": [
+        {
+          "item": "base:item/egg",
+          "qty": 1
+        },
+        {
+          "item": "base:item/fresh_milk",
+          "qty": 1
+        },
+        {
+          "item": "base:item/wild_berries",
+          "qty": 3
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150
+    },
+    {
+      "id": "feather_pillow_charm",
+      "output": {
+        "item": "base:item/owl_charm",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/hen_feather",
+          "qty": 6
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fang_necklace",
+      "output": {
+        "item": "base:item/fang_necklace",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wolf_fang",
+          "qty": 4
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "pearl_pendant",
+      "output": {
+        "item": "base:item/pearl_pendant",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/tide_pearl",
+          "qty": 2
+        },
+        {
+          "item": "base:item/pearl_dust",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "owl_charm",
+      "output": {
+        "item": "base:item/owl_charm",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/owl_feather",
+          "qty": 3
+        },
+        {
+          "item": "base:item/shade_wisp",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "golem_amulet",
+      "output": {
+        "item": "base:item/golem_amulet",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/golem_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/slate_shard",
+          "qty": 3
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "star_brooch",
+      "output": {
+        "item": "base:item/star_brooch",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/star_dust",
+          "qty": 3
+        },
+        {
+          "item": "base:item/nebula_ash",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "bat_charm",
+      "output": {
+        "item": "base:item/bat_charm",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/bat_wing",
+          "qty": 3
+        },
+        {
+          "item": "base:item/slime_gel",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "ember_ring",
+      "output": {
+        "item": "base:item/ember_ring",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ember_core",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "frost_locket",
+      "output": {
+        "item": "base:item/frost_locket",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ice_crystal",
+          "qty": 2
+        },
+        {
+          "item": "base:item/polar_fur",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "sand_charm",
+      "output": {
+        "item": "base:item/sand_charm",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/scorpion_sting",
+          "qty": 2
+        },
+        {
+          "item": "base:item/amber_drop",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fine_iron_sword",
+      "output": {
+        "item": "base:item/fine_iron_sword",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/iron_sword",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 3
+        },
+        {
+          "item": "base:item/golem_core",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fine_hand_axe",
+      "output": {
+        "item": "base:item/fine_hand_axe",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/hand_axe",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fine_pike",
+      "output": {
+        "item": "base:item/fine_pike",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/pike",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 4
+        },
+        {
+          "item": "base:item/slate_shard",
+          "qty": 3
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fine_leather_vest",
+      "output": {
+        "item": "base:item/fine_leather_vest",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/leather_vest",
+          "qty": 1
+        },
+        {
+          "item": "base:item/tawny_fur",
+          "qty": 2
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "fine_studded_leather",
+      "output": {
+        "item": "base:item/fine_studded_leather",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/studded_leather",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 3
+        },
+        {
+          "item": "base:item/spider_silk",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_ember",
+      "output": {
+        "item": "base:item/rune_ember",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/ember_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_tide",
+      "output": {
+        "item": "base:item/rune_tide",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/tide_pearl",
+          "qty": 1
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_gale",
+      "output": {
+        "item": "base:item/rune_gale",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/storm_feather",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_stone",
+      "output": {
+        "item": "base:item/rune_stone",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/golem_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/slate_shard",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_dawn",
+      "output": {
+        "item": "base:item/rune_dawn",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/star_dust",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_dusk",
+      "output": {
+        "item": "base:item/rune_dusk",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/shade_wisp",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "rune_might",
+      "output": {
+        "item": "base:item/rune_might",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/iron_ore",
+          "qty": 6
+        },
+        {
+          "item": "base:item/magma_shard",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "tempering_oil",
+      "output": {
+        "item": "base:item/tempering_oil",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        },
+        {
+          "item": "base:item/slime_gel",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "affix_prism",
+      "output": {
+        "item": "base:item/affix_prism",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/golem_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/star_dust",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "quilt_bed",
+      "output": {
+        "item": "base:item/quilt_bed",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 6
+        },
+        {
+          "item": "base:item/boar_hide",
+          "qty": 2
+        },
+        {
+          "item": "base:item/hen_feather",
+          "qty": 4
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "weapon_rack",
+      "output": {
+        "item": "base:item/weapon_rack",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 4
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 3
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "bookshelf",
+      "output": {
+        "item": "base:item/bookshelf",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 5
+        },
+        {
+          "item": "base:item/owl_feather",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "herb_rack",
+      "output": {
+        "item": "base:item/herb_rack",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 4
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "training_dummy",
+      "output": {
+        "item": "base:item/training_dummy",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        },
+        {
+          "item": "base:item/tawny_fur",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 3
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "work_table",
+      "output": {
+        "item": "base:item/work_table",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 6
+        },
+        {
+          "item": "base:item/stone_chunk",
+          "qty": 4
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "garden_bench",
+      "output": {
+        "item": "base:item/garden_bench",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 5
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "scarecrow",
+      "output": {
+        "item": "base:item/scarecrow",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 4
+        },
+        {
+          "item": "base:item/tawny_fur",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "archery_target",
+      "output": {
+        "item": "base:item/archery_target",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 3
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wildflowers",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "stone_lantern",
+      "output": {
+        "item": "base:item/stone_lantern",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/stone_chunk",
+          "qty": 6
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "grindstone",
+      "output": {
+        "item": "base:item/grindstone",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/stone_chunk",
+          "qty": 4
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "writing_desk",
+      "output": {
+        "item": "base:item/writing_desk",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wood_log",
+          "qty": 5
+        },
+        {
+          "item": "base:item/pine_resin",
+          "qty": 1
+        },
+        {
+          "item": "base:item/wildflowers",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "planter",
+      "output": {
+        "item": "base:item/planter",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/stone_chunk",
+          "qty": 3
+        },
+        {
+          "item": "base:item/wood_log",
+          "qty": 2
+        },
+        {
+          "item": "base:item/wildflowers",
+          "qty": 2
+        }
+      ],
+      "station": "base:art/prop/anvil"
+    },
+    {
+      "id": "grandmothers_pie",
+      "output": {
+        "item": "base:item/grandmothers_pie",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/wild_berries",
+          "qty": 4
+        },
+        {
+          "item": "base:item/honey_cake",
+          "qty": 1
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_grandmothers_pie"
+    },
+    {
+      "id": "moonlit_tea",
+      "output": {
+        "item": "base:item/moonlit_tea",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/moss_clump",
+          "qty": 2
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 2
+        },
+        {
+          "item": "base:item/shade_wisp",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_moonlit_tea"
+    },
+    {
+      "id": "forge_stew",
+      "output": {
+        "item": "base:item/forge_stew",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 2
+        },
+        {
+          "item": "base:item/rust_flake",
+          "qty": 2
+        },
+        {
+          "item": "base:item/iron_ore",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_forge_stew"
+    },
+    {
+      "id": "sunfire_skewers",
+      "output": {
+        "item": "base:item/sunfire_skewers",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 2
+        },
+        {
+          "item": "base:item/amber_drop",
+          "qty": 1
+        },
+        {
+          "item": "base:item/cactus_pulp",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_sunfire_skewers"
+    },
+    {
+      "id": "hearth_broth",
+      "output": {
+        "item": "base:item/hearth_broth",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 1
+        },
+        {
+          "item": "base:item/polar_fur",
+          "qty": 1
+        },
+        {
+          "item": "base:item/healing_herb",
+          "qty": 3
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_hearth_broth"
+    },
+    {
+      "id": "captains_chowder",
+      "output": {
+        "item": "base:item/captains_chowder",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/river_fish",
+          "qty": 2
+        },
+        {
+          "item": "base:item/crab_shell",
+          "qty": 2
+        },
+        {
+          "item": "base:item/sea_shell",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_captains_chowder"
+    },
+    {
+      "id": "ember_chili",
+      "output": {
+        "item": "base:item/ember_chili",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/game_meat",
+          "qty": 2
+        },
+        {
+          "item": "base:item/ember_core",
+          "qty": 1
+        },
+        {
+          "item": "base:item/char_chunk",
+          "qty": 1
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_ember_chili"
+    },
+    {
+      "id": "starlight_souffle",
+      "output": {
+        "item": "base:item/starlight_souffle",
+        "qty": 1
+      },
+      "inputs": [
+        {
+          "item": "base:item/star_dust",
+          "qty": 2
+        },
+        {
+          "item": "base:item/wild_berries",
+          "qty": 3
+        },
+        {
+          "item": "base:item/mint_leaf",
+          "qty": 2
+        },
+        {
+          "item": "base:item/dry_branch",
+          "qty": 1
+        }
+      ],
+      "station": "base:art/prop/campfire",
+      "fine_pm": 150,
+      "requires_flag": "recipe_starlight_souffle"
+    }
+  ]
+}

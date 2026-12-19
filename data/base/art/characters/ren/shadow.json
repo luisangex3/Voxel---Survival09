@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/char/ren/shadow",
+  "canvas": {
+    "w": 28,
+    "h": 12,
+    "origin": [
+      14,
+      6
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          14,
+          6,
+          10,
+          3.2
+        ]
+      },
+      "fill": {
+        "color": "#141030"
+      },
+      "alpha": 0.34,
+      "blur": 1.2
+    },
+    {
+      "shape": {
+        "ellipse": [
+          14,
+          6,
+          6,
+          1.8
+        ]
+      },
+      "fill": {
+        "color": "#141030"
+      },
+      "alpha": 0.3,
+      "blur": 0.8
+    }
+  ],
+  "palette": {}
+}

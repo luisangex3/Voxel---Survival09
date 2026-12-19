@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/side/act2_daichi_3",
+  "name": "$i18n:quest.act2_daichi_3.name",
+  "kind": "side",
+  "stages": [
+    {
+      "id": "task",
+      "journal": "$i18n:quest.act2_daichi_3.task",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/cinder_colossus",
+          "count": 1
+        }
+      ],
+      "next": "end",
+      "place": "ashen_citadel"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 1500
+    },
+    {
+      "effect": "add_gold",
+      "amount": 2000
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 120
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/tyrants_hammer",
+      "qty": 1
+    },
+    {
+      "effect": "add_item",
+      "item": "base:item/ashwardens_plate",
+      "qty": 1
+    }
+  ]
+}

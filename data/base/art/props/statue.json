@@ -1,0 +1,600 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/prop/statue",
+  "canvas": {
+    "w": 32,
+    "h": 50,
+    "origin": [
+      16,
+      46
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "ellipse": [
+          17,
+          46,
+          13,
+          3.4
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.4,
+      "blur": 1.19
+    },
+    {
+      "shape": {
+        "ellipse": [
+          17,
+          46,
+          7.8,
+          1.87
+        ]
+      },
+      "fill": {
+        "color": "#14112B"
+      },
+      "alpha": 0.32,
+      "blur": 0.85
+    },
+    {
+      "shape": {
+        "path": "M 5 46 L 6.5 39 L 25.5 39 L 27 46 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 5 46 L 6.5 39 L 25.5 39 L 27 46 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.36
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          8,
+          35,
+          16,
+          4.2
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          8,
+          35,
+          16,
+          4.2
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.36
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 10 35 Q 9 24 11.5 17 Q 16 14.5 20.5 17 Q 23 24 22 35 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 10 35 Q 9 24 11.5 17 Q 16 14.5 20.5 17 Q 23 24 22 35 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.36
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 11.5 17 Q 7 19 7.5 26 L 10.5 27 Q 10 21 12.5 19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 11.5 17 Q 7 19 7.5 26 L 10.5 27 Q 10 21 12.5 19 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 20.5 17 Q 25 19 24.5 26 L 21.5 27 Q 22 21 19.5 19 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 20.5 17 Q 25 19 24.5 26 L 21.5 27 Q 22 21 19.5 19 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "ellipse": [
+          16,
+          11,
+          4.2,
+          4.8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          16,
+          11,
+          4.2,
+          4.8
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.36
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 11.6 10.5 Q 11 4.5 16 4.5 Q 21 4.5 20.4 10.5 Q 18.5 7.5 16 7.8 Q 13.5 7.5 11.6 10.5 Z"
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "path": "M 11.6 10.5 Q 11 4.5 16 4.5 Q 21 4.5 20.4 10.5 Q 18.5 7.5 16 7.8 Q 13.5 7.5 11.6 10.5 Z"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.32
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          15.2,
+          19,
+          1.6,
+          17
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 15,
+          "y0": 0,
+          "x1": 17,
+          "y1": 0,
+          "stops": [
+            [
+              0,
+              "#F1F4F9"
+            ],
+            [
+              1,
+              "#7B808D"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          15.2,
+          19,
+          1.6,
+          17
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "rect": [
+          12.6,
+          18.4,
+          6.8,
+          1.6
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 3,
+          "seed": 341,
+          "octaves": 5,
+          "stops": [
+            [
+              0.28,
+              "#81838A"
+            ],
+            [
+              0.5,
+              "#A9ADB6"
+            ],
+            [
+              0.72,
+              "#B7BAC1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          12.6,
+          18.4,
+          6.8,
+          1.6
+        ]
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.24
+      },
+      "alpha": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 16.5 4 L 28 4 L 28 47 L 15.5 47 Q 19 28 16.5 4 Z"
+      },
+      "fill": {
+        "color": "#5A508F"
+      },
+      "alpha": 0.45,
+      "blur": 0.5,
+      "clip": true,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "path": "M 4 46 L 6.5 39 L 9 39 L 8 35 L 10 35 Q 8.5 24 11 17 Q 7 19 7.5 26 L 9 26.5 Q 9 20 12 17.5 L 11.6 10.5 Q 11 4.5 16 4.5 L 16 5.5 Q 12.5 6 12.8 10.5 L 13 17 Q 10.5 24 11.5 35 L 9.5 39 L 7 46 Z"
+      },
+      "fill": {
+        "color": "#FDF6E4"
+      },
+      "alpha": 0.5,
+      "clip": true,
+      "blend": "add",
+      "blur": 0.32
+    },
+    {
+      "shape": {
+        "path": "M 13 31 Q 14 26 13.2 21 M 19 32 Q 18.4 27 19.4 22"
+      },
+      "stroke": {
+        "color": "#1E192C",
+        "width": 0.3
+      },
+      "alpha": 0.5
+    },
+    {
+      "shape": {
+        "ellipse": [
+          8.5,
+          45,
+          4,
+          1.6
+        ]
+      },
+      "fill": {
+        "color": "$p.moss"
+      },
+      "alpha": 0.85,
+      "blur": 0.5,
+      "clip": true
+    },
+    {
+      "shape": {
+        "ellipse": [
+          22,
+          39.5,
+          3,
+          1
+        ]
+      },
+      "fill": {
+        "color": "$p.moss"
+      },
+      "alpha": 0.7,
+      "blur": 0.4,
+      "clip": true
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          50
+        ]
+      },
+      "fill": {
+        "linear": {
+          "x0": 5,
+          "y0": 4.5,
+          "x1": 10.5,
+          "y1": 27.33,
+          "stops": [
+            [
+              0,
+              "#FFF6E0"
+            ],
+            [
+              1,
+              "#FFF6E000"
+            ]
+          ]
+        }
+      },
+      "blend": "add",
+      "clip": true,
+      "alpha": 0.1
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          50
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 11.6,
+          "cy": 13.63,
+          "r": 43.58,
+          "stops": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.38,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#4A4068"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.34
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          50
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.7,
+          "seed": 2001,
+          "octaves": 3,
+          "stops": [
+            [
+              0.28,
+              "#9C94A4"
+            ],
+            [
+              0.6,
+              "#FFFFFF"
+            ]
+          ]
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.16
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          50
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 1.2,
+          "seed": 2002,
+          "octaves": 3,
+          "stops": [
+            [
+              0.72,
+              "#FFFFFF"
+            ],
+            [
+              0.94,
+              "#3A3040"
+            ]
+          ],
+          "ridged": true
+        }
+      },
+      "blend": "multiply",
+      "alpha": 0.2
+    }
+  ],
+  "palette": {
+    "stone": "#A9ADB6",
+    "light": "#E5E8EF",
+    "dark": "#5B5E6D",
+    "moss": "#72965E"
+  }
+}

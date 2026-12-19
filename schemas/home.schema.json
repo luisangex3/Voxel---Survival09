@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aethermoor.invalid/schemas/home.schema.json",
+  "title": "The home (spec 06, \"Furniture\"): the spots where furniture stands",
+  "type": "object",
+  "required": [
+    "id",
+    "spot",
+    "reach_x100"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*:home/[a-z0-9_]+$"
+    },
+    "spot": {
+      "description": "The prop of an empty spot: a piece used from the bag within reach of one stands there",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*:art/prop/[a-z0-9_]+$"
+    },
+    "reach_x100": {
+      "description": "How far from the edge of the spot the player can place a piece, in hundredths of a tile",
+      "type": "integer",
+      "minimum": 0
+    },
+    "rooms": {
+      "description": "The rooms of the home (spec 06, \"Rooms\"): the places of their own spot are places of the home once the story flag is set",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "flag", "spot"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "name": { "type": "string", "pattern": "^\\$i18n:" },
+          "flag": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "spot": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:art/prop/[a-z0-9_]+$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/echo_daichi",
+  "name": "$i18n:enemy.echo_daichi.name",
+  "level": 24,
+  "stats": {
+    "hp": 1170,
+    "atk": 54,
+    "def": 20,
+    "mdef": 14,
+    "speed_x100": 250
+  },
+  "element": "fire",
+  "stagger_pct": 20,
+  "sound": "matron",
+  "xp": 1440,
+  "drops": [
+    {
+      "item": "base:item/potion_large",
+      "qty_min": 2,
+      "qty_max": 3,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/potion_mana_medium",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 58,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/echo_daichi"
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/knight_plate_vigor_might",
+  "name": "$i18n:item.knight_plate_vigor_might.name",
+  "description": "$i18n:item.knight_plate_vigor_might.desc",
+  "kind": "armor",
+  "rarity": "epic",
+  "price": 3900,
+  "armor": {
+    "def": 12,
+    "mdef": 5
+  },
+  "affix": {
+    "max_hp": 90,
+    "atk": 8
+  },
+  "affix_roll": {
+    "min_pct": 100,
+    "max_pct": 150
+  },
+  "affix_family": "knight_plate_pair"
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/gel_king",
+  "name": "$i18n:enemy.gel_king.name",
+  "level": 6,
+  "stats": {
+    "hp": 200,
+    "atk": 18,
+    "def": 8,
+    "mdef": 8,
+    "speed_x100": 220
+  },
+  "element": "none",
+  "stagger_pct": 25,
+  "sound": "king",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 90,
+  "drops": [
+    {
+      "item": "base:item/gel_mail",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/slime_gel",
+      "qty_min": 3,
+      "qty_max": 5,
+      "weight_pm": 1000
+    },
+    {
+      "item": "base:item/fang_necklace",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 350
+    },
+    {
+      "item": "base:item/shepherds_blade",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/meadow_coat",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 200
+    },
+    {
+      "item": "base:item/claymore_vigor_might",
+      "pick": [
+        "base:item/claymore_vigor_keenness",
+        "base:item/claymore_vigor_leech",
+        "base:item/claymore_might_keenness",
+        "base:item/claymore_might_leech",
+        "base:item/claymore_keenness_leech",
+        "base:item/knight_plate_vigor_might",
+        "base:item/knight_plate_vigor_keenness",
+        "base:item/knight_plate_vigor_leech",
+        "base:item/knight_plate_might_keenness",
+        "base:item/knight_plate_might_leech",
+        "base:item/knight_plate_keenness_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 250
+    }
+  ],
+  "radius_x100": 60,
+  "behavior": "base:behavior/guardian",
+  "art": "base:art/creature/gel_king"
+}

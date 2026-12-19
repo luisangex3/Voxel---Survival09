@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/night_owl",
+  "name": "$i18n:enemy.night_owl.name",
+  "level": 8,
+  "stats": {
+    "hp": 110,
+    "atk": 23,
+    "def": 5,
+    "mdef": 7,
+    "speed_x100": 340
+  },
+  "element": "wind",
+  "sound": "owl",
+  "weaknesses_pm": {
+    "light": 1500
+  },
+  "xp": 52,
+  "drops": [
+    {
+      "item": "base:item/owl_feather",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 550
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 34,
+  "behavior": "base:behavior/stalker",
+  "art": "base:art/creature/night_owl"
+}

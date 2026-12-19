@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/wisp",
+  "name": "$i18n:enemy.wisp.name",
+  "level": 9,
+  "stats": {
+    "hp": 90,
+    "atk": 26,
+    "def": 2,
+    "mdef": 14,
+    "speed_x100": 320
+  },
+  "element": "light",
+  "sound": "wisp",
+  "weaknesses_pm": {
+    "wind": 1500
+  },
+  "xp": 62,
+  "drops": [
+    {
+      "item": "base:item/wisp_ember",
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 500
+    },
+    {
+      "item": "base:item/claymore_vigor",
+      "pick": [
+        "base:item/claymore_might",
+        "base:item/claymore_keenness",
+        "base:item/claymore_leech",
+        "base:item/knight_plate_vigor",
+        "base:item/knight_plate_might",
+        "base:item/knight_plate_keenness",
+        "base:item/knight_plate_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 32,
+  "behavior": "base:behavior/lunger",
+  "art": "base:art/creature/wisp"
+}

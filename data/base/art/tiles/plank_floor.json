@@ -1,0 +1,827 @@
+{
+  "$schema": "../../../../schemas/art_recipe.schema.json",
+  "id": "base:art/tile/plank_floor",
+  "canvas": {
+    "w": 32,
+    "h": 32,
+    "origin": [
+      0,
+      0
+    ]
+  },
+  "layers": [
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 16,
+          "seed": 121,
+          "octaves": 4,
+          "stops": [
+            [
+              0.3,
+              "#7B5633"
+            ],
+            [
+              0.5,
+              "#9A6C40"
+            ],
+            [
+              0.7,
+              "#A8815B"
+            ]
+          ],
+          "period": 2,
+          "scale_y": 0.5,
+          "period_y": 64
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 8,
+          "seed": 171,
+          "octaves": 3,
+          "stops": [
+            [
+              0.7,
+              "#FFFFFF"
+            ],
+            [
+              0.92,
+              "#4D3620"
+            ]
+          ],
+          "period": 4,
+          "scale_y": 0.6,
+          "ridged": true
+        }
+      },
+      "alpha": 0.45,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.22,
+      "blur": 0.2,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          7.1,
+          32,
+          0.9
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.75
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          5.8,
+          32,
+          1.4
+        ]
+      },
+      "fill": {
+        "color": "#3A2A40"
+      },
+      "alpha": 0.25,
+      "blur": 0.5,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          7.9,
+          0,
+          0.65,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "rect": [
+          8.55,
+          0,
+          0.5,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.12,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          6.4,
+          4,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 6.25,
+          "cy": 3.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          10.2,
+          4,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 10.05,
+          "cy": 3.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          8,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 16,
+          "seed": 122,
+          "octaves": 4,
+          "stops": [
+            [
+              0.3,
+              "#704D2B"
+            ],
+            [
+              0.5,
+              "#8C6036"
+            ],
+            [
+              0.7,
+              "#9C7652"
+            ]
+          ],
+          "period": 2,
+          "scale_y": 0.5,
+          "period_y": 64
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          8,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 8,
+          "seed": 172,
+          "octaves": 3,
+          "stops": [
+            [
+              0.7,
+              "#FFFFFF"
+            ],
+            [
+              0.92,
+              "#46301B"
+            ]
+          ],
+          "period": 4,
+          "scale_y": 0.6,
+          "ridged": true
+        }
+      },
+      "alpha": 0.45,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          8,
+          32,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.22,
+      "blur": 0.2,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          15.1,
+          32,
+          0.9
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.75
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          13.8,
+          32,
+          1.4
+        ]
+      },
+      "fill": {
+        "color": "#3A2A40"
+      },
+      "alpha": 0.25,
+      "blur": 0.5,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          20.9,
+          8,
+          0.65,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "rect": [
+          21.55,
+          8,
+          0.5,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.12,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          19.4,
+          12,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 19.25,
+          "cy": 11.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          23.2,
+          12,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 23.05,
+          "cy": 11.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          16,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 16,
+          "seed": 123,
+          "octaves": 4,
+          "stops": [
+            [
+              0.3,
+              "#835E3A"
+            ],
+            [
+              0.5,
+              "#A47648"
+            ],
+            [
+              0.7,
+              "#B18962"
+            ]
+          ],
+          "period": 2,
+          "scale_y": 0.5,
+          "period_y": 64
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          16,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 8,
+          "seed": 173,
+          "octaves": 3,
+          "stops": [
+            [
+              0.7,
+              "#FFFFFF"
+            ],
+            [
+              0.92,
+              "#523B24"
+            ]
+          ],
+          "period": 4,
+          "scale_y": 0.6,
+          "ridged": true
+        }
+      },
+      "alpha": 0.45,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          16,
+          32,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.22,
+      "blur": 0.2,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          23.1,
+          32,
+          0.9
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.75
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          21.8,
+          32,
+          1.4
+        ]
+      },
+      "fill": {
+        "color": "#3A2A40"
+      },
+      "alpha": 0.25,
+      "blur": 0.5,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          15.9,
+          16,
+          0.65,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "rect": [
+          16.55,
+          16,
+          0.5,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.12,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          14.4,
+          20,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 14.25,
+          "cy": 19.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          18.2,
+          20,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 18.05,
+          "cy": 19.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          24,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 16,
+          "seed": 124,
+          "octaves": 4,
+          "stops": [
+            [
+              0.3,
+              "#765532"
+            ],
+            [
+              0.5,
+              "#946A3E"
+            ],
+            [
+              0.7,
+              "#A37F59"
+            ]
+          ],
+          "period": 2,
+          "scale_y": 0.5,
+          "period_y": 64
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          24,
+          32,
+          8
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 8,
+          "seed": 174,
+          "octaves": 3,
+          "stops": [
+            [
+              0.7,
+              "#FFFFFF"
+            ],
+            [
+              0.92,
+              "#4A351F"
+            ]
+          ],
+          "period": 4,
+          "scale_y": 0.6,
+          "ridged": true
+        }
+      },
+      "alpha": 0.45,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          24,
+          32,
+          0.8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.22,
+      "blur": 0.2,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          31.1,
+          32,
+          0.9
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.75
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          29.8,
+          32,
+          1.4
+        ]
+      },
+      "fill": {
+        "color": "#3A2A40"
+      },
+      "alpha": 0.25,
+      "blur": 0.5,
+      "blend": "multiply"
+    },
+    {
+      "shape": {
+        "rect": [
+          10.9,
+          24,
+          0.65,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#1A0E06"
+      },
+      "alpha": 0.8
+    },
+    {
+      "shape": {
+        "rect": [
+          11.55,
+          24,
+          0.5,
+          8
+        ]
+      },
+      "fill": {
+        "color": "#FFF4DC"
+      },
+      "alpha": 0.12,
+      "blend": "add"
+    },
+    {
+      "shape": {
+        "ellipse": [
+          9.4,
+          28,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 9.25,
+          "cy": 27.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "ellipse": [
+          13.2,
+          28,
+          0.42,
+          0.42
+        ]
+      },
+      "fill": {
+        "radial": {
+          "cx": 13.05,
+          "cy": 27.85,
+          "r": 0.5,
+          "stops": [
+            [
+              0,
+              "#9A9AA4"
+            ],
+            [
+              1,
+              "#2A2420"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "shape": {
+        "rect": [
+          0,
+          0,
+          32,
+          32
+        ]
+      },
+      "fill": {
+        "noise": {
+          "scale": 0.5,
+          "seed": 125,
+          "octaves": 1,
+          "stops": [
+            [
+              0.3,
+              "#8A8078"
+            ],
+            [
+              0.7,
+              "#FFFFFF"
+            ]
+          ],
+          "period": 64
+        }
+      },
+      "alpha": 0.25,
+      "blend": "multiply"
+    }
+  ],
+  "palette": {
+    "wood": "#9A6C40"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/slime_moss",
+  "name": "$i18n:enemy.slime_moss.name",
+  "level": 5,
+  "stats": {
+    "hp": 80,
+    "atk": 15,
+    "def": 6,
+    "mdef": 5,
+    "speed_x100": 240
+  },
+  "element": "none",
+  "sound": "slime",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 26,
+  "drops": [
+    {
+      "item": "base:item/moss_clump",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 550
+    },
+    {
+      "item": "base:item/knight_sword_vigor",
+      "pick": [
+        "base:item/knight_sword_might",
+        "base:item/knight_sword_keenness",
+        "base:item/knight_sword_leech",
+        "base:item/chain_mail_vigor",
+        "base:item/chain_mail_might",
+        "base:item/chain_mail_keenness",
+        "base:item/chain_mail_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 38,
+  "behavior": "base:behavior/melee_chaser_basic",
+  "art": "base:art/creature/slime_moss"
+}

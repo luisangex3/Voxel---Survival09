@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../schemas/enemy.schema.json",
+  "id": "base:enemy/slime_nebula",
+  "name": "$i18n:enemy.slime_nebula.name",
+  "level": 11,
+  "stats": {
+    "hp": 190,
+    "atk": 28,
+    "def": 10,
+    "mdef": 12,
+    "speed_x100": 250
+  },
+  "element": "none",
+  "sound": "slime",
+  "weaknesses_pm": {
+    "fire": 1500
+  },
+  "xp": 80,
+  "drops": [
+    {
+      "item": "base:item/nebula_ash",
+      "qty_min": 1,
+      "qty_max": 2,
+      "weight_pm": 500
+    },
+    {
+      "item": "base:item/claymore_vigor",
+      "pick": [
+        "base:item/claymore_might",
+        "base:item/claymore_keenness",
+        "base:item/claymore_leech",
+        "base:item/knight_plate_vigor",
+        "base:item/knight_plate_might",
+        "base:item/knight_plate_keenness",
+        "base:item/knight_plate_leech"
+      ],
+      "qty_min": 1,
+      "qty_max": 1,
+      "weight_pm": 30
+    }
+  ],
+  "radius_x100": 38,
+  "behavior": "base:behavior/brute",
+  "art": "base:art/creature/slime_nebula"
+}

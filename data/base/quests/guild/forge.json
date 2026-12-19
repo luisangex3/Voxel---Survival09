@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../../schemas/quest.schema.json",
+  "id": "base:quest/guild/forge",
+  "name": "$i18n:quest.forge.name",
+  "kind": "guild",
+  "faction": "guild",
+  "stages": [
+    {
+      "id": "kill",
+      "journal": "$i18n:quest.forge.kill",
+      "objectives": [
+        {
+          "type": "kill",
+          "enemy": "base:enemy/forge_tyrant",
+          "count": 1
+        }
+      ],
+      "next": "report",
+      "place": "ironspine_forge"
+    },
+    {
+      "id": "report",
+      "journal": "$i18n:quest.forge.report",
+      "objectives": [
+        {
+          "type": "talk",
+          "npc_key": "guild_clerk_mira"
+        }
+      ],
+      "next": "end"
+    }
+  ],
+  "rewards": [
+    {
+      "effect": "add_xp",
+      "amount": 800
+    },
+    {
+      "effect": "add_gold",
+      "amount": 2400
+    },
+    {
+      "effect": "add_guild_points",
+      "amount": 450
+    }
+  ]
+}

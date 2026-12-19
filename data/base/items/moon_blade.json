@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../schemas/item.schema.json",
+  "id": "base:item/moon_blade",
+  "name": "$i18n:item.moon_blade.name",
+  "description": "$i18n:item.moon_blade.desc",
+  "kind": "weapon",
+  "rarity": "epic",
+  "price": 1700,
+  "weapon": {
+    "atk": 25,
+    "matk": 0,
+    "element": "dark"
+  }
+}

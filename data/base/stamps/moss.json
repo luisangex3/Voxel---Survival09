@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../schemas/stamp.schema.json",
+  "id": "base:stamp/moss",
+  "w": 25,
+  "h": 21,
+  "anchor": [
+    12,
+    0
+  ],
+  "rows": [
+    "...........===...........",
+    ".tttttttttt===tttttttttt.",
+    ".tttttttttt===tttttttttt.",
+    ".tt...................tt.",
+    ".tt.................$.tt.",
+    ".tt...5...5...5...d...tt.",
+    ".tt...................tt.",
+    ".tt...o...............tt.",
+    ".tt...................tt.",
+    ".tt.....5...p...5.....tt.",
+    ".tt...................tt.",
+    ".tt...............o...tt.",
+    ".tt...................tt.",
+    ".tt...5...d...5...5...tt.",
+    ".tt...................tt.",
+    ".tt.......o...........tt.",
+    ".tt.$.................tt.",
+    ".tt...................tt.",
+    ".ttttttttttttttttttttttt.",
+    ".ttttttttttttttttttttttt.",
+    "........................."
+  ],
+  "legend": {
+    "$": {
+      "prop": "base:art/prop/bones",
+      "radius_x100": 10
+    },
+    "5": {
+      "spawner": "base:enemy/slime_moss"
+    },
+    "=": {
+      "tile": 11
+    },
+    "d": {
+      "spawner": "base:enemy/wolf_shade"
+    },
+    "o": {
+      "prop": "base:art/prop/rock",
+      "radius_x100": 30
+    },
+    "p": {
+      "spawner": "base:enemy/moss_elder"
+    },
+    "t": {
+      "prop": "base:art/prop/tree_oak",
+      "radius_x100": 30
+    }
+  },
+  "spots": []
+}
