@@ -83,6 +83,7 @@ class HotspotTransferEngine(
     private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
     private val resolvedEndpointsByName = ConcurrentHashMap<String, String>()
     @Volatile private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
+    @Volatile private var registeredServiceName: String? = null
     @Volatile private var nsdDiscoveryListener: NsdManager.DiscoveryListener? = null
 
     private data class IncomingTransfer(
@@ -436,7 +437,7 @@ class HotspotTransferEngine(
             }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
                 if (!serviceInfo.serviceType.orEmpty().startsWith(SERVICE_TYPE)) return
-                if (serviceInfo.serviceName.startsWith("Rafaga-" + Build.MODEL.take(12))) return
+                if (serviceInfo.serviceName == registeredServiceName) return
                 if (!resolvingServices.add(serviceInfo.serviceName)) return
                 manager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
@@ -467,11 +468,13 @@ class HotspotTransferEngine(
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runCatching { manager.stopServiceDiscovery(this) }
                 nsdDiscoveryListener = null
+                runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
                 postError("Android no pudo iniciar la búsqueda Wi-Fi (código $errorCode).")
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runCatching { manager.stopServiceDiscovery(this) }
                 nsdDiscoveryListener = null
+                runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
                 postError("No se pudo detener la búsqueda Wi-Fi.")
             }
         }
@@ -502,6 +505,7 @@ class HotspotTransferEngine(
     fun stopAdvertising() {
         val current = nsdRegistrationListener ?: return
         nsdRegistrationListener = null
+        registeredServiceName = null
         runCatching { nsdManager?.unregisterService(current) }
     }
 
@@ -1175,10 +1179,12 @@ class HotspotTransferEngine(
         }
         val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                registeredServiceName = serviceInfo.serviceName
                 postStatus("RÁFAGA visible en la Wi-Fi. Otros teléfonos pueden tocar Buscar.")
             }
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                 nsdRegistrationListener = null
+                registeredServiceName = null
                 postStatus("El punto de acceso está listo; la búsqueda automática no está disponible en esta red.")
             }
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {
