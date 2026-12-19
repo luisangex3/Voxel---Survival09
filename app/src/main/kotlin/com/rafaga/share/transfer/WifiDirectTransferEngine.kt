@@ -1537,6 +1537,8 @@ class HotspotTransferEngine(
             setAttribute("protocol", PROTOCOL_VERSION.toString())
             setAttribute("name", localDeviceName().toByteArray(Charsets.UTF_8))
         }
+        // Record the requested name before callbacks so the host never discovers itself.
+        registeredServiceName = info.serviceName
         val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
                 registeredServiceName = serviceInfo.serviceName
