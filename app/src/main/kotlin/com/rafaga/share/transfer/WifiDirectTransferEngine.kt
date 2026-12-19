@@ -529,10 +529,14 @@ class HotspotTransferEngine(
                                 }
                             }
                         } catch (error: Exception) {
-                            runCatching { hotspotReservation?.close() }
-                            hotspotReservation = null
-                            activeInviteToken = ""
-                            fallbackToCurrentWifi(error.message ?: "No se pudieron preparar los datos del punto de acceso.")
+                            if (connectionGeneration.get() == hostGeneration) {
+                                runCatching { reservation.close() }
+                                if (hotspotReservation === reservation) hotspotReservation = null
+                                activeInviteToken = ""
+                                fallbackToCurrentWifi(error.message ?: "No se pudieron preparar los datos del punto de acceso.")
+                            } else {
+                                runCatching { reservation.close() }
+                            }
                         }
                     }
                 }
@@ -567,7 +571,7 @@ class HotspotTransferEngine(
     /** Host over the Wi-Fi network that is already connected on this phone. */
     fun startHostingOnCurrentWifi() {
         ensureOpen()
-        connectionGeneration.incrementAndGet()
+        val hostGeneration = connectionGeneration.incrementAndGet()
         val network = findConnectedWifiNetwork()
         if (network == null) {
             postError("Conéctate primero a una red Wi-Fi o crea un grupo con el punto de acceso RÁFAGA.")
@@ -582,7 +586,9 @@ class HotspotTransferEngine(
         activeInviteToken = UUID.randomUUID().toString().replace("-", "")
         val inviteToken = activeInviteToken
         startServer {
+            if (connectionGeneration.get() != hostGeneration) return@startServer
             post {
+                if (connectionGeneration.get() != hostGeneration) return@post
                 listener.onHotspotReady(
                     HotspotInvite(
                         ssid = "Wi-Fi actual",
