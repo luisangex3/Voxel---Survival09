@@ -39,6 +39,13 @@ import kotlin.math.min
 
 data class NearbyPeer(val endpointId: String, val name: String)
 
+data class HotspotInvite(
+    val ssid: String,
+    val password: String,
+    val hostAddress: String,
+    val securityType: Int = 1
+)
+
 data class IncomingConnectionRequest(
     val endpointId: String,
     val deviceName: String,
@@ -53,6 +60,7 @@ interface NearbyTransferListener {
     fun onTransferChanged(record: TransferRecord) {}
     fun onFileReceived(record: TransferRecord) {}
     fun onStatus(message: String) {}
+    fun onHotspotReady(invite: HotspotInvite) {}
     fun onError(message: String) {}
 }
 
