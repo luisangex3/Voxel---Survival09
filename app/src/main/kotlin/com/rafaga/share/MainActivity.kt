@@ -127,7 +127,7 @@ private fun createInviteQrPayload(invite: HotspotInvite): String =
         .put("token", invite.pairingToken)
         .put("mode", if (invite.existingWifi) "existing-wifi" else "hotspot")
         .put("port", 45872)
-        .put("device", Build.MODEL)
+        .put("device", deviceName)
         .put("createdAt", System.currentTimeMillis())
         .toString()
 
@@ -303,7 +303,12 @@ private fun RafagaApp(
 
     var dialogTitle by remember { mutableStateOf<String?>(null) }
     var dialogMessage by remember { mutableStateOf<String?>(null) }
-    var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
+    val devicePreferences = remember(context) { context.getSharedPreferences("rafaga-device", Context.MODE_PRIVATE) }
+    var deviceName by remember(devicePreferences) {
+        mutableStateOf(devicePreferences.getString("device_name", Build.MODEL.ifBlank { "Mi dispositivo" }) ?: "Mi dispositivo")
+    }
+    var showEditDeviceName by remember { mutableStateOf(false) }
+    var editDeviceNameText by remember { mutableStateOf(deviceName) }
     var selectingApksForInstall by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Todavía no estás buscando dispositivos") }
     var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
@@ -1044,8 +1049,8 @@ DisposableEffect(engine) {
                     deviceName = deviceName,
                     onShareApp = { shareRafagaApk() },
                     onEditName = {
-                        dialogTitle = "Nombre del dispositivo"
-                        dialogMessage = "Puedes cambiarlo cuando implementemos la identidad visible de los dispositivos."
+                        editDeviceNameText = deviceName
+                        showEditDeviceName = true
                     },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
                     onInstallLocalApk = { pickLocalApkForInstall() },
@@ -1060,6 +1065,43 @@ DisposableEffect(engine) {
         BottomNavigation(
             selected = selectedTab,
             onSelect = { selectedTab = it }
+        )
+    }
+
+    if (showEditDeviceName) {
+        AlertDialog(
+            onDismissRequest = { showEditDeviceName = false },
+            containerColor = CardColor,
+            titleContentColor = TextMain,
+            textContentColor = TextMuted,
+            title = { Text("Nombre del dispositivo", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Este nombre aparecerá cuando otros teléfonos encuentren o reciban archivos de este dispositivo.", color = TextMuted, fontSize = 12.sp)
+                    TextField(
+                        value = editDeviceNameText,
+                        onValueChange = { editDeviceNameText = it.take(28) },
+                        singleLine = true,
+                        label = { Text("Nombre visible") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = editDeviceNameText.trim()
+                    if (clean.isBlank()) {
+                        dialogTitle = "Nombre no válido"
+                        dialogMessage = "Escribe un nombre para identificar este teléfono."
+                    } else {
+                        deviceName = clean
+                        devicePreferences.edit().putString("device_name", clean).apply()
+                        showEditDeviceName = false
+                    }
+                }) { Text("Guardar", color = Cyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDeviceName = false }) { Text("Cancelar", color = TextMuted) }
+            }
         )
     }
 
@@ -2542,7 +2584,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "info",
                 title = "Acerca de RÁFAGA",
-                subtitle = "Versión 0.6.0 · CS Studios",
+                subtitle = "Versión 0.7.0 · CS Studios",
                 onClick = { onDialog("Acerca de RÁFAGA", "RÁFAGA es una aplicación para compartir archivos entre dispositivos cercanos. Desarrollada como proyecto independiente.") }
             )
         }
