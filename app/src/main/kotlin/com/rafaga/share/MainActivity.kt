@@ -326,7 +326,7 @@ private fun RafagaApp(
     var isSearchingPeers by remember { mutableStateOf(false) }
     var waitingForQrWifi by remember { mutableStateOf(false) }
     var wifiPanelAttempted by remember { mutableStateOf(false) }
-    var wifiPanelResultTick by remember { mutableIntStateOf(0) }
+    var wifiPanelResultTick by remember { mutableStateOf(0) }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
