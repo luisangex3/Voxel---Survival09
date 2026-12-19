@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Wi-Fi signal -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#E8D5FF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M34,27 C45,16 63,16 74,27" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#C18BFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M41,34 C48,27 60,27 67,34" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,36.5a3,3 0,1 0,0.1 0z" />
+
+    <!-- Left phone -->
+    <path
+        android:fillColor="#241044"
+        android:strokeColor="#C58AFF"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M25,43 Q25,39 29,39 H39 Q43,39 43,43 V81 Q43,86 39,86 H29 Q25,86 25,81 Z" />
+    <path
+        android:fillColor="#32165A"
+        android:pathData="M28,47 H40 V78 H28 Z" />
+    <path
+        android:fillColor="#DCC2FF"
+        android:pathData="M31,42 H37 V43 H31 Z" />
+    <path
+        android:fillColor="#C58AFF"
+        android:pathData="M33,82a1.5,1.5 0,1 0,0.1 0z" />
+
+    <!-- Right phone -->
+    <path
+        android:fillColor="#241044"
+        android:strokeColor="#A76BFF"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M65,43 Q65,39 69,39 H79 Q83,39 83,43 V81 Q83,86 79,86 H69 Q65,86 65,81 Z" />
+    <path
+        android:fillColor="#32165A"
+        android:pathData="M68,47 H80 V78 H68 Z" />
+    <path
+        android:fillColor="#DCC2FF"
+        android:pathData="M71,42 H77 V43 H71 Z" />
+    <path
+        android:fillColor="#A76BFF"
+        android:pathData="M73,82a1.5,1.5 0,1 0,0.1 0z" />
+
+    <!-- Two-way transfer arrows -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M44,57 H64 M57,50 L64,57 L57,64" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#B77AFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M64,70 H44 M51,63 L44,70 L51,77" />
+
+    <!-- Motion sparks -->
+    <path
+        android:fillColor="#EEDCFF"
+        android:pathData="M54,45 L56,50 L61,52 L56,54 L54,59 L52,54 L47,52 L52,50 Z" />
+    <path
+        android:fillColor="#A76BFF"
+        android:pathData="M17,54 L20,56 L23,57 L20,59 L17,62 L16,58 L13,57 L16,56 Z" />
+    <path
+        android:fillColor="#C58AFF"
+        android:pathData="M88,62 L90,65 L94,67 L90,69 L88,73 L86,69 L82,67 L86,65 Z" />
+</vector>
