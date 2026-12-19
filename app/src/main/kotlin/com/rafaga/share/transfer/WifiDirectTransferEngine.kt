@@ -2,15 +2,16 @@ package com.rafaga.share.transfer
 
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
-import android.net.wifi.WpsInfo
-import android.net.wifi.p2p.WifiP2pConfig
-import android.net.wifi.p2p.WifiP2pDevice
-import android.net.wifi.p2p.WifiP2pDeviceList
-import android.net.wifi.p2p.WifiP2pInfo
-import android.net.wifi.p2p.WifiP2pManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
+import java.net.NetworkInterface
+import java.net.Inet4Address
+import java.util.Collections
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -49,28 +50,30 @@ import kotlin.math.min
  * One verified chunk is in flight per transfer. The receiver fsyncs its partial file
  * before acknowledging the sender, so reconnects negotiate the actual durable offset.
  */
-class WifiDirectTransferEngine(
+class HotspotTransferEngine(
     context: Context,
     private val history: TransferHistoryStore,
     private val listener: NearbyTransferListener
 ) {
     private val appContext = context.applicationContext
-    private val manager = appContext.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
-    private val channel = manager.initialize(appContext, Looper.getMainLooper(), null)
+    private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    private val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
-    private val discoveredDevices = ConcurrentHashMap<String, WifiP2pDevice>()
     private val sessions = ConcurrentHashMap<String, PeerSession>()
     private val outgoingById = ConcurrentHashMap<String, OutgoingTransfer>()
     private val incomingById = ConcurrentHashMap<String, IncomingTransfer>()
     private val pausedTransferIds = ConcurrentHashMap.newKeySet<String>()
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private var receiverRegistered = false
+    @Volatile private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
+    @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var outboundNetwork: Network? = null
+    @Volatile private var requestedPeerId: String? = null
     private var serverSocket: ServerSocket? = null
     private var serverThreadStarted = false
-    @Volatile private var requestedPeerId: String? = null
     private val serverLock = Any()
+    private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
 
     private data class IncomingTransfer(
         val id: String,
@@ -303,125 +306,196 @@ class WifiDirectTransferEngine(
         }
     }
 
-    private val p2pReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
-                    val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
-                    if (state != WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
-                        postError("Activa el Wi-Fi para usar las transferencias directas.")
-                    }
-                }
-                WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> refreshPeers()
-                WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> requestConnectionInfo()
-            }
-        }
-    }
-
-    init {
-        val filter = IntentFilter().apply {
-            addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
-            addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
-            addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
-            addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            appContext.registerReceiver(p2pReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.registerReceiver(p2pReceiver, filter)
-        }
-        receiverRegistered = true
-    }
-
-    fun start() {
-        ensureOpen()
-        try {
-            manager.discoverPeers(channel, actionListener(
-                onSuccess = { postStatus("Buscando teléfonos por Wi-Fi Direct…") },
-                onFailure = { postError("Wi-Fi Direct no pudo iniciar la búsqueda: " + it) }
-            ))
-        } catch (error: Exception) {
-            postError(error.message ?: "No se pudo activar Wi-Fi Direct.")
-        }
-    }
+    /**
+     * Zapya-style transport: one phone creates an Android LocalOnlyHotspot and the
+     * other joins it using WifiNetworkSpecifier. All payload bytes still travel
+     * over the authenticated, resumable TCP protocol below; no Internet is used.
+     */
+    fun start() = startHostingGroup()
 
     fun startHostingGroup() {
         ensureOpen()
+        val wifi = wifiManager
+        if (wifi == null) {
+            postError("Este teléfono no ofrece Wi‑Fi. Activa el Wi‑Fi e inténtalo de nuevo.")
+            return
+        }
+        if (hotspotReservation != null) {
+            postStatus("El punto de acceso de RÁFAGA ya está activo.")
+            return
+        }
+        postStatus("Preparando una red local segura de RÁFAGA…")
         try {
-            manager.createGroup(channel, actionListener(
-                onSuccess = { postStatus("Grupo Wi-Fi creado. Esperando teléfonos…") },
-                onFailure = { postError("No se pudo crear el grupo Wi-Fi: " + it) }
-            ))
+            wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
+                override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                    hotspotReservation = reservation
+                    io.execute {
+                        try {
+                            val credentials = readHotspotCredentials(reservation)
+                            var hostAddress: String? = null
+                            repeat(20) {
+                                hostAddress = findHotspotAddress()
+                                if (!hostAddress.isNullOrBlank()) return@repeat
+                                Thread.sleep(250)
+                            }
+                            val ip = hostAddress
+                            if (ip.isNullOrBlank()) {
+                                postError("Android creó el hotspot, pero RÁFAGA no pudo detectar la dirección local del teléfono. Cierra el hotspot y prueba otra vez.")
+                                return@execute
+                            }
+                            startServer()
+                            post {
+                                listener.onHotspotReady(
+                                    HotspotInvite(
+                                        ssid = credentials.first,
+                                        password = credentials.second,
+                                        hostAddress = ip,
+                                        securityType = credentials.third
+                                    )
+                                )
+                                listener.onStatus("Red RÁFAGA lista. Comparte los datos de conexión con el otro teléfono.")
+                            }
+                        } catch (error: Exception) {
+                            postError(error.message ?: "No se pudieron preparar los datos del hotspot.")
+                        }
+                    }
+                }
+
+                override fun onStopped() {
+                    hotspotReservation = null
+                    postStatus("El punto de acceso de RÁFAGA se ha detenido.")
+                }
+
+                override fun onFailed(reason: Int) {
+                    val detail = when (reason) {
+                        ERROR_NO_CHANNEL -> "No hay un canal Wi‑Fi disponible."
+                        ERROR_INCOMPATIBLE_MODE -> "El teléfono está usando un modo Wi‑Fi incompatible. Desconecta otros hotspots o desactiva el anclaje y vuelve a intentar."
+                        ERROR_TETHERING_DISALLOWED -> "El sistema o el fabricante no permite crear un hotspot local en este momento."
+                        else -> "Android rechazó la creación del hotspot (código $reason). Comprueba que el Wi‑Fi esté encendido y que no haya otro punto de acceso activo."
+                    }
+                    postError(detail)
+                }
+            }, mainHandler)
+        } catch (error: SecurityException) {
+            postError("Android no concedió permiso para crear la red local. Revisa el permiso Dispositivos cercanos.")
         } catch (error: Exception) {
-            postError(error.message ?: "No se pudo crear el grupo Wi-Fi.")
+            postError(error.message ?: "No se pudo iniciar el hotspot local.")
         }
     }
 
     fun startJoiningGroup() {
-        start()
+        postStatus("Introduce el nombre, contraseña y dirección del teléfono que creó la red RÁFAGA.")
     }
 
-    fun stopDiscovery() {
-        runCatching {
-            manager.stopPeerDiscovery(channel, actionListener())
-        }
-    }
-
+    fun stopDiscovery() = Unit
     fun stopAdvertising() = Unit
 
-    fun requestConnection(endpointId: String) {
-        val device = discoveredDevices[endpointId]
-        if (device == null) {
-            postError("El teléfono ya no aparece en la búsqueda. Vuelve a buscarlo.")
+    /** Android 10+: asks Android to join the host's local-only Wi-Fi network. */
+    fun joinHotspot(ssid: String, password: String, hostAddress: String, securityType: Int = 1) {
+        ensureOpen()
+        if (Build.VERSION.SDK_INT < 29) {
+            postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
         }
-        requestedPeerId = endpointId
-        val config = WifiP2pConfig().apply {
-            deviceAddress = device.deviceAddress
-            wps.setup = WpsInfo.PBC
-            groupOwnerIntent = 0
+        if (ssid.isBlank() || hostAddress.isBlank()) {
+            postError("Completa el nombre de la red y la dirección del teléfono que comparte.")
+            return
         }
-        try {
-            manager.connect(channel, config, actionListener(
-                onSuccess = { postStatus("Negociando enlace Wi-Fi seguro con " + (device.deviceName ?: "el teléfono") + "…") },
-                onFailure = { postError("No se pudo conectar por Wi-Fi Direct: " + it) }
-            ))
-        } catch (error: Exception) {
-            postError(error.message ?: "No se pudo iniciar la conexión Wi-Fi.")
-        }
-    }
-
-    private fun refreshPeers() {
-        try {
-            manager.requestPeers(channel) { list: WifiP2pDeviceList ->
-                discoveredDevices.clear()
-                list.deviceList.forEach { device ->
-                    discoveredDevices[device.deviceAddress] = device
-                    post { listener.onPeerFound(NearbyPeer(device.deviceAddress, device.deviceName ?: "Android")) }
+        runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
+        outboundNetwork = null
+        val specifier = try {
+            WifiNetworkSpecifier.Builder().setSsid(ssid.trim()).apply {
+                when {
+                    password.isBlank() -> Unit
+                    securityType == 2 -> setWpa3Passphrase(password)
+                    else -> setWpa2Passphrase(password)
                 }
-            }
+            }.build()
         } catch (error: Exception) {
-            postError(error.message ?: "No se pudo leer la lista de teléfonos cercanos.")
+            postError(error.message ?: "Los datos de la red Wi‑Fi no son válidos.")
+            return
         }
-    }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(specifier)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                outboundNetwork = network
+                postStatus("Conectado a la red local. Abriendo el canal de transferencia…")
+                connectToGroupOwner(hostAddress.trim(), network)
+            }
 
-    private fun requestConnectionInfo() {
-        try {
-            manager.requestConnectionInfo(channel) { info: WifiP2pInfo ->
-                if (!info.groupFormed) {
+            override fun onUnavailable() {
+                outboundNetwork = null
+                postError("Android no pudo unirse a esa red. Comprueba el nombre y la contraseña, y acepta la ventana de conexión.")
+            }
+
+            override fun onLost(network: Network) {
+                if (outboundNetwork == network) {
+                    outboundNetwork = null
                     pauseDisconnectedSessions()
-                    return@requestConnectionInfo
-                }
-                if (info.isGroupOwner) {
-                    startServer()
-                } else {
-                    connectToGroupOwner(info.groupOwnerAddress?.hostAddress.orEmpty())
+                    postStatus("Se perdió la red local. Los bloques ya confirmados se conservaron.")
                 }
             }
-        } catch (error: Exception) {
-            postError(error.message ?: "No se pudo obtener la información del grupo Wi-Fi.")
         }
+        networkCallback = callback
+        try {
+            connectivityManager.requestNetwork(request, callback, 45_000)
+            postStatus("Acepta la conexión Wi‑Fi que mostrará Android.")
+        } catch (error: SecurityException) {
+            postError("Android necesita el permiso Dispositivos cercanos para unirse a esta red.")
+        } catch (error: Exception) {
+            postError(error.message ?: "No se pudo solicitar la conexión Wi‑Fi.")
+        }
+    }
+
+    /** Android 8–9 fallback after the user has joined the host network in system Wi‑Fi settings. */
+    fun connectToCurrentWifi(hostAddress: String) {
+        ensureOpen()
+        outboundNetwork = null
+        connectToGroupOwner(hostAddress.trim(), null)
+    }
+
+    fun requestConnection(endpointId: String) {
+        val host = endpointId.removePrefix("hotspot:")
+        connectToGroupOwner(host, outboundNetwork)
+    }
+
+    private fun readHotspotCredentials(
+        reservation: WifiManager.LocalOnlyHotspotReservation
+    ): Triple<String, String, Int> {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val config = reservation.softApConfiguration
+            Triple(config.ssid.orEmpty().trim('"'), config.passphrase.orEmpty(), config.securityType)
+        } else {
+            @Suppress("DEPRECATION")
+            val config = reservation.wifiConfiguration
+            Triple(config?.SSID.orEmpty().trim('"'), config?.preSharedKey.orEmpty().trim('"'), 1)
+        }
+    }
+
+    private fun findHotspotAddress(): String? {
+        val interfaces = runCatching { Collections.list(NetworkInterface.getNetworkInterfaces()) }
+            .getOrDefault(emptyList())
+        val candidates = interfaces
+            .filter { networkInterface -> runCatching { networkInterface.isUp && !networkInterface.isLoopback }.getOrDefault(false) }
+            .flatMap { networkInterface ->
+                runCatching { Collections.list(networkInterface.inetAddresses) }.getOrDefault(emptyList())
+                    .filterIsInstance<Inet4Address>()
+                    .filter { address ->
+                        !address.isLoopbackAddress && address.isSiteLocalAddress &&
+                            (address.hostAddress?.startsWith("192.168.") == true ||
+                             address.hostAddress?.startsWith("10.") == true ||
+                             address.hostAddress?.matches(Regex("172.(1[6-9]|2[0-9]|3[01]).*")) == true)
+                    }
+                    .map { address -> networkInterface.name to address.hostAddress }
+            }
+        return candidates.firstOrNull { it.second == "192.168.49.1" }?.second
+            ?: candidates.firstOrNull { it.second == "192.168.43.1" }?.second
+            ?: candidates.firstOrNull { it.first.contains("ap", true) || it.first.contains("soft", true) }?.second
+            ?: candidates.firstOrNull()?.second
     }
 
     private fun startServer() {
@@ -435,44 +509,34 @@ class WifiDirectTransferEngine(
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(PORT))
                 serverSocket = server
-                postStatus("Wi-Fi Direct activo. Esperando conexiones…")
+                postStatus("Hotspot local activo. Esperando teléfonos…")
                 while (!closed.get() && !server.isClosed) {
                     val socket = server.accept()
                     socket.tcpNoDelay = true
                     socket.keepAlive = true
                     socket.sendBufferSize = SOCKET_BUFFER_BYTES
                     socket.receiveBufferSize = SOCKET_BUFFER_BYTES
-                    val endpointId = findPeerAddressBySocket(socket)
+                    val endpointId = "hotspot:" + (socket.inetAddress.hostAddress ?: UUID.randomUUID().toString())
                     PeerSession(endpointId, socket, true).start()
                 }
             } catch (error: Exception) {
-                if (!closed.get()) postError(error.message ?: "El servidor Wi-Fi se detuvo.")
+                if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
             } finally {
                 synchronized(serverLock) { serverThreadStarted = false }
             }
         }
     }
 
-    private fun findPeerAddressBySocket(socket: Socket): String {
-        val ip = socket.inetAddress.hostAddress ?: UUID.randomUUID().toString()
-        val device = discoveredDevices.values.firstOrNull {
-            it.deviceName?.equals(ip, ignoreCase = true) == true
-        }
-        return device?.deviceAddress ?: "wifi-$ip"
-    }
-
-    private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
-
-    private fun connectToGroupOwner(host: String) {
-        if (host.isBlank() || sessions.containsKey(host) || !connectingAddresses.add(host)) return
+    private fun connectToGroupOwner(host: String, network: Network? = outboundNetwork) {
+        if (host.isBlank() || sessions.containsKey("hotspot:$host") || !connectingAddresses.add(host)) return
         io.execute {
             try {
                 var socket: Socket? = null
                 var lastError: Exception? = null
                 for (attempt in 0 until 12) {
-                    if (closed.get() || sessions.containsKey(host)) return@execute
+                    if (closed.get() || sessions.containsKey("hotspot:$host")) return@execute
                     try {
-                        socket = Socket().apply {
+                        socket = (network?.socketFactory?.createSocket() ?: Socket()).apply {
                             tcpNoDelay = true
                             keepAlive = true
                             sendBufferSize = SOCKET_BUFFER_BYTES
@@ -486,14 +550,13 @@ class WifiDirectTransferEngine(
                     }
                 }
                 val connectedSocket = socket
-                    ?: throw lastError ?: IllegalStateException("No se pudo conectar al servidor Wi-Fi.")
-                val endpointId = requestedPeerId
-                    ?: discoveredDevices.values.firstOrNull()?.deviceAddress
-                    ?: host
-                requestedPeerId = null
+                    ?: throw lastError ?: IllegalStateException("No se pudo conectar al teléfono que comparte.")
+                val endpointId = "hotspot:$host"
+                requestedPeerId = endpointId
                 PeerSession(endpointId, connectedSocket, false).start()
+                postStatus("Canal de RÁFAGA abierto. Verificando el otro dispositivo…")
             } catch (error: Exception) {
-                postError(error.message ?: "No se pudo abrir el enlace TCP sobre Wi-Fi Direct.")
+                postError(error.message ?: "No se pudo abrir el canal local. Comprueba que ambos teléfonos estén en la misma red RÁFAGA.")
             } finally {
                 connectingAddresses.remove(host)
             }
@@ -944,25 +1007,17 @@ class WifiDirectTransferEngine(
         }
     }
 
-    private fun actionListener(
-        onSuccess: () -> Unit = {},
-        onFailure: (String) -> Unit = {}
-    ) = object : WifiP2pManager.ActionListener {
-        override fun onSuccess() = onSuccess()
-        override fun onFailure(reason: Int) = onFailure(wifiReason(reason))
-    }
-
     fun stopAll() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { manager.stopPeerDiscovery(channel, actionListener()) }
         sessions.values.toList().forEach { it.closeSession("") }
         sessions.clear()
         runCatching { serverSocket?.close() }
-        runCatching { manager.removeGroup(channel, actionListener()) }
-        if (receiverRegistered) {
-            runCatching { appContext.unregisterReceiver(p2pReceiver) }
-            receiverRegistered = false
-        }
+        serverSocket = null
+        runCatching { hotspotReservation?.close() }
+        hotspotReservation = null
+        runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
+        networkCallback = null
+        outboundNetwork = null
         io.shutdownNow()
     }
 
