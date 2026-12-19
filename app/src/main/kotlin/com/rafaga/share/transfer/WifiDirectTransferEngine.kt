@@ -1219,7 +1219,15 @@ class HotspotTransferEngine(
             // The receiver writes a bounded batch, performs one durable sync, then ACKs the batch.
             val ackWaitStartedAt = System.nanoTime()
             val reply = session.awaitReply(id, "ACK", 60_000L)
-                ?: throw IllegalStateException("Se perdió la confirmación del lote. Puedes reanudar el envío.")
+            if (reply == null) {
+                if (pausedTransferIds.contains(id)) {
+                    runCatching { session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id)) }
+                    updateOutgoing(transfer, "PAUSED")
+                    outgoingById.remove(id)
+                    return
+                }
+                throw IllegalStateException("Se perdió la confirmación del lote. Puedes reanudar el envío.")
+            }
             val ackRttMillis = ((System.nanoTime() - ackWaitStartedAt) / 1_000_000L).coerceAtLeast(1L)
             if (reply.optString("kind") == "ERROR") {
                 throw IllegalStateException(reply.optString("message", "El receptor rechazó el lote."))
