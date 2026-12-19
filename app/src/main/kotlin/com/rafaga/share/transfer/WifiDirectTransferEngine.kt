@@ -419,6 +419,7 @@ class HotspotTransferEngine(
             postStatus("El punto de acceso de RÁFAGA ya está activo.")
             return
         }
+        acquireWifiLock()
         activeInviteToken = UUID.randomUUID().toString().replace("-", "")
         postStatus("Preparando una red local segura de RÁFAGA…")
         try {
@@ -473,13 +474,13 @@ class HotspotTransferEngine(
                         WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "El sistema o el fabricante no permite crear un hotspot local en este momento."
                         else -> "Android rechazó la creación del hotspot (código $reason). Comprueba que el Wi‑Fi esté encendido y que no haya otro punto de acceso activo."
                     }
-                    postError(detail)
+                    fallbackToCurrentWifi(detail)
                 }
             }, mainHandler)
         } catch (error: SecurityException) {
-            postError("Android no concedió permiso para crear la red local. Revisa el permiso Dispositivos cercanos.")
+            fallbackToCurrentWifi("Android no concedió permiso para crear el punto de acceso local.")
         } catch (error: Exception) {
-            postError(error.message ?: "No se pudo iniciar el hotspot local.")
+            fallbackToCurrentWifi(error.message ?: "No se pudo iniciar el punto de acceso local.")
         }
     }
 
@@ -496,6 +497,7 @@ class HotspotTransferEngine(
             postError("Android no informó la dirección local de esta Wi-Fi. Prueba creando el punto de acceso RÁFAGA.")
             return
         }
+        acquireWifiLock()
         activeInviteToken = UUID.randomUUID().toString().replace("-", "")
         val inviteToken = activeInviteToken
         startServer {
@@ -635,6 +637,7 @@ class HotspotTransferEngine(
             return
         }
         pendingInviteToken = inviteToken
+        acquireWifiLock()
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         outboundNetwork = null
         val specifier = try {
@@ -680,6 +683,7 @@ class HotspotTransferEngine(
                     outboundNetwork = null
                     pendingInviteToken = ""
                     pauseDisconnectedSessions()
+                    if (hotspotReservation == null) releaseWifiLock()
                     postStatus("Se perdió la red local. Los bloques ya confirmados se conservaron.")
                 }
             }
@@ -717,12 +721,14 @@ class HotspotTransferEngine(
             return
         }
         pendingInviteToken = inviteToken
+        acquireWifiLock()
         outboundNetwork = wifiNetwork
         connectToGroupOwner(hostAddress.trim(), wifiNetwork)
     }
 
     fun requestConnection(endpointId: String) {
         val host = endpointId.removePrefix("hotspot:")
+        acquireWifiLock()
         connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork())
     }
 
@@ -1395,6 +1401,30 @@ class HotspotTransferEngine(
         }
     }
 
+    /** Stop the active group and release radio resources without disposing the engine. */
+    fun stopLocalConnection() {
+        sessions.values.toList().forEach { it.closeSession("El grupo RÁFAGA se ha detenido.") }
+        sessions.clear()
+        peerSendQueues.values.forEach { it.shutdownNow() }
+        peerSendQueues.clear()
+        stopDiscovery()
+        stopAdvertising()
+        runCatching { serverSocket?.close() }
+        synchronized(serverLock) {
+            serverSocket = null
+            serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
+        }
+        runCatching { hotspotReservation?.close() }
+        hotspotReservation = null
+        activeInviteToken = ""
+        pendingInviteToken = ""
+        runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
+        networkCallback = null
+        outboundNetwork = null
+        releaseWifiLock()
+        postStatus("Grupo detenido. El Wi-Fi del teléfono sigue encendido.")
+    }
+
     fun stopAll() {
         if (!closed.compareAndSet(false, true)) return
         sessions.values.toList().forEach { it.closeSession("") }
@@ -1414,11 +1444,51 @@ class HotspotTransferEngine(
         networkCallback = null
         outboundNetwork = null
         runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+        peerSendQueues.values.forEach { it.shutdownNow() }
+        peerSendQueues.clear()
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        transferWakeLockUsers.set(0)
+        runCatching { if (transferWakeLock?.isHeld == true) transferWakeLock?.release() }
         io.shutdownNow()
     }
 
     private fun ensureOpen() {
         check(!closed.get()) { "El motor Wi-Fi ya se cerró." }
+    }
+
+    private fun acquireWifiLock() {
+        runCatching {
+            if (wifiLock?.isHeld == false) wifiLock?.acquire()
+        }
+    }
+
+    private fun releaseWifiLock() {
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }
+    }
+
+    private fun acquireTransferWakeLock() {
+        val users = transferWakeLockUsers.incrementAndGet()
+        if (users == 1) runCatching { transferWakeLock?.acquire() }
+    }
+
+    private fun releaseTransferWakeLock() {
+        val remaining = transferWakeLockUsers.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        if (remaining == 0) runCatching {
+            if (transferWakeLock?.isHeld == true) transferWakeLock?.release()
+        }
+    }
+
+    private fun fallbackToCurrentWifi(reason: String) {
+        val connectedWifi = findConnectedWifiNetwork()
+        if (connectedWifi != null) {
+            postStatus("$reason Se intentará usar la Wi-Fi actual como alternativa.")
+            startHostingOnCurrentWifi()
+        } else {
+            releaseWifiLock()
+            postError("$reason Conéctate a una Wi-Fi o vuelve a intentar con el punto de acceso.")
+        }
     }
 
     private fun partialDirectory(): File =
