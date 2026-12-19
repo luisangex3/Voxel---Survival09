@@ -580,7 +580,12 @@ class HotspotTransferEngine(
                         val endpoint = "hotspot:$address"
                         if (discoveredEndpoints.add(endpoint)) {
                             resolvedEndpointsByName[info.serviceName] = endpoint
-                            post { listener.onPeerFound(NearbyPeer(endpoint, info.serviceName.removePrefix("Rafaga-").substringBeforeLast("-"))) }
+                            val advertisedName = info.attributes?.get("name")
+                                ?.let { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }
+                                ?.takeIf { it.isNotBlank() }
+                            val displayName = advertisedName
+                                ?: info.serviceName.removePrefix("Rafaga-").substringBeforeLast("-")
+                            post { listener.onPeerFound(NearbyPeer(endpoint, displayName)) }
                         }
                     }
                 })
@@ -1529,7 +1534,8 @@ class HotspotTransferEngine(
             serviceName = "Rafaga-" + localDeviceName().replace(Regex("[^A-Za-z0-9_-]"), "").take(18) + "-" + UUID.randomUUID().toString().take(4)
             serviceType = SERVICE_TYPE
             port = PORT
-            setAttribute("protocol", "1")
+            setAttribute("protocol", PROTOCOL_VERSION.toString())
+            setAttribute("name", localDeviceName().toByteArray(Charsets.UTF_8))
         }
         val registration = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
