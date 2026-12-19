@@ -6,15 +6,16 @@
 - [x] GitHub Actions debug APK build.
 - [x] File and folder pickers.
 
-## Stage 1 — Offline Wi-Fi connection
-- [x] Native Android Wi-Fi Direct discovery and group creation.
-- [x] Join an existing Wi-Fi Direct group.
-- [x] Local TCP socket transport over the Wi-Fi Direct link.
+## Stage 1 — Offline local Wi‑Fi connection
+- [x] Android `LocalOnlyHotspot` host flow for creating a network without Internet access.
+- [x] Android 10+ join flow using `WifiNetworkSpecifier` with system approval UI.
+- [x] Android 8–9 fallback through system Wi‑Fi settings.
+- [x] Local TCP socket transport over the hotspot network.
 - [x] Six-digit in-app connection confirmation.
-- [x] Use Wi-Fi Direct as the primary transfer path instead of requiring Google Play Services.
-- [ ] Test connection and group behavior across multiple manufacturers and Android versions.
-- [ ] Validate operation on devices with Wi-Fi Direct disabled or unsupported.
-- [ ] Add a user-friendly check for older Android location-mode requirements.
+- [x] Automatic gateway detection when joining on Android 10+.
+- [ ] Automatic peer discovery / QR invitations.
+- [ ] Test hotspot creation and joining across multiple manufacturers and Android versions.
+- [ ] Test behavior while mobile tethering or incompatible Wi‑Fi modes are active.
 
 ## Stage 2 — Reliable, adaptive transfers
 - [x] Stable transfer IDs and SQLite transfer history.
@@ -45,7 +46,7 @@
 - [x] Create ZIP archives of user-selected folders without leaving RÁFAGA.
 - [ ] Add independent recursive folder manifests that preserve structure without first creating a ZIP.
 - [ ] Preserve relative paths, nested folders and empty directories in native folder transfers.
-- [x] Wi-Fi Direct group owner and participant connection roles.
+- [x] Local hotspot host and participant connection roles.
 - [x] Independent local TCP sessions and transfer progress per connected participant.
 - [ ] Group invitation by QR / short code.
 - [ ] Host controls: approve, remove, block, close room.
