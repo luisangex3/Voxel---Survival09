@@ -13,7 +13,8 @@ data class HotspotInvite(
     val password: String,
     val hostAddress: String,
     val securityType: Int = 1,
-    val pairingToken: String = ""
+    val pairingToken: String = "",
+    val existingWifi: Boolean = false
 )
 
 interface NearbyTransferListener {
