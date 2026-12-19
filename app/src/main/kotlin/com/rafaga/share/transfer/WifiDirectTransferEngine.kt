@@ -677,10 +677,21 @@ class HotspotTransferEngine(
         outboundNetwork = null
         val specifier = try {
             WifiNetworkSpecifier.Builder().setSsid(ssid.trim()).apply {
-                when {
-                    password.isBlank() -> Unit
-                    securityType == 3 -> setWpa3Passphrase(password)
-                    else -> setWpa2Passphrase(password)
+                when (securityType) {
+                    0 -> require(password.isBlank()) { "Una red abierta no debe incluir contraseña." }
+                    1, 2 -> {
+                        require(password.isNotBlank()) { "La red WPA2 necesita contraseña." }
+                        setWpa2Passphrase(password)
+                    }
+                    3 -> {
+                        require(password.isNotBlank()) { "La red WPA3 necesita contraseña." }
+                        setWpa3Passphrase(password)
+                    }
+                    4, 5 -> {
+                        require(password.isBlank()) { "Una red OWE no utiliza contraseña." }
+                        setIsEnhancedOpen(true)
+                    }
+                    else -> throw IllegalArgumentException("El tipo de seguridad Wi‑Fi no es compatible.")
                 }
             }.build()
         } catch (error: Exception) {
