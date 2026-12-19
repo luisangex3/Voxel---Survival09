@@ -945,14 +945,16 @@ class HotspotTransferEngine(
 
     private fun sendOne(session: PeerSession, uri: Uri) {
         acquireTransferWakeLock()
+        val openStreams = mutableListOf<InputStream>()
         try {
-            sendOneInternal(session, uri)
+            sendOneInternal(session, uri, openStreams)
         } finally {
+            openStreams.forEach { stream -> runCatching { stream.close() } }
             releaseTransferWakeLock()
         }
     }
 
-    private fun sendOneInternal(session: PeerSession, uri: Uri) {
+    private fun sendOneInternal(session: PeerSession, uri: Uri, openStreams: MutableList<InputStream>) {
         val detail = queryDetails(uri)
         val previous = history.recent().firstOrNull {
             it.direction == "SENT" &&
@@ -1017,6 +1019,7 @@ class HotspotTransferEngine(
 
         val input = appContext.contentResolver.openInputStream(uri)
             ?: throw IllegalArgumentException("Android ya no permite leer el archivo seleccionado.")
+        openStreams += input
         var source = input
         skipFully(source, offset)
         updateOutgoing(transfer, "SENDING")
@@ -1070,6 +1073,7 @@ class HotspotTransferEngine(
                 source.close()
                 source = appContext.contentResolver.openInputStream(uri)
                     ?: throw IllegalArgumentException("No se puede volver a leer el archivo original.")
+                openStreams += source
                 skipFully(source, offset)
                 continue
             }
@@ -1100,8 +1104,6 @@ class HotspotTransferEngine(
                 return
             }
         }
-        source.close()
-
         updateOutgoing(transfer, "VERIFYING")
         session.sendJson(JSONObject().put("kind", "FINISH").put("transferId", id))
         val done = session.awaitReply(id, "DONE", 60_000L)
