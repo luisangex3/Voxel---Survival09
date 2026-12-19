@@ -409,7 +409,7 @@ class HotspotTransferEngine(
             WifiNetworkSpecifier.Builder().setSsid(ssid.trim()).apply {
                 when {
                     password.isBlank() -> Unit
-                    securityType == 2 -> setWpa3Passphrase(password)
+                    securityType == 3 -> setWpa3Passphrase(password)
                     else -> setWpa2Passphrase(password)
                 }
             }.build()
