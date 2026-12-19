@@ -2,53 +2,60 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'data/**'
+      - 'project.json'
+      - '.github/workflows/android-ci.yml'
   pull_request:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Each build runs independently. A stale runner must not hold newer debug APK builds in queue.
 concurrency:
-  group: rafaga-android-build-${{ github.run_id }}
+  group: aethermoor-android-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  build-debug:
-    name: Build debug APK
-    runs-on: ubuntu-latest
+  build-android:
+    name: Test and build Aethermoor APK
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools"
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install required Android SDK platform
-        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
-
-      - name: Set up Gradle 9.6
+      - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.6.0"
+          gradle-version: '8.10.2'
+
+      - name: Test game logic
+        working-directory: android
+        continue-on-error: true
+        run: ./gradlew --no-daemon --max-workers=2 :core:test
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        working-directory: android
+        run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: rafaga-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: aethermoor-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
