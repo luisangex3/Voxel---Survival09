@@ -1229,7 +1229,7 @@ class HotspotTransferEngine(
         if (offset < currentLength) {
             if (offset + length <= currentLength && hashFileRange(part, offset, length) == expectedHash) {
                 if (session.pendingChunkBatchEnd) {
-                    java.io.RandomAccessFile(part, "rw").use { it.fd.sync() }
+                    runCatching { transfer.outputFile?.fd?.sync() }
                     session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", currentLength))
                 }
                 return
@@ -1238,11 +1238,12 @@ class HotspotTransferEngine(
             return
         }
 
-        java.io.RandomAccessFile(part, "rw").use { output ->
-            output.seek(offset)
-            output.write(chunk)
-            if (session.pendingChunkBatchEnd) output.fd.sync()
+        val output = transfer.outputFile ?: java.io.RandomAccessFile(part, "rw").also {
+            transfer.outputFile = it
         }
+        output.seek(offset)
+        output.write(chunk)
+        if (session.pendingChunkBatchEnd) output.fd.sync()
         val nextOffset = offset + length
         transfer.record = transfer.record.copy(
             transferredBytes = nextOffset,
@@ -1274,6 +1275,9 @@ class HotspotTransferEngine(
 
         io.execute {
             try {
+                runCatching { transfer.outputFile?.fd?.sync() }
+                runCatching { transfer.outputFile?.close() }
+                transfer.outputFile = null
                 val finalUri = saveReceivedFile(part, transfer.name, transfer.mimeType)
                 val completed = transfer.record.copy(
                     transferredBytes = transfer.totalBytes,
@@ -1290,6 +1294,11 @@ class HotspotTransferEngine(
             } catch (error: Exception) {
                 postError(error.message ?: "No se pudo guardar el archivo recibido.")
                 session.sendJson(JSONObject().put("kind", "ERROR").put("transferId", id).put("message", error.message ?: "No se pudo guardar el archivo."))
+            } finally {
+                if (transfer.wakeLockHeld) {
+                    transfer.wakeLockHeld = false
+                    releaseTransferWakeLock()
+                }
             }
         }
     }
