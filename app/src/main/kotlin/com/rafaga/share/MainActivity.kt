@@ -682,7 +682,11 @@ private fun RafagaApp(
     fun copyHotspotInvite(invite: HotspotInvite) {
         val security = when (invite.securityType) { 0 -> "OPEN"; 2 -> "WPA2/WPA3"; 3 -> "WPA3"; else -> "WPA2" }
         val address = invite.hostAddress.ifBlank { "Automática en Android 10+" }
-        val details = "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: $address\nPuerto: 45872"
+        val details = if (invite.existingWifi) {
+            "RÁFAGA\nModo: misma Wi-Fi\nDirección: $address\nPuerto: 45872\nEl receptor debe estar conectado a la misma red."
+        } else {
+            "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: $address\nPuerto: 45872"
+        }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Conexión RÁFAGA", details))
         dialogTitle = "Datos copiados"
@@ -1663,23 +1667,38 @@ private fun HotspotInviteCard(invite: HotspotInvite, qrPayload: String, onCopy: 
             }
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Tu red RÁFAGA está activa", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("El otro teléfono debe unirse a esta red.", color = TextMuted, fontSize = 11.sp)
+                Text(
+                    if (invite.existingWifi) "RÁFAGA está activo en tu Wi-Fi"
+                    else "Tu red RÁFAGA está activa",
+                    color = TextMain,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (invite.existingWifi) "El otro teléfono debe estar en esta misma Wi-Fi."
+                    else "El otro teléfono debe unirse a esta red.",
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
             }
             Text("ACTIVA", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(13.dp))
-        InviteValue("Nombre de red", invite.ssid)
-        InviteValue("Contraseña", invite.password.ifBlank { "Red abierta" })
-        InviteValue(
-            "Seguridad",
-            when (invite.securityType) {
-                0 -> "Abierta"
-                2 -> "WPA3"
-                3 -> "WPA2 / WPA3"
-                else -> "WPA2"
-            }
-        )
+        if (invite.existingWifi) {
+            InviteValue("Modo", "Red Wi-Fi existente")
+        } else {
+            InviteValue("Nombre de red", invite.ssid)
+            InviteValue("Contraseña", invite.password.ifBlank { "Red abierta" })
+            InviteValue(
+                "Seguridad",
+                when (invite.securityType) {
+                    0 -> "Abierta"
+                    2 -> "WPA2 / WPA3"
+                    3 -> "WPA3"
+                    else -> "WPA2"
+                }
+            )
+        }
         InviteValue(
             "Dirección",
             if (invite.hostAddress.isBlank()) "Automática al conectar" else invite.hostAddress + ":45872"
