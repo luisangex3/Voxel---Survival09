@@ -309,6 +309,7 @@ private fun RafagaApp(
     var pendingGroupRole by remember { mutableStateOf<String?>(null) }
     var hotspotInvite by remember { mutableStateOf<HotspotInvite?>(null) }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
+    var pendingQrInvite by remember { mutableStateOf<HotspotInvite?>(null) }
     var showJoinHotspotDialog by remember { mutableStateOf(false) }
     var joinSsid by remember { mutableStateOf("") }
     var joinPassword by remember { mutableStateOf("") }
@@ -434,10 +435,10 @@ private fun RafagaApp(
                 joinSsid = ssid
                 joinPassword = password
                 joinHostAddress = host
+                require(security in 0..3) { "El modo de seguridad de este grupo no es compatible." }
                 joinSecurityType = security
-                if (Build.VERSION.SDK_INT >= 29) {
-                    engine?.joinHotspot(ssid, password, host, security)
-                } else {
+                pendingQrInvite = HotspotInvite(ssid, password, host, security)
+                if (Build.VERSION.SDK_INT < 29) {
                     showJoinHotspotDialog = true
                     connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
                 }
@@ -472,6 +473,13 @@ private fun RafagaApp(
                     showJoinHotspotDialog = true
                     connectionStatus = "Introduce los datos de la red que creó el otro teléfono."
                 }
+                "join-qr" -> {
+                    pendingQrInvite?.let { invite ->
+                        engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType)
+                    }
+                    pendingQrInvite = null
+                    connectionStatus = "Solicitando conexión a la red RÁFAGA…"
+                }
                 else -> {
                     engine?.startHostingGroup()
                     connectionStatus = "Creando una red local RÁFAGA…"
@@ -480,9 +488,27 @@ private fun RafagaApp(
             pendingGroupRole = null
         } else {
             pendingGroupRole = null
+            pendingQrInvite = null
             connectionStatus = "Necesitamos permisos de dispositivos cercanos para buscar teléfonos."
             dialogTitle = "Permisos necesarios"
             dialogMessage = "Permite el acceso a dispositivos cercanos para que RÁFAGA pueda encontrar otros teléfonos. No se usa esta información para determinar tu ubicación."
+        }
+    }
+
+    LaunchedEffect(pendingQrInvite) {
+        val invite = pendingQrInvite ?: return@LaunchedEffect
+        if (Build.VERSION.SDK_INT < 29) return@LaunchedEffect
+        val requiredPermission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.NEARBY_WIFI_DEVICES
+        } else {
+            Manifest.permission.ACCESS_FINE_LOCATION
+        }
+        if (context.checkSelfPermission(requiredPermission) == PackageManager.PERMISSION_GRANTED) {
+            engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType)
+            pendingQrInvite = null
+        } else {
+            pendingGroupRole = "join-qr"
+            permissionLauncher.launch(arrayOf(requiredPermission))
         }
     }
 
@@ -566,6 +592,19 @@ private fun RafagaApp(
     }
 
     fun startLocalConnection(groupRole: String? = null) {
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        if (wifiManager?.isWifiEnabled == false) {
+            dialogTitle = "Activa el Wi-Fi"
+            dialogMessage = "RÁFAGA necesita que actives el Wi-Fi del teléfono. No necesitas conectarte a Internet."
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                } else {
+                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                }
+            }
+            return
+        }
         val wifiEngine = engine
         if (wifiEngine == null) {
             connectionStatus = "Este teléfono no pudo iniciar la red Wi‑Fi local."
@@ -865,7 +904,17 @@ DisposableEffect(engine) {
                     onCreateGroup = { showCreateGroupDialog = true },
                     onJoinGroup = { scanRafagaQr() },
                     onSearchPeers = {
-                        engine?.startDiscovery()
+                        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                        if (wifiManager?.isWifiEnabled == false) {
+                            dialogTitle = "Activa el Wi-Fi"
+                            dialogMessage = "Activa el Wi-Fi para buscar teléfonos en la misma red, o escanea el QR para unirte al punto de acceso de otro teléfono."
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                            }
+                        } else {
+                            engine?.startDiscovery()
+                        }
                     },
                     onConnectPeer = { peer ->
                         engine?.requestConnection(peer.endpointId)
