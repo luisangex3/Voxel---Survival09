@@ -17,7 +17,8 @@ data class TransferRecord(
     val localUri: String,
     val sourceUri: String,
     val updatedAt: Long,
-    val bytesPerSecond: Long = 0L
+    val bytesPerSecond: Long = 0L,
+    val peerId: String = ""
 ) {
     val progress: Float
         get() = if (totalBytes <= 0L) 0f else
@@ -25,7 +26,7 @@ data class TransferRecord(
 }
 
 class TransferHistoryStore(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "rafaga-transfers.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "rafaga-transfers.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -35,6 +36,7 @@ class TransferHistoryStore(context: Context) :
                 mime_type TEXT NOT NULL,
                 direction TEXT NOT NULL,
                 peer_name TEXT NOT NULL,
+                peer_id TEXT NOT NULL DEFAULT '',
                 total_bytes INTEGER NOT NULL,
                 transferred_bytes INTEGER NOT NULL,
                 status TEXT NOT NULL,
@@ -48,7 +50,10 @@ class TransferHistoryStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Schema upgrades are additive; existing transfer history must not be discarded.
+        // Keep existing history and add stable peer identity for safe auto-resume.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE transfers ADD COLUMN peer_id TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     @Synchronized
@@ -59,6 +64,7 @@ class TransferHistoryStore(context: Context) :
             put("mime_type", record.mimeType)
             put("direction", record.direction)
             put("peer_name", record.peerName)
+            put("peer_id", record.peerId)
             put("total_bytes", record.totalBytes)
             put("transferred_bytes", record.transferredBytes)
             put("status", record.status)
@@ -127,6 +133,7 @@ class TransferHistoryStore(context: Context) :
                     mimeType = cursor.getString(cursor.getColumnIndexOrThrow("mime_type")),
                     direction = cursor.getString(cursor.getColumnIndexOrThrow("direction")),
                     peerName = cursor.getString(cursor.getColumnIndexOrThrow("peer_name")),
+                    peerId = cursor.getString(cursor.getColumnIndexOrThrow("peer_id")),
                     totalBytes = cursor.getLong(cursor.getColumnIndexOrThrow("total_bytes")),
                     transferredBytes = cursor.getLong(cursor.getColumnIndexOrThrow("transferred_bytes")),
                     status = cursor.getString(cursor.getColumnIndexOrThrow("status")),

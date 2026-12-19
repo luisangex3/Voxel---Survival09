@@ -7,11 +7,14 @@ RÁFAGA is an Android file-sharing app built with Kotlin and Jetpack Compose. It
 ## Current implementation
 
 - Redesigned dark Home / History / Profile interface with clearer create-group and join-group actions.
+- Two group modes: create a local-only RÁFAGA hotspot with QR, or host over the Wi-Fi network already connected with a direct-IP QR and device search.
 - Android LocalOnlyHotspot host flow, which creates a local Wi‑Fi network without Internet access.
-- Android 10+ join flow using WifiNetworkSpecifier and the system's connection approval UI.
+- Android 10+ QR invitation flow using WifiNetworkSpecifier and the system's connection approval UI.
+- QR invitations carry the local hotspot credentials; the receiver does not type SSID, password or host IP.
+- NSD/mDNS discovery for phones already connected to the same Wi-Fi network, plus hosting over an existing Wi-Fi LAN.
 - Android 8–9 fallback through system Wi‑Fi settings, followed by a manual connect-back step.
-- Local TCP file transport with six-digit in-app pairing confirmation.
-- TCP no-delay sockets, configurable send/receive buffers and adaptive chunk sizes.
+- Local TCP file transport with random QR invitation tokens for one-scan group pairing; six-digit confirmation remains for non-QR discovery.
+- TCP no-delay sockets, larger configurable send/receive buffers, adaptive chunk sizes and bounded multi-chunk batches with one durable acknowledgement per batch.
 - Receiver-acknowledged chunks with SHA-256 validation, fsynced partial files and SQLite transfer history.
 - Reconnect recovery based on the receiver's actual partial-file length.
 - Manual pause and resume controls for outgoing transfers in History.
@@ -28,7 +31,7 @@ RÁFAGA is an Android file-sharing app built with Kotlin and Jetpack Compose. It
 
 1. The sender taps **Crear grupo**. RÁFAGA asks Android to create a LocalOnlyHotspot and displays its SSID, password and local address.
 2. The receiver taps **Unirse** and enters the SSID/password shared by the first phone. On Android 10+, Android displays its own approval window; the app then detects the hotspot gateway automatically. On Android 8–9, the receiver joins in Wi‑Fi settings and enters the displayed host IP when returning to RÁFAGA.
-3. When the TCP link opens, both phones verify the same six-digit code.
+3. A QR invitation carries a random group token, so a scanned invitation is paired automatically after Android approves the Wi-Fi join. Connections found by searching an existing Wi-Fi network still use the six-digit confirmation.
 4. The sender chooses files and sends them. The receiver validates each block and stores it before acknowledging progress.
 
 The local-only network has no Internet route. It is not the same as enabling the phone's normal mobile-data hotspot, and some devices do not allow a local-only hotspot while tethering or certain Wi‑Fi modes are active.
@@ -50,7 +53,7 @@ For normal files, the browser uses DocumentFile / Storage Access Framework grant
 ## What is not finished
 
 - Physical-device connection and transfer tests across Samsung, Xiaomi, Motorola, Pixel and other manufacturers.
-- Automatic hotspot peer discovery and QR invitations; the current connection shares SSID/password and uses gateway detection on Android 10+.
+- Test QR invitations, NSD/mDNS discovery and current-Wi-Fi hosting on multiple Android versions and manufacturers.
 - Foreground transfer service and notifications for long-running background sessions.
 - Full recursive folder transfer as a manifest of individual files. The current browser can pack a folder into a ZIP and transfer that ZIP.
 - Host moderation controls (approve, remove, block and close group).

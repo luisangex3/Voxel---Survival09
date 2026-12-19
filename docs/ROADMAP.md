@@ -13,8 +13,10 @@
 - [x] Local TCP socket transport over the hotspot network.
 - [x] Six-digit in-app connection confirmation.
 - [x] Automatic gateway detection when joining on Android 10+.
-- [ ] Automatic peer discovery / QR invitations.
-- [ ] Test hotspot creation and joining across multiple manufacturers and Android versions.
+- [x] QR invitation with hotspot credentials, a random pairing token and Android system join approval on Android 10+.
+- [x] Direct-IP QR invitation when hosting on the Wi-Fi network already connected.
+- [x] NSD/mDNS advertising and discovery when devices are on the same Wi-Fi network.
+- [ ] Test QR hotspot joining and NSD discovery across multiple manufacturers and Android versions.
 - [ ] Test behavior while mobile tethering or incompatible Wi‑Fi modes are active.
 
 ## Stage 2 — Reliable, adaptive transfers
@@ -28,6 +30,7 @@
 - [x] Add manual Pause / Resume controls for outgoing transfers in History.
 - [ ] Add bounded retry/backoff for invalid chunks and control messages.
 - [ ] Add whole-file digest verification and corruption recovery tests.
+- [x] Bounded multi-chunk send windows with one durable ACK/fsync per batch.
 - [ ] Measure throughput, latency, battery use and thermal throttling on physical devices.
 
 ## Stage 3 — Professional received-file handling
@@ -48,7 +51,7 @@
 - [ ] Preserve relative paths, nested folders and empty directories in native folder transfers.
 - [x] Local hotspot host and participant connection roles.
 - [x] Independent local TCP sessions and transfer progress per connected participant.
-- [ ] Group invitation by QR / short code.
+- [x] QR group invitation for local-only hotspot mode.
 - [ ] Host controls: approve, remove, block, close room.
 - [ ] Host-loss behavior and recovery policy.
 
