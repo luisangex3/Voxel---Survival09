@@ -76,6 +76,8 @@ class HotspotTransferEngine(
     @Volatile private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var outboundNetwork: Network? = null
+    @Volatile private var activeInviteToken: String = ""
+    @Volatile private var pendingInviteToken: String = ""
     private var serverSocket: ServerSocket? = null
     private var serverThreadStarted = false
     private val serverLock = Any()
@@ -115,7 +117,8 @@ class HotspotTransferEngine(
     private inner class PeerSession(
         val endpointId: String,
         val socket: Socket,
-        val localIsGroupOwner: Boolean
+        val localIsGroupOwner: Boolean,
+        private val invitationToken: String = ""
     ) {
         private val input = DataInputStream(BufferedInputStream(socket.getInputStream(), SOCKET_BUFFER_BYTES))
         private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), SOCKET_BUFFER_BYTES))
@@ -135,7 +138,13 @@ class HotspotTransferEngine(
         fun start() {
             io.execute {
                 try {
-                    sendJson(JSONObject().put("kind", "HELLO").put("deviceName", Build.MODEL.take(28)))
+                    if (!localIsGroupOwner && invitationToken.isNotBlank()) localDecision.set(true)
+                    sendJson(
+                        JSONObject()
+                            .put("kind", "HELLO")
+                            .put("deviceName", Build.MODEL.take(28))
+                            .put("inviteToken", invitationToken)
+                    )
                     readLoop()
                 } catch (error: Exception) {
                     closeSession(error.message ?: "La conexión Wi-Fi se interrumpió.")
@@ -237,7 +246,21 @@ class HotspotTransferEngine(
             when (json.optString("kind")) {
                 "HELLO" -> {
                     peerName = json.optString("deviceName", "Teléfono cercano").take(48)
-                    if (localIsGroupOwner && authDigits.isBlank()) {
+                    val receivedToken = json.optString("inviteToken")
+                    val validInvite = localIsGroupOwner &&
+                        activeInviteToken.isNotBlank() &&
+                        MessageDigest.isEqual(
+                            activeInviteToken.toByteArray(Charsets.UTF_8),
+                            receivedToken.toByteArray(Charsets.UTF_8)
+                        )
+                    if (validInvite) {
+                        // A valid QR is the invitation and the receiver's consent.
+                        // Skip the extra six-digit confirmation only for this invited session.
+                        localDecision.set(true)
+                        remoteDecision.set(true)
+                        sendJson(JSONObject().put("kind", "AUTH_DECISION").put("accepted", true))
+                        completeAuthenticationIfReady()
+                    } else if (localIsGroupOwner && authDigits.isBlank()) {
                         authDigits = newAuthDigits()
                         sendJson(
                             JSONObject()
@@ -339,6 +362,7 @@ class HotspotTransferEngine(
             postStatus("El punto de acceso de RÁFAGA ya está activo.")
             return
         }
+        activeInviteToken = UUID.randomUUID().toString().replace("-", "")
         postStatus("Preparando una red local segura de RÁFAGA…")
         try {
             wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
@@ -364,7 +388,8 @@ class HotspotTransferEngine(
                                         ssid = credentials.first,
                                         password = credentials.second,
                                         hostAddress = ip,
-                                        securityType = credentials.third
+                                        securityType = credentials.third,
+                                        pairingToken = activeInviteToken
                                     )
                                 )
                                 listener.onStatus("Red RÁFAGA lista. Comparte los datos de conexión con el otro teléfono.")
@@ -377,10 +402,12 @@ class HotspotTransferEngine(
 
                 override fun onStopped() {
                     hotspotReservation = null
+                    activeInviteToken = ""
                     postStatus("El punto de acceso de RÁFAGA se ha detenido.")
                 }
 
                 override fun onFailed(reason: Int) {
+                    activeInviteToken = ""
                     val detail = when (reason) {
                         WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "No hay un canal Wi‑Fi disponible."
                         WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "El teléfono está usando un modo Wi‑Fi incompatible. Desconecta otros hotspots o desactiva el anclaje y vuelve a intentar."
@@ -400,6 +427,7 @@ class HotspotTransferEngine(
     /** Host over the Wi-Fi network that is already connected on this phone. */
     fun startHostingOnCurrentWifi() {
         ensureOpen()
+        activeInviteToken = ""
         if (findConnectedWifiNetwork() == null) {
             postError("Conéctate primero a una red Wi-Fi o crea un grupo con el punto de acceso RÁFAGA.")
             return
@@ -511,8 +539,15 @@ class HotspotTransferEngine(
     }
 
     /** Android 10+: asks Android to join the host's local-only Wi-Fi network. */
-    fun joinHotspot(ssid: String, password: String, hostAddress: String, securityType: Int = 1) {
+    fun joinHotspot(
+        ssid: String,
+        password: String,
+        hostAddress: String,
+        securityType: Int = 1,
+        inviteToken: String = ""
+    ) {
         ensureOpen()
+        pendingInviteToken = inviteToken
         if (Build.VERSION.SDK_INT < 29) {
             postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
@@ -547,6 +582,7 @@ class HotspotTransferEngine(
                 io.execute {
                     val gateway = hostAddress.trim().ifBlank { findNetworkGateway(network).orEmpty() }
                     if (gateway.isBlank()) {
+                        pendingInviteToken = ""
                         postError("Android conectó el Wi‑Fi, pero no informó la dirección del teléfono que comparte. Comprueba que ambos estén en la misma red.")
                     } else {
                         connectToGroupOwner(gateway, network)
@@ -556,12 +592,14 @@ class HotspotTransferEngine(
 
             override fun onUnavailable() {
                 outboundNetwork = null
+                pendingInviteToken = ""
                 postError("Android no pudo unirse a esa red. Comprueba el nombre y la contraseña, y acepta la ventana de conexión.")
             }
 
             override fun onLost(network: Network) {
                 if (outboundNetwork == network) {
                     outboundNetwork = null
+                    pendingInviteToken = ""
                     pauseDisconnectedSessions()
                     postStatus("Se perdió la red local. Los bloques ya confirmados se conservaron.")
                 }
@@ -572,8 +610,10 @@ class HotspotTransferEngine(
             connectivityManager.requestNetwork(request, callback, 45_000)
             postStatus("Acepta la conexión Wi‑Fi que mostrará Android.")
         } catch (error: SecurityException) {
+            pendingInviteToken = ""
             postError("Android necesita el permiso Dispositivos cercanos para unirse a esta red.")
         } catch (error: Exception) {
+            pendingInviteToken = ""
             postError(error.message ?: "No se pudo solicitar la conexión Wi‑Fi.")
         }
     }
@@ -589,8 +629,9 @@ class HotspotTransferEngine(
         }.getOrNull()
     }
 
-    fun connectToCurrentWifi(hostAddress: String) {
+    fun connectToCurrentWifi(hostAddress: String, inviteToken: String = "") {
         ensureOpen()
+        pendingInviteToken = inviteToken
         outboundNetwork = findConnectedWifiNetwork()
         connectToGroupOwner(hostAddress.trim(), outboundNetwork)
     }
@@ -700,12 +741,15 @@ class HotspotTransferEngine(
                 val connectedSocket = socket
                     ?: throw lastError ?: IllegalStateException("No se pudo conectar al teléfono que comparte.")
                 val endpointId = "hotspot:$host"
-                PeerSession(endpointId, connectedSocket, false).start()
+                val inviteToken = pendingInviteToken
+                pendingInviteToken = ""
+                PeerSession(endpointId, connectedSocket, false, inviteToken).start()
                 postStatus("Canal de RÁFAGA abierto. Verificando el otro dispositivo…")
             } catch (error: Exception) {
                 postError(error.message ?: "No se pudo abrir el canal local. Comprueba que ambos teléfonos estén en la misma red RÁFAGA.")
             } finally {
                 connectingAddresses.remove(host)
+                if (!sessions.containsKey("hotspot:$host")) pendingInviteToken = ""
             }
         }
     }
@@ -1225,6 +1269,8 @@ class HotspotTransferEngine(
         serverSocket = null
         runCatching { hotspotReservation?.close() }
         hotspotReservation = null
+        activeInviteToken = ""
+        pendingInviteToken = ""
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         networkCallback = null
         outboundNetwork = null
