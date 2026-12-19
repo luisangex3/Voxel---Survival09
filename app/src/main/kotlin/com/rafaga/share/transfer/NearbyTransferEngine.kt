@@ -12,7 +12,8 @@ data class HotspotInvite(
     val ssid: String,
     val password: String,
     val hostAddress: String,
-    val securityType: Int = 1
+    val securityType: Int = 1,
+    val pairingToken: String = ""
 )
 
 interface NearbyTransferListener {
