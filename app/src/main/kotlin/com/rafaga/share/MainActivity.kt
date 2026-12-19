@@ -246,7 +246,6 @@ private fun RafagaApp(
     }
     val storageTreeUri = if (storageTarget == "sd") sdStorageTreeUri else internalStorageTreeUri
 
-    var searchText by remember { mutableStateOf("") }
     var dialogTitle by remember { mutableStateOf<String?>(null) }
     var dialogMessage by remember { mutableStateOf<String?>(null) }
     var deviceName by remember { mutableStateOf(Build.MODEL.ifBlank { "Mi dispositivo" }) }
@@ -281,7 +280,6 @@ private fun RafagaApp(
         }
     }
 
-    val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
     val transferRows = remember(historyStore) {
         mutableStateListOf<TransferRecord>().apply {
@@ -295,16 +293,6 @@ private fun RafagaApp(
                 context = context,
                 history = historyStore,
                 listener = object : NearbyTransferListener {
-                    override fun onPeerFound(peer: NearbyPeer) {
-                        val index = discoveredPeers.indexOfFirst { it.endpointId == peer.endpointId }
-                        if (index >= 0) discoveredPeers[index] = peer else discoveredPeers.add(peer)
-                        connectionStatus = "Dispositivo cercano encontrado"
-                    }
-
-                    override fun onPeerLost(endpointId: String) {
-                        discoveredPeers.removeAll { it.endpointId == endpointId }
-                    }
-
                     override fun onConnectionRequest(
                         request: IncomingConnectionRequest,
                         respond: (Boolean) -> Unit
@@ -512,11 +500,6 @@ private fun RafagaApp(
         }
     }
 
-    fun connectTo(peer: NearbyPeer) {
-        engine?.requestConnection(peer.endpointId)
-        connectionStatus = "Solicitando conexión con " + peer.name
-    }
-
     fun sendSelectedFiles() {
         if (connectedPeers.isEmpty()) {
             dialogTitle = "Conecta un dispositivo"
@@ -535,7 +518,8 @@ private fun RafagaApp(
     }
 
     fun copyHotspotInvite(invite: HotspotInvite) {
-        val details = "RÁFAGA\\nRed: ${invite.ssid}\\nContraseña: ${invite.password}\\nDirección: ${invite.hostAddress}\\nPuerto: 45872"
+        val security = when (invite.securityType) { 0 -> "OPEN"; 3 -> "WPA3"; else -> "WPA2" }
+        val details = "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: ${invite.hostAddress}\nPuerto: 45872"
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Conexión RÁFAGA", details))
         dialogTitle = "Datos copiados"
@@ -675,7 +659,7 @@ private fun RafagaApp(
             }
             val version = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "0.5.0"
+            }.getOrNull() ?: "0.6.0"
             val sharedApk = File(shareDirectory, "Rafaga-$version.apk")
             sourceApk.copyTo(sharedApk, overwrite = true)
 
@@ -754,8 +738,6 @@ DisposableEffect(engine) {
                 )
             } else when (selectedTab) {
                 RafagaTab.HOME -> HomeContent(
-                    searchText = searchText,
-                    onSearchChange = { searchText = it },
                     onPickCategory = { pickFiles(it) },
                     onPickFolder = { folderPicker.launch(null) },
                     onBrowseStorage = { target ->
@@ -765,17 +747,14 @@ DisposableEffect(engine) {
                         else showStorageBrowser = true
                     },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
-                    nearbyPeers = discoveredPeers,
                     connectedPeers = connectedPeers,
                     connectionStatus = connectionStatus,
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     hotspotInvite = hotspotInvite,
                     onCopyInvite = { copyHotspotInvite(it) },
-                    onFindDevices = { startWifiDirect("join") },
                     onCreateGroup = { startWifiDirect("host") },
                     onJoinGroup = { startWifiDirect("join") },
-                    onConnectPeer = { connectTo(it) },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
                     onOpenReceivedFile = { openReceivedFile(it) },
@@ -1059,23 +1038,18 @@ private fun BottomNavigation(
 
 @Composable
 private fun HomeContent(
-    searchText: String,
-    onSearchChange: (String) -> Unit,
     onPickCategory: (String) -> Unit,
     onPickFolder: () -> Unit,
     onBrowseStorage: (String) -> Unit,
     onHistory: () -> Unit,
-    nearbyPeers: List<NearbyPeer>,
     connectedPeers: List<NearbyPeer>,
     connectionStatus: String,
     selectedCount: Int,
     receivedFiles: List<TransferRecord>,
     hotspotInvite: HotspotInvite?,
     onCopyInvite: (HotspotInvite) -> Unit,
-    onFindDevices: () -> Unit,
     onCreateGroup: () -> Unit,
     onJoinGroup: () -> Unit,
-    onConnectPeer: (NearbyPeer) -> Unit,
     onSendSelected: () -> Unit,
     onInstallReceivedApk: (TransferRecord) -> Unit,
     onOpenReceivedFile: (TransferRecord) -> Unit,
@@ -1178,9 +1152,7 @@ private fun HomeContent(
         }
 
         SectionCard {
-            Text("Archivo", color = TextMain, fontSize = 17.sp)
-            Spacer(Modifier.height(14.dp))
-            SearchField(value = searchText, onValueChange = onSearchChange)
+            Text("Seleccionar archivos", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1190,6 +1162,18 @@ private fun HomeContent(
                 FileCategory("Galería", "image", Green) { onPickCategory("image/*") }
                 FileCategory("Video", "video", Purple) { onPickCategory("video/*") }
                 FileCategory("Música", "music", Pink) { onPickCategory("audio/*") }
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(Pink)
+                    .clickable { onPickCategory("*/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("SELECCIONAR ARCHIVOS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(18.dp))
             StorageLine(
