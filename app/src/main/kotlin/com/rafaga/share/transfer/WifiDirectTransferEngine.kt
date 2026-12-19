@@ -177,7 +177,7 @@ class HotspotTransferEngine(
                 output.writeInt(bytes.size)
                 output.write(hash)
                 output.write(bytes)
-                output.flush()
+                if (batchEnd) output.flush()
             }
         }
 
@@ -619,10 +619,11 @@ class HotspotTransferEngine(
                     }
                     .map { address -> networkInterface.name to address.hostAddress }
             }
+        // Never return an arbitrary Wi-Fi/cellular address: QR users would join the
+        // hotspot successfully but RÁFAGA would then try to connect to the wrong phone IP.
         return candidates.firstOrNull { it.second == "192.168.49.1" }?.second
             ?: candidates.firstOrNull { it.second == "192.168.43.1" }?.second
             ?: candidates.firstOrNull { it.first.contains("ap", true) || it.first.contains("soft", true) }?.second
-            ?: candidates.firstOrNull()?.second
     }
 
     private fun startServer() {
@@ -918,7 +919,14 @@ class HotspotTransferEngine(
         val part = File(directory, safeId(id) + ".part")
         if (part.exists() && part.length() > total) part.delete()
         if (!part.exists()) part.createNewFile()
-        val offset = part.length().coerceIn(0L, total)
+        // Only resume from the last batch persisted in SQLite. Bytes written after
+        // that ACK may have been in an uncommitted batch when the connection died.
+        val fileLength = part.length().coerceIn(0L, total)
+        val lastDurableOffset = previous?.transferredBytes?.coerceIn(0L, total) ?: 0L
+        val offset = min(fileLength, lastDurableOffset)
+        if (fileLength != offset) {
+            java.io.RandomAccessFile(part, "rw").use { it.setLength(offset) }
+        }
         val record = TransferRecord(
             id = id,
             name = name,
