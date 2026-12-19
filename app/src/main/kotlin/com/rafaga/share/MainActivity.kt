@@ -865,6 +865,15 @@ DisposableEffect(engine) {
                     )
                     TextField(value = joinSsid, onValueChange = { joinSsid = it }, label = { Text("Nombre de la red Wi‑Fi") }, singleLine = true)
                     TextField(value = joinPassword, onValueChange = { joinPassword = it }, label = { Text("Contraseña") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Seguridad de la red", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { joinSecurityType = 1 }) {
+                            Text("WPA2", color = if (joinSecurityType == 1) Cyan else TextMuted)
+                        }
+                        TextButton(onClick = { joinSecurityType = 3 }) {
+                            Text("WPA3", color = if (joinSecurityType == 3) Cyan else TextMuted)
+                        }
+                    }
                     TextField(value = joinHostAddress, onValueChange = { joinHostAddress = it }, label = { Text("Dirección del teléfono (IP)") }, singleLine = true)
                 }
             },
@@ -1174,10 +1183,10 @@ private fun HomeContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+                FileCategory("App", "apps", Color(0xFF25C9DE)) { onPickCategory("application/vnd.android.package-archive") }
                 FileCategory("Galería", "image", Green) { onPickCategory("image/*") }
                 FileCategory("Video", "video", Purple) { onPickCategory("video/*") }
                 FileCategory("Música", "music", Pink) { onPickCategory("audio/*") }
-                FileCategory("App", "apps", Color(0xFF25C9DE)) { onPickCategory("application/vnd.android.package-archive") }
             }
             Spacer(Modifier.height(18.dp))
             StorageLine(
@@ -1389,6 +1398,14 @@ private fun HotspotInviteCard(invite: HotspotInvite, onCopy: () -> Unit) {
         Spacer(Modifier.height(13.dp))
         InviteValue("Nombre de red", invite.ssid)
         InviteValue("Contraseña", invite.password.ifBlank { "Red abierta" })
+        InviteValue(
+            "Seguridad",
+            when (invite.securityType) {
+                0 -> "Abierta"
+                3 -> "WPA3"
+                else -> "WPA2 / WPA3 compatible"
+            }
+        )
         InviteValue("Dirección", invite.hostAddress + ":45872")
         Spacer(Modifier.height(10.dp))
         TextButton(onClick = onCopy) {
@@ -1987,7 +2004,7 @@ private fun ProfileContent(
             ProfileMenuItem(
                 icon = "info",
                 title = "Acerca de RÁFAGA",
-                subtitle = "Versión 0.5.0 · CS Studios",
+                subtitle = "Versión 0.6.0 · CS Studios",
                 onClick = { onDialog("Acerca de RÁFAGA", "RÁFAGA es una aplicación para compartir archivos entre dispositivos cercanos. Desarrollada como proyecto independiente.") }
             )
         }
