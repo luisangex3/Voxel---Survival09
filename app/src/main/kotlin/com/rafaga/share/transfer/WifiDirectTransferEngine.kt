@@ -51,8 +51,9 @@ import kotlin.math.min
  * The app's authenticated TCP protocol transfers files inside that local network.
  * Internet access and mobile data are not required.
  *
- * One verified chunk is in flight per transfer. The receiver fsyncs its partial file
- * before acknowledging the sender, so reconnects negotiate the actual durable offset.
+ * The sender streams a bounded batch of verified chunks before waiting for an ACK.
+ * The receiver fsyncs once per batch before acknowledging its durable offset, so
+ * reconnects negotiate the last safely persisted batch boundary.
  */
 class HotspotTransferEngine(
     context: Context,
@@ -590,8 +591,8 @@ class HotspotTransferEngine(
 
     fun connectToCurrentWifi(hostAddress: String) {
         ensureOpen()
-        outboundNetwork = null
-        connectToGroupOwner(hostAddress.trim(), null)
+        outboundNetwork = findConnectedWifiNetwork()
+        connectToGroupOwner(hostAddress.trim(), outboundNetwork)
     }
 
     fun requestConnection(endpointId: String) {
