@@ -124,6 +124,7 @@ private fun createInviteQrPayload(invite: HotspotInvite): String =
         .put("password", invite.password)
         .put("security", invite.securityType)
         .put("host", invite.hostAddress)
+        .put("token", invite.pairingToken)
         .put("port", 45872)
         .put("device", Build.MODEL)
         .put("createdAt", System.currentTimeMillis())
@@ -315,6 +316,7 @@ private fun RafagaApp(
     var joinPassword by remember { mutableStateOf("") }
     var joinHostAddress by remember { mutableStateOf("") }
     var joinSecurityType by remember { mutableStateOf(1) }
+    var joinPairingToken by remember { mutableStateOf("") }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -430,6 +432,8 @@ private fun RafagaApp(
                 val password = invite.optString("password")
                 val host = invite.optString("host").trim()
                 val security = invite.optInt("security", 1)
+                val pairingToken = invite.optString("token")
+                require(pairingToken.length in 32..64) { "El código de invitación está incompleto." }
                 require(ssid.isNotBlank() && ssid.length <= 32) { "El código no contiene un nombre de red válido." }
                 require(password.length <= 63) { "La contraseña del grupo no es válida." }
                 require(host.isBlank() || host.matches(Regex("[0-9.]+"))) { "La dirección del grupo no es válida." }
@@ -438,6 +442,7 @@ private fun RafagaApp(
                 joinHostAddress = host
                 require(security in 0..3) { "El modo de seguridad de este grupo no es compatible." }
                 joinSecurityType = security
+                joinPairingToken = pairingToken
                 if (Build.VERSION.SDK_INT < 29) {
                     showJoinHotspotDialog = true
                     connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
@@ -477,7 +482,7 @@ private fun RafagaApp(
                 }
                 "join-qr" -> {
                     pendingQrInvite?.let { invite ->
-                        engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType)
+                        engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType, invite.pairingToken)
                     }
                     pendingQrInvite = null
                     connectionStatus = "Solicitando conexión a la red RÁFAGA…"
@@ -506,7 +511,7 @@ private fun RafagaApp(
             Manifest.permission.ACCESS_FINE_LOCATION
         }
         if (context.checkSelfPermission(requiredPermission) == PackageManager.PERMISSION_GRANTED) {
-            engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType)
+            engine?.joinHotspot(invite.ssid, invite.password, invite.hostAddress, invite.securityType, invite.pairingToken)
             pendingQrInvite = null
         } else {
             pendingGroupRole = "join-qr"
@@ -1093,7 +1098,7 @@ DisposableEffect(engine) {
                 if (legacyAndroid) {
                     TextButton(onClick = {
                         showJoinHotspotDialog = false
-                        engine?.connectToCurrentWifi(joinHostAddress)
+                        engine?.connectToCurrentWifi(joinHostAddress, joinPairingToken)
                     }) {
                         Text("Ya me conecté", color = Green)
                     }
