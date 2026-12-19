@@ -42,6 +42,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import kotlin.math.min
@@ -116,6 +117,7 @@ class HotspotTransferEngine(
     private val serverLock = Any()
     private var serverGeneration = 0L
     private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val connectionGeneration = AtomicLong(0L)
     private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
     private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
     private val resolvedEndpointsByName = ConcurrentHashMap<String, String>()
@@ -436,6 +438,7 @@ class HotspotTransferEngine(
 
     fun startHostingGroup() {
         ensureOpen()
+        connectionGeneration.incrementAndGet()
         val wifi = wifiManager
         if (wifi == null) {
             postError("Este teléfono no ofrece Wi‑Fi. Activa el Wi‑Fi e inténtalo de nuevo.")
@@ -517,6 +520,7 @@ class HotspotTransferEngine(
     /** Host over the Wi-Fi network that is already connected on this phone. */
     fun startHostingOnCurrentWifi() {
         ensureOpen()
+        connectionGeneration.incrementAndGet()
         val network = findConnectedWifiNetwork()
         if (network == null) {
             postError("Conéctate primero a una red Wi-Fi o crea un grupo con el punto de acceso RÁFAGA.")
@@ -692,6 +696,7 @@ class HotspotTransferEngine(
             return
         }
         pendingInviteToken = inviteToken
+        val joinGeneration = connectionGeneration.incrementAndGet()
         acquireWifiLock()
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         outboundNetwork = null
@@ -727,20 +732,23 @@ class HotspotTransferEngine(
             .build()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                if (connectionGeneration.get() != joinGeneration) return
                 outboundNetwork = network
                 postStatus("Conectado a la red local. Buscando el teléfono que comparte…")
                 io.execute {
+                    if (connectionGeneration.get() != joinGeneration) return@execute
                     val gateway = hostAddress.trim().ifBlank { findNetworkGateway(network).orEmpty() }
                     if (gateway.isBlank()) {
                         pendingInviteToken = ""
                         postError("Android conectó el Wi‑Fi, pero no informó la dirección del teléfono que comparte. Comprueba que ambos estén en la misma red.")
                     } else {
-                        connectToGroupOwner(gateway, network, inviteToken)
+                        connectToGroupOwner(gateway, network, inviteToken, joinGeneration)
                     }
                 }
             }
 
             override fun onUnavailable() {
+                if (connectionGeneration.get() != joinGeneration) return
                 outboundNetwork = null
                 pendingInviteToken = ""
                 if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
@@ -748,7 +756,8 @@ class HotspotTransferEngine(
             }
 
             override fun onLost(network: Network) {
-                if (outboundNetwork == network) {
+                if (connectionGeneration.get() == joinGeneration && outboundNetwork == network) {
+                    connectionGeneration.incrementAndGet()
                     outboundNetwork = null
                     pendingInviteToken = ""
                     pauseDisconnectedSessions()
@@ -762,12 +771,12 @@ class HotspotTransferEngine(
             connectivityManager.requestNetwork(request, callback, 45_000)
             postStatus("Acepta la conexión Wi‑Fi que mostrará Android.")
         } catch (error: SecurityException) {
-            pendingInviteToken = ""
-            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
+            if (connectionGeneration.get() == joinGeneration) pendingInviteToken = ""
+            if (connectionGeneration.get() == joinGeneration && hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError("Android necesita el permiso Dispositivos cercanos para unirse a esta red.")
         } catch (error: Exception) {
-            pendingInviteToken = ""
-            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
+            if (connectionGeneration.get() == joinGeneration) pendingInviteToken = ""
+            if (connectionGeneration.get() == joinGeneration && hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError(error.message ?: "No se pudo solicitar la conexión Wi‑Fi.")
         }
     }
