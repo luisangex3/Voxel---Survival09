@@ -916,13 +916,14 @@ class HotspotTransferEngine(
                     if (closed.get() || sessions.containsKey("hotspot:$host")) return@execute
                     var candidate: Socket? = null
                     try {
-                        candidate = network?.socketFactory?.createSocket() ?: Socket()
-                        candidate.tcpNoDelay = true
-                        candidate.keepAlive = true
-                        candidate.sendBufferSize = SOCKET_BUFFER_BYTES
-                        candidate.receiveBufferSize = SOCKET_BUFFER_BYTES
-                        candidate.connect(InetSocketAddress(host, PORT), 2500)
-                        socket = candidate
+                        val attemptSocket = network?.socketFactory?.createSocket() ?: Socket()
+                        candidate = attemptSocket
+                        attemptSocket.tcpNoDelay = true
+                        attemptSocket.keepAlive = true
+                        attemptSocket.sendBufferSize = SOCKET_BUFFER_BYTES
+                        attemptSocket.receiveBufferSize = SOCKET_BUFFER_BYTES
+                        attemptSocket.connect(InetSocketAddress(host, PORT), 2500)
+                        socket = attemptSocket
                         break
                     } catch (error: Exception) {
                         runCatching { candidate?.close() }
