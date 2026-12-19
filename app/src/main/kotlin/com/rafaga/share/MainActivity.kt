@@ -2,6 +2,7 @@ package com.rafaga.share
 
 import android.net.Uri
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.Manifest
 import android.app.Activity
