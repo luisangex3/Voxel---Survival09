@@ -438,7 +438,7 @@ class HotspotTransferEngine(
 
     fun startHostingGroup() {
         ensureOpen()
-        connectionGeneration.incrementAndGet()
+        val hostGeneration = connectionGeneration.incrementAndGet()
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         networkCallback = null
         outboundNetwork = null
@@ -458,8 +458,17 @@ class HotspotTransferEngine(
         try {
             wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                    if (connectionGeneration.get() != hostGeneration) {
+                        runCatching { reservation.close() }
+                        return
+                    }
                     hotspotReservation = reservation
                     io.execute {
+                        if (connectionGeneration.get() != hostGeneration) {
+                            runCatching { reservation.close() }
+                            if (hotspotReservation === reservation) hotspotReservation = null
+                            return@execute
+                        }
                         try {
                             val credentials = readHotspotCredentials(reservation)
                             require(credentials.first.isNotBlank() && credentials.first.length <= 32) {
@@ -490,8 +499,23 @@ class HotspotTransferEngine(
                             // the joined network gateway to the receiving phone via LinkProperties.
                             val ip = hostAddress.orEmpty()
                             val inviteToken = activeInviteToken
+                            if (connectionGeneration.get() != hostGeneration) {
+                                runCatching { reservation.close() }
+                                if (hotspotReservation === reservation) hotspotReservation = null
+                                return@execute
+                            }
                             startServer {
+                                if (connectionGeneration.get() != hostGeneration) {
+                                    runCatching { reservation.close() }
+                                    if (hotspotReservation === reservation) hotspotReservation = null
+                                    return@startServer
+                                }
                                 post {
+                                    if (connectionGeneration.get() != hostGeneration) {
+                                        runCatching { reservation.close() }
+                                        if (hotspotReservation === reservation) hotspotReservation = null
+                                        return@post
+                                    }
                                     listener.onHotspotReady(
                                         HotspotInvite(
                                             ssid = credentials.first,
@@ -514,6 +538,7 @@ class HotspotTransferEngine(
                 }
 
                 override fun onStopped() {
+                    if (connectionGeneration.get() != hostGeneration) return
                     hotspotReservation = null
                     activeInviteToken = ""
                     releaseWifiLock()
@@ -521,6 +546,7 @@ class HotspotTransferEngine(
                 }
 
                 override fun onFailed(reason: Int) {
+                    if (connectionGeneration.get() != hostGeneration) return
                     activeInviteToken = ""
                     val detail = when (reason) {
                         WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "No hay un canal Wi‑Fi disponible."
