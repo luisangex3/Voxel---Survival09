@@ -318,6 +318,7 @@ private fun RafagaApp(
     var joinHostAddress by remember { mutableStateOf("") }
     var joinSecurityType by remember { mutableStateOf(1) }
     var joinPairingToken by remember { mutableStateOf("") }
+    var isSearchingPeers by remember { mutableStateOf(false) }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -340,6 +341,14 @@ private fun RafagaApp(
 
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
     val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
+    LaunchedEffect(connectedPeers.size) {
+        if (connectedPeers.isNotEmpty() && isSearchingPeers) {
+            engine?.stopDiscovery()
+            isSearchingPeers = false
+            discoveredPeers.clear()
+        }
+    }
+
     val transferRows = remember(historyStore) {
         mutableStateListOf<TransferRecord>().apply {
             addAll(historyStore.recent())
@@ -715,7 +724,11 @@ private fun RafagaApp(
             return
         }
 
-        val peer = connectedPeers.firstOrNull { it.name == record.peerName }
+        val peer = if (record.peerId.isNotBlank()) {
+            connectedPeers.firstOrNull { engine?.peerIdForEndpoint(it.endpointId) == record.peerId }
+        } else {
+            connectedPeers.firstOrNull { it.name == record.peerName }
+        }
         if (peer == null) {
             selectedTab = RafagaTab.HOME
             startLocalConnection("join")
@@ -936,6 +949,7 @@ DisposableEffect(engine) {
                     onCreateGroup = { showCreateGroupDialog = true },
                     onJoinGroup = { scanRafagaQr() },
                     onSearchPeers = {
+                        isSearchingPeers = true
                         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                         if (wifiManager?.isWifiEnabled == false) {
                             dialogTitle = "Activa el Wi-Fi"
@@ -948,6 +962,18 @@ DisposableEffect(engine) {
                             engine?.startDiscovery()
                         }
                     },
+                    onStopSearch = {
+                        engine?.stopDiscovery()
+                        discoveredPeers.clear()
+                        isSearchingPeers = false
+                    },
+                    onStopGroup = {
+                        engine?.stopLocalConnection()
+                        hotspotInvite = null
+                        discoveredPeers.clear()
+                        isSearchingPeers = false
+                    },
+                    searchingPeers = isSearchingPeers,
                     onConnectPeer = { peer ->
                         engine?.requestConnection(peer.endpointId)
                         connectionStatus = "Conectando con " + peer.name + "…"
@@ -1308,6 +1334,9 @@ private fun HomeContent(
     onCreateGroup: () -> Unit,
     onJoinGroup: () -> Unit,
     onSearchPeers: () -> Unit,
+    onStopSearch: () -> Unit,
+    onStopGroup: () -> Unit,
+    searchingPeers: Boolean,
     onConnectPeer: (NearbyPeer) -> Unit,
     onManualJoin: () -> Unit,
     onSendSelected: () -> Unit,
@@ -1337,6 +1366,17 @@ private fun HomeContent(
 
         hotspotInvite?.let { invite ->
             HotspotInviteCard(invite = invite, qrPayload = qrPayload, onCopy = { onCopyInvite(invite) })
+        }
+
+        if (hotspotInvite != null || connectedPeers.isNotEmpty()) {
+            TextButton(
+                onClick = onStopGroup,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                RafagaIcon("close", color = Pink, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Detener grupo y liberar Wi-Fi", color = Pink, fontSize = 12.sp)
+            }
         }
 
         SectionCard {
@@ -1388,10 +1428,18 @@ private fun HomeContent(
                     lineHeight = 16.sp
                 )
                 Spacer(Modifier.height(7.dp))
-                TextButton(onClick = onSearchPeers) {
-                    RafagaIcon("search", color = Cyan, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Buscar teléfonos en esta Wi-Fi", color = Cyan)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onSearchPeers, enabled = !searchingPeers) {
+                        RafagaIcon(if (searchingPeers) "wifi" else "search", color = Cyan, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (searchingPeers) "Buscando teléfonos…" else "Buscar teléfonos en esta Wi-Fi", color = Cyan)
+                    }
+                    if (searchingPeers) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onStopSearch) {
+                            Text("Detener", color = Pink, fontSize = 11.sp)
+                        }
+                    }
                 }
                 if (discoveredPeers.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
