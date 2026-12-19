@@ -765,7 +765,7 @@ class HotspotTransferEngine(
                 server.bind(InetSocketAddress(PORT))
                 val callbacks = synchronized(serverLock) {
                     serverSocket = server
-                    serverReadyCallbacks.toList().also { serverReadyCallbacks.clear() }
+                    serverReadyCallbacks.toList().also { serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet()) }
                 }
                 registerNsdService()
                 postStatus("RÁFAGA activo. Esperando teléfonos…")
@@ -783,7 +783,7 @@ class HotspotTransferEngine(
                 synchronized(serverLock) {
                     serverThreadStarted = false
                     serverSocket = null
-                    serverReadyCallbacks.clear()
+                    serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
                 }
                 if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
                 return@execute
@@ -1348,7 +1348,7 @@ class HotspotTransferEngine(
         runCatching { serverSocket?.close() }
         synchronized(serverLock) {
             serverSocket = null
-            serverReadyCallbacks.clear()
+            serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
         }
         runCatching { hotspotReservation?.close() }
         hotspotReservation = null
