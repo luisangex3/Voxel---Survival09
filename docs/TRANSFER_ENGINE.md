@@ -27,7 +27,7 @@ Android permission requirements follow the official Wi‑Fi API guidance: apps t
 1. **Create hotspot:** the host requests a local-only hotspot and exposes its SSID, passphrase, security type, gateway address and TCP port.
 2. **Join hotspot:** Android 10+ asks the user to approve joining; older releases use system Wi‑Fi settings.
 3. **Local socket:** the host accepts TCP connections; the joining phone connects to the host gateway on port 45872.
-4. **Pairing:** both sides display the same six-digit in-app authentication code and must approve the connection.
+4. **Pairing:** a scanned hotspot QR contains a random invitation token; the receiver's scan is consent and a valid token completes pairing without another code prompt. Connections discovered through NSD on an existing Wi-Fi network still display the six-digit code on both devices.
 5. **Offer:** the sender transmits a stable transfer ID, file name, MIME type and total byte count.
 6. **Resume negotiation:** the receiver checks its persisted partial file and replies with the actual partial-file length. The sender does not trust a UI-only percentage.
 7. **Chunk:** the sender streams one bounded block, computes SHA-256, and writes the block plus metadata over TCP.
@@ -70,7 +70,8 @@ On Android 10+, received images, videos and audio are inserted into the appropri
 
 ## Security
 
-- The six-digit code must be verified and approved on both phones.
+- QR hotspot invitations use a random 128-bit token shared only through the invite; the receiver must still approve Android's Wi-Fi connection request.
+- Connections discovered on an existing Wi-Fi network require the six-digit code to be verified and approved on both phones.
 - TCP frames have size limits and are validated before reading.
 - Chunk payloads are SHA-256 checked before being written.
 - File names are sanitized before being saved.
