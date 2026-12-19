@@ -167,6 +167,7 @@ class HotspotTransferEngine(
         private val active = java.util.concurrent.atomic.AtomicBoolean(true)
         @Volatile var peerName: String = "Teléfono cercano"
         @Volatile var peerId: String = ""
+        @Volatile var peerProtocolVersion: Int = 1
         @Volatile var authDigits: String = ""
         @Volatile var pendingChunkId: String? = null
         @Volatile var pendingChunkOffset: Long = 0L
@@ -184,6 +185,7 @@ class HotspotTransferEngine(
                             .put("kind", "HELLO")
                             .put("deviceName", localDeviceName())
                             .put("deviceId", localDeviceId)
+                            .put("protocolVersion", PROTOCOL_VERSION)
                             .put("inviteToken", invitationToken)
                     )
                     readLoop()
@@ -288,6 +290,7 @@ class HotspotTransferEngine(
                 "HELLO" -> {
                     peerName = json.optString("deviceName", "Teléfono cercano").take(48)
                     peerId = json.optString("deviceId").take(64)
+                    peerProtocolVersion = json.optInt("protocolVersion", 1).coerceIn(1, PROTOCOL_VERSION)
                     val receivedToken = json.optString("inviteToken")
                     val validInvite = localIsGroupOwner &&
                         activeInviteToken.isNotBlank() &&
@@ -1063,7 +1066,12 @@ class HotspotTransferEngine(
         skipFully(source, offset)
         updateOutgoing(transfer, "SENDING")
 
-        var inFlightBytes = tuner.initial().inFlightBytes.coerceIn(256 * 1024, MAX_IN_FLIGHT_BYTES)
+        val supportsBatchedAcks = session.peerProtocolVersion >= BATCH_ACK_PROTOCOL_VERSION
+        var inFlightBytes = if (supportsBatchedAcks) {
+            tuner.initial().inFlightBytes.coerceIn(256 * 1024, MAX_IN_FLIGHT_BYTES)
+        } else {
+            transfer.chunkBytes
+        }
         while (offset < detail.third) {
             if (pausedTransferIds.contains(id)) {
                 runCatching { session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id)) }
@@ -1096,7 +1104,7 @@ class HotspotTransferEngine(
                 val hash = sha256(actualChunk)
                 val nextChunkOffset = batchEndOffset + count
                 batchBytes += count
-                val batchEnd = batchBytes >= inFlightBytes || nextChunkOffset >= detail.third
+                val batchEnd = !supportsBatchedAcks || batchBytes >= inFlightBytes || nextChunkOffset >= detail.third
                 session.sendChunk(id, batchEndOffset, actualChunk, hash, batchEnd)
                 batchEndOffset = nextChunkOffset
             }
@@ -1124,7 +1132,11 @@ class HotspotTransferEngine(
             val speed = (confirmedBytes * 1000L) / elapsedMs
             val tuning = transfer.tuner.observe(speed, elapsedMs)
             transfer.chunkBytes = tuning.chunkBytes.coerceIn(256 * 1024, MAX_CHUNK_BYTES)
-            inFlightBytes = tuning.inFlightBytes.coerceIn(transfer.chunkBytes, MAX_IN_FLIGHT_BYTES)
+            inFlightBytes = if (supportsBatchedAcks) {
+                tuning.inFlightBytes.coerceIn(transfer.chunkBytes, MAX_IN_FLIGHT_BYTES)
+            } else {
+                transfer.chunkBytes
+            }
             offset = nextOffset
             transfer.offset = offset
             transfer.record = transfer.record.copy(
@@ -1704,6 +1716,8 @@ class HotspotTransferEngine(
     companion object {
         private const val PORT = 45872
         private const val SERVICE_TYPE = "_rafaga._tcp."
+        private const val PROTOCOL_VERSION = 2
+        private const val BATCH_ACK_PROTOCOL_VERSION = 2
         private const val MAX_IN_FLIGHT_BYTES = 24 * 1024 * 1024
         private const val SOCKET_BUFFER_BYTES = 1024 * 1024
         private const val COPY_BUFFER_BYTES = 512 * 1024
