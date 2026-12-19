@@ -659,7 +659,6 @@ class HotspotTransferEngine(
             if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
             postError(error.message ?: "Los datos de la red Wi‑Fi no son válidos.")
             return
-        }            return
         }
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
