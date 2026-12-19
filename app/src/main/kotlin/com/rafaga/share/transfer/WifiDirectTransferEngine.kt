@@ -78,8 +78,9 @@ class HotspotTransferEngine(
     @Volatile private var outboundNetwork: Network? = null
     @Volatile private var activeInviteToken: String = ""
     @Volatile private var pendingInviteToken: String = ""
-    private var serverSocket: ServerSocket? = null
+    @Volatile private var serverSocket: ServerSocket? = null
     private var serverThreadStarted = false
+    private val serverReadyCallbacks = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val serverLock = Any()
     private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
     private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
@@ -381,18 +382,20 @@ class HotspotTransferEngine(
                             // hotspot alive even if it cannot be identified: Android 10+ exposes
                             // the joined network gateway to the receiving phone via LinkProperties.
                             val ip = hostAddress.orEmpty()
-                            startServer()
-                            post {
-                                listener.onHotspotReady(
-                                    HotspotInvite(
-                                        ssid = credentials.first,
-                                        password = credentials.second,
-                                        hostAddress = ip,
-                                        securityType = credentials.third,
-                                        pairingToken = activeInviteToken
+                            val inviteToken = activeInviteToken
+                            startServer {
+                                post {
+                                    listener.onHotspotReady(
+                                        HotspotInvite(
+                                            ssid = credentials.first,
+                                            password = credentials.second,
+                                            hostAddress = ip,
+                                            securityType = credentials.third,
+                                            pairingToken = inviteToken
+                                        )
                                     )
-                                )
-                                listener.onStatus("Red RÁFAGA lista. Comparte los datos de conexión con el otro teléfono.")
+                                    listener.onStatus("Red RÁFAGA lista. Escanea el QR para conectar el otro teléfono.")
+                                }
                             }
                         } catch (error: Exception) {
                             postError(error.message ?: "No se pudieron preparar los datos del hotspot.")
@@ -438,19 +441,21 @@ class HotspotTransferEngine(
             return
         }
         activeInviteToken = UUID.randomUUID().toString().replace("-", "")
-        startServer()
-        post {
-            listener.onHotspotReady(
-                HotspotInvite(
-                    ssid = "Wi-Fi actual",
-                    password = "",
-                    hostAddress = localAddress,
-                    securityType = 0,
-                    pairingToken = activeInviteToken,
-                    existingWifi = true
+        val inviteToken = activeInviteToken
+        startServer {
+            post {
+                listener.onHotspotReady(
+                    HotspotInvite(
+                        ssid = "Wi-Fi actual",
+                        password = "",
+                        hostAddress = localAddress,
+                        securityType = 0,
+                        pairingToken = inviteToken,
+                        existingWifi = true
+                    )
                 )
-            )
-            listener.onStatus("Grupo RÁFAGA listo en esta Wi-Fi. Escanea el QR o permite que el otro teléfono toque Buscar.")
+                listener.onStatus("Grupo RÁFAGA listo en esta Wi-Fi. Escanea el QR o permite que el otro teléfono toque Buscar.")
+            }
         }
     }
 
@@ -728,19 +733,43 @@ class HotspotTransferEngine(
             ?: candidates.firstOrNull { it.first.contains("ap", true) || it.first.contains("soft", true) }?.second
     }
 
-    private fun startServer() {
+    /**
+     * Starts the TCP listener and invokes onReady only after the socket is bound.
+     * This prevents displaying a QR invitation before the receiver can connect.
+     */
+    private fun startServer(onReady: (() -> Unit)? = null) {
+        var startWorker = false
+        var alreadyReady = false
         synchronized(serverLock) {
-            if (serverThreadStarted) return
-            serverThreadStarted = true
+            val current = serverSocket
+            if (current?.isBound == true && !current.isClosed) {
+                alreadyReady = true
+            } else {
+                if (onReady != null) serverReadyCallbacks.add(onReady)
+                if (!serverThreadStarted) {
+                    serverThreadStarted = true
+                    startWorker = true
+                }
+            }
         }
+        if (alreadyReady) {
+            onReady?.invoke()
+            return
+        }
+        if (!startWorker) return
+
         io.execute {
             try {
                 val server = ServerSocket()
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(PORT))
-                serverSocket = server
+                val callbacks = synchronized(serverLock) {
+                    serverSocket = server
+                    serverReadyCallbacks.toList().also { serverReadyCallbacks.clear() }
+                }
                 registerNsdService()
                 postStatus("RÁFAGA activo. Esperando teléfonos…")
+                callbacks.forEach { callback -> runCatching(callback) }
                 while (!closed.get() && !server.isClosed) {
                     val socket = server.accept()
                     socket.tcpNoDelay = true
@@ -751,9 +780,19 @@ class HotspotTransferEngine(
                     PeerSession(endpointId, socket, true).start()
                 }
             } catch (error: Exception) {
+                val failedCallbacks = synchronized(serverLock) {
+                    serverThreadStarted = false
+                    serverSocket = null
+                    serverReadyCallbacks.toList().also { serverReadyCallbacks.clear() }
+                }
+                failedCallbacks.clear()
                 if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
+                return@execute
             } finally {
-                synchronized(serverLock) { serverThreadStarted = false }
+                synchronized(serverLock) {
+                    if (serverSocket?.isClosed != false) serverSocket = null
+                    serverThreadStarted = false
+                }
             }
         }
     }
@@ -1308,7 +1347,10 @@ class HotspotTransferEngine(
         stopDiscovery()
         stopAdvertising()
         runCatching { serverSocket?.close() }
-        serverSocket = null
+        synchronized(serverLock) {
+            serverSocket = null
+            serverReadyCallbacks.clear()
+        }
         runCatching { hotspotReservation?.close() }
         hotspotReservation = null
         activeInviteToken = ""
