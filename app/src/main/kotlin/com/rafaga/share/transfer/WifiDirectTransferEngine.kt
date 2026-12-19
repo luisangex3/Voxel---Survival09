@@ -897,10 +897,15 @@ class HotspotTransferEngine(
                 if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
                 return@execute
             } finally {
-                synchronized(serverLock) {
+                val restartForQueuedGroup = synchronized(serverLock) {
                     if (serverSocket?.isClosed != false) serverSocket = null
                     serverThreadStarted = false
+                    !closed.get() && serverReadyCallbacks.isNotEmpty()
                 }
+                // A group may be created again while the previous accept loop is
+                // still shutting down. Restart after the old socket has released
+                // the port so the new QR-ready callback is not stranded.
+                if (restartForQueuedGroup) startServer()
             }
         }
     }
