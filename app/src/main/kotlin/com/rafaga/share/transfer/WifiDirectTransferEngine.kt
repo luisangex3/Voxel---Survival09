@@ -547,7 +547,6 @@ class HotspotTransferEngine(
         inviteToken: String = ""
     ) {
         ensureOpen()
-        pendingInviteToken = inviteToken
         if (Build.VERSION.SDK_INT < 29) {
             postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
@@ -556,6 +555,7 @@ class HotspotTransferEngine(
             postError("Escribe el nombre de la red que creó el otro teléfono.")
             return
         }
+        pendingInviteToken = inviteToken
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         outboundNetwork = null
         val specifier = try {
