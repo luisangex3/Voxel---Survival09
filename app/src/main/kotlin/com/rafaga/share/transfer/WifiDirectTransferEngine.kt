@@ -439,6 +439,10 @@ class HotspotTransferEngine(
     fun startHostingGroup() {
         ensureOpen()
         connectionGeneration.incrementAndGet()
+        runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
+        networkCallback = null
+        outboundNetwork = null
+        pendingInviteToken = ""
         val wifi = wifiManager
         if (wifi == null) {
             postError("Este teléfono no ofrece Wi‑Fi. Activa el Wi‑Fi e inténtalo de nuevo.")
@@ -458,6 +462,23 @@ class HotspotTransferEngine(
                     io.execute {
                         try {
                             val credentials = readHotspotCredentials(reservation)
+                            require(credentials.first.isNotBlank() && credentials.first.length <= 32) {
+                                "Android no entregó un nombre de red válido para el punto de acceso."
+                            }
+                            require(credentials.second.length <= 63 && credentials.third in 0..5) {
+                                "Android devolvió datos de seguridad Wi-Fi no compatibles."
+                            }
+                            when (credentials.third) {
+                                0, 4, 5 -> require(credentials.second.isBlank()) {
+                                    "La red abierta o OWE no debe incluir contraseña."
+                                }
+                                1, 2 -> require(credentials.second.length in 8..63) {
+                                    "La contraseña WPA2 del punto de acceso no es válida."
+                                }
+                                3 -> require(credentials.second.isNotBlank()) {
+                                    "La red WPA3 no incluye contraseña."
+                                }
+                            }
                             var hostAddress: String? = null
                             for (attempt in 0 until 8) {
                                 hostAddress = findHotspotAddress()
@@ -739,7 +760,13 @@ class HotspotTransferEngine(
                     if (connectionGeneration.get() != joinGeneration) return@execute
                     val gateway = hostAddress.trim().ifBlank { findNetworkGateway(network).orEmpty() }
                     if (gateway.isBlank()) {
-                        pendingInviteToken = ""
+                        if (connectionGeneration.get() == joinGeneration) {
+                            pendingInviteToken = ""
+                            runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
+                            networkCallback = null
+                            outboundNetwork = null
+                            if (hotspotReservation == null && sessions.isEmpty()) releaseWifiLock()
+                        }
                         postError("Android conectó el Wi‑Fi, pero no informó la dirección del teléfono que comparte. Comprueba que ambos estén en la misma red.")
                     } else {
                         connectToGroupOwner(gateway, network, inviteToken, joinGeneration)
