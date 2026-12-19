@@ -462,7 +462,7 @@ private fun RafagaApp(
                 joinSsid = ssid
                 joinPassword = password
                 joinHostAddress = host
-                require(security in 0..3) { "El modo de seguridad de este grupo no es compatible." }
+                require(security in 0..5) { "El modo de seguridad de este grupo no es compatible." }
                 joinSecurityType = security
                 joinPairingToken = pairingToken
                 val scannedInvite = HotspotInvite(ssid, password, host, security, pairingToken, existingWifi)
@@ -771,7 +771,14 @@ private fun RafagaApp(
     }
 
     fun copyHotspotInvite(invite: HotspotInvite) {
-        val security = when (invite.securityType) { 0 -> "OPEN"; 2 -> "WPA2/WPA3"; 3 -> "WPA3"; else -> "WPA2" }
+        val security = when (invite.securityType) {
+            0 -> "OPEN"
+            2 -> "WPA2/WPA3"
+            3 -> "WPA3"
+            4 -> "OWE TRANSITION"
+            5 -> "OWE"
+            else -> "WPA2"
+        }
         val address = invite.hostAddress.ifBlank { "Automática en Android 10+" }
         val details = if (invite.existingWifi) {
             "RÁFAGA\nModo: misma Wi-Fi\nDirección: $address\nPuerto: 45872\nEl receptor debe estar conectado a la misma red."
@@ -1245,6 +1252,12 @@ DisposableEffect(engine) {
                         }
                         TextButton(onClick = { joinSecurityType = 3 }) {
                             Text("WPA3", color = if (joinSecurityType == 3) Cyan else TextMuted)
+                        }
+                        TextButton(onClick = {
+                            joinSecurityType = 5
+                            joinPassword = ""
+                        }) {
+                            Text("OWE", color = if (joinSecurityType == 5) Cyan else TextMuted)
                         }
                     }
                     if (legacyAndroid) {
@@ -1876,6 +1889,8 @@ private fun HotspotInviteCard(invite: HotspotInvite, qrPayload: String, onCopy: 
                     0 -> "Abierta"
                     2 -> "WPA2 / WPA3"
                     3 -> "WPA3"
+                    4 -> "OWE transition"
+                    5 -> "OWE"
                     else -> "WPA2"
                 }
             )
