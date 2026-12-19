@@ -447,7 +447,7 @@ private fun RafagaApp(
                     showJoinHotspotDialog = true
                     connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
                 } else {
-                    pendingQrInvite = HotspotInvite(ssid, password, host, security)
+                    pendingQrInvite = HotspotInvite(ssid, password, host, security, pairingToken)
                 }
             }.onFailure { error ->
                 dialogTitle = "Código QR no válido"
