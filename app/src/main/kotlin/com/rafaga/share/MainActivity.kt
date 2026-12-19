@@ -319,6 +319,9 @@ private fun RafagaApp(
     var joinSecurityType by remember { mutableStateOf(1) }
     var joinPairingToken by remember { mutableStateOf("") }
     var isSearchingPeers by remember { mutableStateOf(false) }
+    var waitingForQrWifi by remember { mutableStateOf(false) }
+    var wifiPanelAttempted by remember { mutableStateOf(false) }
+    var wifiPanelResultTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -425,6 +428,12 @@ private fun RafagaApp(
         }.getOrNull()
     }
 
+    val wifiPanelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        wifiPanelResultTick += 1
+    }
+
     val qrScannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         val raw = result.contents
         if (!raw.isNullOrBlank()) {
@@ -450,6 +459,8 @@ private fun RafagaApp(
                 joinSecurityType = security
                 joinPairingToken = pairingToken
                 val scannedInvite = HotspotInvite(ssid, password, host, security, pairingToken, existingWifi)
+                wifiPanelAttempted = false
+                waitingForQrWifi = false
                 if (existingWifi) {
                     pendingQrInvite = scannedInvite
                 } else if (Build.VERSION.SDK_INT < 29) {
@@ -529,19 +540,28 @@ private fun RafagaApp(
         }
     }
 
-    LaunchedEffect(pendingQrInvite) {
+    LaunchedEffect(pendingQrInvite, wifiPanelResultTick) {
         val invite = pendingQrInvite ?: return@LaunchedEffect
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
         if (wifiManager?.isWifiEnabled == false) {
-            pendingQrInvite = null
+            waitingForQrWifi = true
             dialogTitle = "Activa el Wi-Fi"
-            dialogMessage = "Enciende el Wi-Fi y vuelve a escanear el QR para conectarte al grupo RÁFAGA."
-            runCatching {
-                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
-                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            dialogMessage = "RÁFAGA conservará esta invitación. Enciende el Wi-Fi y pulsa «Reintentar conexión»."
+            if (!wifiPanelAttempted) {
+                wifiPanelAttempted = true
+                runCatching {
+                    val intent = if (Build.VERSION.SDK_INT >= 29) {
+                        Intent(Settings.Panel.ACTION_WIFI)
+                    } else {
+                        Intent(Settings.ACTION_WIFI_SETTINGS)
+                    }
+                    wifiPanelLauncher.launch(intent)
+                }
             }
             return@LaunchedEffect
         }
+        waitingForQrWifi = false
+        wifiPanelAttempted = false
         if (invite.existingWifi) {
             engine?.connectToCurrentWifi(invite.hostAddress, invite.pairingToken)
             pendingQrInvite = null
@@ -1046,6 +1066,11 @@ DisposableEffect(engine) {
     if (dialogTitle != null) {
         AlertDialog(
             onDismissRequest = {
+                if (waitingForQrWifi) {
+                    pendingQrInvite = null
+                    waitingForQrWifi = false
+                    wifiPanelAttempted = false
+                }
                 dialogTitle = null
                 dialogMessage = null
             },
@@ -1056,10 +1081,21 @@ DisposableEffect(engine) {
             text = { Text(dialogMessage.orEmpty(), lineHeight = 20.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    dialogTitle = null
-                    dialogMessage = null
+                    if (waitingForQrWifi && pendingQrInvite != null) {
+                        dialogTitle = null
+                        dialogMessage = null
+                        val intent = if (Build.VERSION.SDK_INT >= 29) {
+                            Intent(Settings.Panel.ACTION_WIFI)
+                        } else {
+                            Intent(Settings.ACTION_WIFI_SETTINGS)
+                        }
+                        wifiPanelLauncher.launch(intent)
+                    } else {
+                        dialogTitle = null
+                        dialogMessage = null
+                    }
                 }) {
-                    Text("Entendido", color = Cyan)
+                    Text(if (waitingForQrWifi) "Reintentar conexión" else "Entendido", color = Cyan)
                 }
             }
         )
