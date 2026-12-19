@@ -341,14 +341,6 @@ private fun RafagaApp(
 
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
     val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
-    LaunchedEffect(connectedPeers.size) {
-        if (connectedPeers.isNotEmpty() && isSearchingPeers) {
-            engine?.stopDiscovery()
-            isSearchingPeers = false
-            discoveredPeers.clear()
-        }
-    }
-
     val transferRows = remember(historyStore) {
         mutableStateListOf<TransferRecord>().apply {
             addAll(historyStore.recent())
@@ -422,6 +414,7 @@ private fun RafagaApp(
 
                     override fun onError(message: String) {
                         connectionStatus = message
+                        isSearchingPeers = false
                         dialogTitle = "Conexión"
                         dialogMessage = message
                     }
@@ -478,6 +471,14 @@ private fun RafagaApp(
             setOrientationLocked(false)
         }
         qrScannerLauncher.launch(options)
+    }
+
+    LaunchedEffect(connectedPeers.size) {
+        if (connectedPeers.isNotEmpty() && isSearchingPeers) {
+            engine?.stopDiscovery()
+            isSearchingPeers = false
+            discoveredPeers.clear()
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -1381,7 +1382,7 @@ private fun HomeContent(
                 onClick = onStopGroup,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                RafagaIcon("close", color = Pink, modifier = Modifier.size(17.dp))
+                Text("■", color = Pink, fontSize = 15.sp)
                 Spacer(Modifier.width(7.dp))
                 Text("Detener grupo y liberar Wi-Fi", color = Pink, fontSize = 12.sp)
             }
