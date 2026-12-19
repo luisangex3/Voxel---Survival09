@@ -1,6 +1,6 @@
 package com.rafaga.share.transfer
 
-data class NearbyPeer(val endpointId: String, val name: String)
+data class NearbyPeer(val endpointId: String, val name: String, val peerId: String = "")
 
 data class IncomingConnectionRequest(
     val endpointId: String,
@@ -21,7 +21,7 @@ interface NearbyTransferListener {
     fun onPeerFound(peer: NearbyPeer) {}
     fun onPeerLost(endpointId: String) {}
     fun onConnectionRequest(request: IncomingConnectionRequest, respond: (Boolean) -> Unit) {}
-    fun onConnectionChanged(endpointId: String, deviceName: String, connected: Boolean) {}
+    fun onConnectionChanged(endpointId: String, deviceName: String, connected: Boolean, peerId: String = "") {}
     fun onTransferChanged(record: TransferRecord) {}
     fun onFileReceived(record: TransferRecord) {}
     fun onStatus(message: String) {}
