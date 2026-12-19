@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-android:
-    name: Test and build Aethermoor APK
+    name: Build Aethermoor APK and test
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -43,11 +43,6 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Test game logic
-        working-directory: android
-        continue-on-error: true
-        run: ./gradlew --no-daemon --max-workers=2 :core:test
-
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
@@ -59,3 +54,8 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Test game logic
+        working-directory: android
+        continue-on-error: true
+        run: ./gradlew --no-daemon --max-workers=2 :core:test
