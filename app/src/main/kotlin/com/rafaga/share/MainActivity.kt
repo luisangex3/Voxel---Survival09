@@ -437,10 +437,11 @@ private fun RafagaApp(
                 joinHostAddress = host
                 require(security in 0..3) { "El modo de seguridad de este grupo no es compatible." }
                 joinSecurityType = security
-                pendingQrInvite = HotspotInvite(ssid, password, host, security)
                 if (Build.VERSION.SDK_INT < 29) {
                     showJoinHotspotDialog = true
                     connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
+                } else {
+                    pendingQrInvite = HotspotInvite(ssid, password, host, security)
                 }
             }.onFailure { error ->
                 dialogTitle = "Código QR no válido"
@@ -1019,7 +1020,7 @@ DisposableEffect(engine) {
                         showCreateGroupDialog = false
                         engine?.startHostingOnCurrentWifi()
                     }) {
-                        RafagaIcon("router", color = Cyan, modifier = Modifier.size(20.dp))
+                        RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Usar la Wi-Fi actual", color = Cyan)
                     }
@@ -1355,7 +1356,7 @@ private fun HomeContent(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RafagaIcon("smartphone", color = Cyan, modifier = Modifier.size(20.dp))
+                            RafagaIcon("phone", color = Cyan, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(peer.name, color = TextMain, fontSize = 12.sp, modifier = Modifier.weight(1f))
                             TextButton(onClick = { onConnectPeer(peer) }) {
