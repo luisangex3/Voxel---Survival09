@@ -114,6 +114,7 @@ class HotspotTransferEngine(
     private var serverThreadStarted = false
     private val serverReadyCallbacks = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val serverLock = Any()
+    private var serverGeneration = 0L
     private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
     private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
     private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
@@ -866,6 +867,7 @@ class HotspotTransferEngine(
     private fun startServer(onReady: (() -> Unit)? = null) {
         var startWorker = false
         var alreadyReady = false
+        var workerGeneration = 0L
         synchronized(serverLock) {
             val current = serverSocket
             if (current?.isBound == true && !current.isClosed) {
@@ -874,6 +876,7 @@ class HotspotTransferEngine(
                 if (onReady != null) serverReadyCallbacks.add(onReady)
                 if (!serverThreadStarted) {
                     serverThreadStarted = true
+                    workerGeneration = serverGeneration
                     startWorker = true
                 }
             }
@@ -885,14 +888,35 @@ class HotspotTransferEngine(
         if (!startWorker) return
 
         io.execute {
+            var server: ServerSocket? = null
             try {
-                val server = ServerSocket()
+                server = ServerSocket()
                 server.reuseAddress = true
+                val shouldBind = synchronized(serverLock) {
+                    if (closed.get() || serverGeneration != workerGeneration) {
+                        false
+                    } else {
+                        serverSocket = server
+                        true
+                    }
+                }
+                if (!shouldBind) {
+                    runCatching { server.close() }
+                    return@execute
+                }
+
                 server.bind(InetSocketAddress(PORT))
                 val callbacks = synchronized(serverLock) {
-                    serverSocket = server
-                    serverReadyCallbacks.toList().also { serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet()) }
+                    if (closed.get() || serverGeneration != workerGeneration) {
+                        emptyList()
+                    } else {
+                        serverReadyCallbacks.toList().also {
+                            serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
+                        }
+                    }
                 }
+                if (closed.get() || server.isClosed) return@execute
+
                 registerNsdService()
                 postStatus("RÁFAGA activo. Esperando teléfonos…")
                 callbacks.forEach { callback -> runCatching(callback) }
@@ -906,12 +930,16 @@ class HotspotTransferEngine(
                     PeerSession(endpointId, socket, true).start()
                 }
             } catch (error: Exception) {
+                val intentionalStop = closed.get() ||
+                    server?.isClosed == true ||
+                    synchronized(serverLock) { serverGeneration != workerGeneration }
                 synchronized(serverLock) {
-                    serverThreadStarted = false
-                    serverSocket = null
-                    serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
+                    if (serverSocket === server || serverSocket?.isClosed == true) serverSocket = null
+                    if (!intentionalStop) {
+                        serverReadyCallbacks.removeAll(serverReadyCallbacks.toList().toSet())
+                    }
                 }
-                if (!closed.get()) {
+                if (!intentionalStop) {
                     runCatching { hotspotReservation?.close() }
                     hotspotReservation = null
                     activeInviteToken = ""
@@ -920,13 +948,11 @@ class HotspotTransferEngine(
                 return@execute
             } finally {
                 val restartForQueuedGroup = synchronized(serverLock) {
-                    if (serverSocket?.isClosed != false) serverSocket = null
+                    if (serverSocket === server || serverSocket?.isClosed == true) serverSocket = null
                     serverThreadStarted = false
                     !closed.get() && serverReadyCallbacks.isNotEmpty()
                 }
-                // A group may be created again while the previous accept loop is
-                // still shutting down. Restart after the old socket has released
-                // the port so the new QR-ready callback is not stranded.
+                // A new group may have been queued while an old listener was stopping.
                 if (restartForQueuedGroup) startServer()
             }
         }
