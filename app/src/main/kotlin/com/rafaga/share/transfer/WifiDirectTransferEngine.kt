@@ -89,6 +89,13 @@ class HotspotTransferEngine(
                 devicePreferences.edit().putString("device_id", generated).apply()
             }
     }
+
+    private fun localDeviceName(): String =
+        devicePreferences.getString("device_name", Build.MODEL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.take(28)
+            ?: Build.MODEL.take(28)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
     private val sessions = ConcurrentHashMap<String, PeerSession>()
@@ -175,7 +182,7 @@ class HotspotTransferEngine(
                     sendJson(
                         JSONObject()
                             .put("kind", "HELLO")
-                            .put("deviceName", Build.MODEL.take(28))
+                            .put("deviceName", localDeviceName())
                             .put("deviceId", localDeviceId)
                             .put("inviteToken", invitationToken)
                     )
@@ -301,7 +308,7 @@ class HotspotTransferEngine(
                             JSONObject()
                                 .put("kind", "AUTH")
                                 .put("digits", authDigits)
-                                .put("deviceName", Build.MODEL.take(28))
+                                .put("deviceName", localDeviceName())
                         )
                         askUserToVerify(this, authDigits)
                     }
@@ -1484,7 +1491,7 @@ class HotspotTransferEngine(
         val manager = nsdManager ?: return
         if (nsdRegistrationListener != null) return
         val info = NsdServiceInfo().apply {
-            serviceName = "Rafaga-" + Build.MODEL.take(12) + "-" + UUID.randomUUID().toString().take(4)
+            serviceName = "Rafaga-" + localDeviceName().replace(Regex("[^A-Za-z0-9_-]"), "").take(18) + "-" + UUID.randomUUID().toString().take(4)
             serviceType = SERVICE_TYPE
             port = PORT
             setAttribute("protocol", "1")
