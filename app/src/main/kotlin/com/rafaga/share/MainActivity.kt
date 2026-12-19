@@ -874,14 +874,18 @@ DisposableEffect(engine) {
                             Text("WPA3", color = if (joinSecurityType == 3) Cyan else TextMuted)
                         }
                     }
-                    TextField(value = joinHostAddress, onValueChange = { joinHostAddress = it }, label = { Text("Dirección del teléfono (IP)") }, singleLine = true)
+                    if (legacyAndroid) {
+                        TextField(value = joinHostAddress, onValueChange = { joinHostAddress = it }, label = { Text("Dirección del teléfono (IP)") }, singleLine = true)
+                    } else {
+                        Text("La dirección del teléfono se detectará automáticamente al conectarse.", color = TextMuted, fontSize = 10.sp)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (joinSsid.isBlank() || joinHostAddress.isBlank()) {
+                    if (joinSsid.isBlank() || (legacyAndroid && joinHostAddress.isBlank())) {
                         dialogTitle = "Faltan datos"
-                        dialogMessage = "Escribe el nombre de red y la dirección IP del teléfono que creó el grupo."
+                        dialogMessage = if (legacyAndroid) "Escribe el nombre de red y la dirección IP del teléfono que creó el grupo." else "Escribe el nombre de red que creó el otro teléfono."
                     } else if (legacyAndroid) {
                         context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                         connectionStatus = "Conéctate a " + joinSsid + " en Ajustes Wi‑Fi y vuelve para tocar «Ya me conecté»."
