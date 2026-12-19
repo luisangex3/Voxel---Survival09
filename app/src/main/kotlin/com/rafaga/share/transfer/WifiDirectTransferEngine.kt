@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import org.json.JSONObject
@@ -39,6 +40,8 @@ import java.util.concurrent.BlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import kotlin.math.min
@@ -65,9 +68,31 @@ class HotspotTransferEngine(
     private val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
     private val multicastLock = runCatching { wifiManager?.createMulticastLock("rafaga-mdns") }.getOrNull()
+    private val wifiLock = runCatching {
+        val mode = if (Build.VERSION.SDK_INT >= 29) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiManager?.createWifiLock(mode, "Rafaga:WifiTransfer")
+    }.getOrNull()?.apply { setReferenceCounted(false) }
+    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    private val transferWakeLock = runCatching {
+        powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Rafaga:Transfer")
+    }.getOrNull()
+    private val transferWakeLockUsers = AtomicInteger(0)
+    private val devicePreferences = appContext.getSharedPreferences("rafaga-device", Context.MODE_PRIVATE)
+    private val localDeviceId: String by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        devicePreferences.getString("device_id", null)?.takeIf { it.length in 32..64 }
+            ?: UUID.randomUUID().toString().replace("-", "").also { generated ->
+                devicePreferences.edit().putString("device_id", generated).apply()
+            }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
     private val sessions = ConcurrentHashMap<String, PeerSession>()
+    private val peerSendQueues = ConcurrentHashMap<String, ExecutorService>()
     private val outgoingById = ConcurrentHashMap<String, OutgoingTransfer>()
     private val incomingById = ConcurrentHashMap<String, IncomingTransfer>()
     private val pausedTransferIds = ConcurrentHashMap.newKeySet<String>()
@@ -98,7 +123,11 @@ class HotspotTransferEngine(
         val peerName: String,
         val partialFile: File?,
         var record: TransferRecord,
-        val alreadyCompleted: Boolean = false
+        val alreadyCompleted: Boolean = false,
+        val endpointId: String = "",
+        val peerId: String = "",
+        var outputFile: java.io.RandomAccessFile? = null,
+        var wakeLockHeld: Boolean = false
     )
 
     private data class OutgoingTransfer(
@@ -129,6 +158,7 @@ class HotspotTransferEngine(
         private val remoteDecision = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
         private val active = java.util.concurrent.atomic.AtomicBoolean(true)
         @Volatile var peerName: String = "Teléfono cercano"
+        @Volatile var peerId: String = ""
         @Volatile var authDigits: String = ""
         @Volatile var pendingChunkId: String? = null
         @Volatile var pendingChunkOffset: Long = 0L
@@ -144,6 +174,7 @@ class HotspotTransferEngine(
                         JSONObject()
                             .put("kind", "HELLO")
                             .put("deviceName", Build.MODEL.take(28))
+                            .put("deviceId", localDeviceId)
                             .put("inviteToken", invitationToken)
                     )
                     readLoop()
@@ -247,6 +278,7 @@ class HotspotTransferEngine(
             when (json.optString("kind")) {
                 "HELLO" -> {
                     peerName = json.optString("deviceName", "Teléfono cercano").take(48)
+                    peerId = json.optString("deviceId").take(64)
                     val receivedToken = json.optString("inviteToken")
                     val validInvite = localIsGroupOwner &&
                         activeInviteToken.isNotBlank() &&
@@ -325,7 +357,7 @@ class HotspotTransferEngine(
             if (localDecision.get() == true && remoteDecision.get() == true) {
                 if (sessions.putIfAbsent(endpointId, this) == null) {
                     post { listener.onConnectionChanged(endpointId, peerName, true) }
-                    resumePendingForPeer(endpointId, peerName)
+                    resumePendingForPeer(endpointId, peerName, peerId)
                 }
             }
         }
@@ -339,6 +371,30 @@ class HotspotTransferEngine(
             outgoingById.values.filter { it.endpointId == endpointId }.forEach { transfer ->
                 updateOutgoing(transfer, "PAUSED")
                 outgoingById.remove(transfer.id)
+            }
+            peerSendQueues.remove(endpointId)?.shutdownNow()
+            incomingById.values.filter { it.endpointId == endpointId && !it.alreadyCompleted }.forEach { incoming ->
+                val part = incoming.partialFile
+                if (part != null) {
+                    runCatching {
+                        java.io.RandomAccessFile(part, "rw").use { output ->
+                            output.setLength(incoming.record.transferredBytes.coerceAtLeast(0L))
+                            output.fd.sync()
+                        }
+                    }
+                }
+                runCatching { incoming.outputFile?.close() }
+                incoming.outputFile = null
+                if (incoming.wakeLockHeld) {
+                    incoming.wakeLockHeld = false
+                    releaseTransferWakeLock()
+                }
+                incoming.record = incoming.record.copy(
+                    status = "PAUSED",
+                    updatedAt = System.currentTimeMillis()
+                )
+                history.upsert(incoming.record)
+                post { listener.onTransferChanged(incoming.record) }
             }
             post { listener.onConnectionChanged(endpointId, peerName, false) }
             if (reason.isNotBlank()) postError(reason)
