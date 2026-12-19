@@ -119,6 +119,7 @@ class HotspotTransferEngine(
     private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
     private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
     private val resolvedEndpointsByName = ConcurrentHashMap<String, String>()
+    @Volatile private var discoveryGeneration = 0L
     @Volatile private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     @Volatile private var registeredServiceName: String? = null
     @Volatile private var nsdDiscoveryListener: NsdManager.DiscoveryListener? = null
@@ -557,15 +558,17 @@ class HotspotTransferEngine(
             postStatus("Buscando teléfonos RÁFAGA en la red Wi-Fi…")
             return
         }
+        val generation = ++discoveryGeneration
         runCatching {
             multicastLock?.setReferenceCounted(false)
             if (multicastLock?.isHeld == false) multicastLock?.acquire()
         }
         val discovery = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {
-                postStatus("Buscando teléfonos RÁFAGA en esta Wi-Fi…")
+                if (generation == discoveryGeneration) postStatus("Buscando teléfonos RÁFAGA en esta Wi-Fi…")
             }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (generation != discoveryGeneration) return
                 if (!serviceInfo.serviceType.orEmpty().startsWith(SERVICE_TYPE)) return
                 if (serviceInfo.serviceName == registeredServiceName) return
                 if (!resolvingServices.add(serviceInfo.serviceName)) return
@@ -575,6 +578,7 @@ class HotspotTransferEngine(
                     }
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         resolvingServices.remove(info.serviceName)
+                        if (generation != discoveryGeneration) return
                         val resolvedAddress = info.host as? Inet4Address ?: return
                         val address = resolvedAddress.hostAddress.orEmpty()
                         if (address.isBlank() || address == "0.0.0.0" || resolvedAddress.isLoopbackAddress) return
@@ -592,6 +596,7 @@ class HotspotTransferEngine(
                 })
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                if (generation != discoveryGeneration) return
                 resolvingServices.remove(serviceInfo.serviceName)
                 resolvedEndpointsByName.remove(serviceInfo.serviceName)?.let { endpoint ->
                     discoveredEndpoints.remove(endpoint)
@@ -599,19 +604,23 @@ class HotspotTransferEngine(
                 }
             }
             override fun onDiscoveryStopped(serviceType: String) {
-                postStatus("Búsqueda de teléfonos detenida.")
+                if (generation == discoveryGeneration) postStatus("Búsqueda de teléfonos detenida.")
             }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runCatching { manager.stopServiceDiscovery(this) }
-                nsdDiscoveryListener = null
-                runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
-                postError("Android no pudo iniciar la búsqueda Wi-Fi (código $errorCode).")
+                if (generation == discoveryGeneration) {
+                    nsdDiscoveryListener = null
+                    runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+                    postError("Android no pudo iniciar la búsqueda Wi-Fi (código $errorCode).")
+                }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runCatching { manager.stopServiceDiscovery(this) }
-                nsdDiscoveryListener = null
-                runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
-                postError("No se pudo detener la búsqueda Wi-Fi.")
+                if (generation == discoveryGeneration) {
+                    nsdDiscoveryListener = null
+                    runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+                    postError("No se pudo detener la búsqueda Wi-Fi.")
+                }
             }
         }
         nsdDiscoveryListener = discovery
@@ -625,13 +634,15 @@ class HotspotTransferEngine(
     }
 
     fun stopDiscovery() {
-        val listenerToStop = nsdDiscoveryListener ?: return
+        discoveryGeneration += 1
+        val listenerToStop = nsdDiscoveryListener
         nsdDiscoveryListener = null
-        runCatching { nsdManager?.stopServiceDiscovery(listenerToStop) }
-        discoveredEndpoints.toList().forEach { endpoint ->
-            post { listener.onPeerLost(endpoint) }
+        if (listenerToStop != null) {
+            runCatching { nsdManager?.stopServiceDiscovery(listenerToStop) }
         }
+        val endpoints = discoveredEndpoints.toList()
         discoveredEndpoints.clear()
+        endpoints.forEach { endpoint -> post { listener.onPeerLost(endpoint) } }
         resolvedEndpointsByName.clear()
         resolvingServices.clear()
         runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
@@ -828,7 +839,10 @@ class HotspotTransferEngine(
             connectivityManager.getLinkProperties(network)
                 ?.linkAddresses
                 ?.firstOrNull { link ->
-                    link.address is Inet4Address && !link.address.isLoopbackAddress
+                    link.address is Inet4Address &&
+                        !link.address.isLoopbackAddress &&
+                        !link.address.isLinkLocalAddress &&
+                        link.address.isSiteLocalAddress
                 }
                 ?.address
                 ?.hostAddress
