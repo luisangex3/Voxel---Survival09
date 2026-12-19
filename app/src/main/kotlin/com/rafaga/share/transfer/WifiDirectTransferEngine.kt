@@ -7,6 +7,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import java.net.NetworkInterface
@@ -60,6 +62,8 @@ class HotspotTransferEngine(
     private val appContext = context.applicationContext
     private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     private val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
+    private val multicastLock = runCatching { wifiManager?.createMulticastLock("rafaga-mdns") }.getOrNull()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
     private val sessions = ConcurrentHashMap<String, PeerSession>()
@@ -75,6 +79,10 @@ class HotspotTransferEngine(
     private var serverThreadStarted = false
     private val serverLock = Any()
     private val connectingAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val resolvingServices = ConcurrentHashMap.newKeySet<String>()
+    private val discoveredEndpoints = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
+    @Volatile private var nsdDiscoveryListener: NsdManager.DiscoveryListener? = null
 
     private data class IncomingTransfer(
         val id: String,
@@ -119,6 +127,7 @@ class HotspotTransferEngine(
         @Volatile var pendingChunkOffset: Long = 0L
         @Volatile var pendingChunkLength: Int = 0
         @Volatile var pendingChunkHash: String = ""
+        @Volatile var pendingChunkBatchEnd: Boolean = true
 
         fun start() {
             io.execute {
@@ -143,7 +152,7 @@ class HotspotTransferEngine(
             }
         }
 
-        fun sendChunk(id: String, offset: Long, bytes: ByteArray, digest: String) {
+        fun sendChunk(id: String, offset: Long, bytes: ByteArray, digest: String, batchEnd: Boolean = true) {
             val hash = digest.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             synchronized(writeLock) {
                 check(active.get()) { "El dispositivo ya no está conectado." }
@@ -154,6 +163,7 @@ class HotspotTransferEngine(
                     .put("offset", offset)
                     .put("length", bytes.size)
                     .put("sha256", digest)
+                    .put("batchEnd", batchEnd)
                 val json = metadata.toString().toByteArray(Charsets.UTF_8)
                 output.writeInt(json.size + 1)
                 output.writeByte(FRAME_JSON)
@@ -262,6 +272,7 @@ class HotspotTransferEngine(
                     pendingChunkOffset = json.getLong("offset")
                     pendingChunkLength = json.getInt("length")
                     pendingChunkHash = json.getString("sha256")
+                    pendingChunkBatchEnd = json.optBoolean("batchEnd", true)
                 }
                 "FINISH" -> receiveFinish(this, json)
                 "CANCEL" -> {
@@ -383,12 +394,102 @@ class HotspotTransferEngine(
         }
     }
 
-    fun startJoiningGroup() {
-        postStatus("Introduce el nombre y la contraseña de la red RÁFAGA que creó el otro teléfono.")
+    /** Host over the Wi-Fi network that is already connected on this phone. */
+    fun startHostingOnCurrentWifi() {
+        ensureOpen()
+        if (findConnectedWifiNetwork() == null) {
+            postError("Conéctate primero a una red Wi-Fi o crea un grupo con el punto de acceso RÁFAGA.")
+            return
+        }
+        startServer()
+        postStatus("Preparando RÁFAGA en la Wi-Fi actual. Los demás teléfonos deben estar en la misma red y tocar Buscar.")
     }
 
-    fun stopDiscovery() = Unit
-    fun stopAdvertising() = Unit
+    fun startJoiningGroup() {
+        postStatus("Escanea el QR del teléfono que creó el grupo o busca teléfonos en la misma Wi-Fi.")
+    }
+
+    /** Advertise and discover RÁFAGA senders on an already-connected local Wi-Fi network. */
+    fun startDiscovery() {
+        ensureOpen()
+        val manager = nsdManager
+        if (manager == null) {
+            postError("La búsqueda local no está disponible en este teléfono.")
+            return
+        }
+        if (nsdDiscoveryListener != null) {
+            postStatus("Buscando teléfonos RÁFAGA en la red Wi-Fi…")
+            return
+        }
+        runCatching {
+            multicastLock?.setReferenceCounted(false)
+            if (multicastLock?.isHeld == false) multicastLock?.acquire()
+        }
+        val discovery = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {
+                postStatus("Buscando teléfonos RÁFAGA en esta Wi-Fi…")
+            }
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (!serviceInfo.serviceType.orEmpty().startsWith(SERVICE_TYPE)) return
+                if (serviceInfo.serviceName.startsWith("Rafaga-" + Build.MODEL.take(12))) return
+                if (!resolvingServices.add(serviceInfo.serviceName)) return
+                manager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                        resolvingServices.remove(info.serviceName)
+                    }
+                    override fun onServiceResolved(info: NsdServiceInfo) {
+                        resolvingServices.remove(info.serviceName)
+                        val address = info.host?.hostAddress.orEmpty()
+                        if (address.isBlank() || address == "0.0.0.0") return
+                        val endpoint = "hotspot:$address"
+                        if (discoveredEndpoints.add(endpoint)) {
+                            post { listener.onPeerFound(NearbyPeer(endpoint, info.serviceName.removePrefix("Rafaga-"))) }
+                        }
+                    }
+                })
+            }
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                resolvingServices.remove(serviceInfo.serviceName)
+            }
+            override fun onDiscoveryStopped(serviceType: String) {
+                postStatus("Búsqueda de teléfonos detenida.")
+            }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                runCatching { manager.stopServiceDiscovery(this) }
+                nsdDiscoveryListener = null
+                postError("Android no pudo iniciar la búsqueda Wi-Fi (código $errorCode).")
+            }
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+                runCatching { manager.stopServiceDiscovery(this) }
+                nsdDiscoveryListener = null
+                postError("No se pudo detener la búsqueda Wi-Fi.")
+            }
+        }
+        nsdDiscoveryListener = discovery
+        runCatching {
+            manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery)
+        }.onFailure {
+            nsdDiscoveryListener = null
+            runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+            postError(it.message ?: "No se pudo buscar teléfonos en esta Wi-Fi.")
+        }
+    }
+
+    fun stopDiscovery() {
+        val listenerToStop = nsdDiscoveryListener ?: return
+        nsdDiscoveryListener = null
+        runCatching { nsdManager?.stopServiceDiscovery(listenerToStop) }
+        discoveredEndpoints.clear()
+        resolvingServices.clear()
+        runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+    }
+
+    /** Stop advertising this phone as a receiver/sender on the local Wi-Fi. */
+    fun stopAdvertising() {
+        val current = nsdRegistrationListener ?: return
+        nsdRegistrationListener = null
+        runCatching { nsdManager?.unregisterService(current) }
+    }
 
     /** Android 10+: asks Android to join the host's local-only Wi-Fi network. */
     fun joinHotspot(ssid: String, password: String, hostAddress: String, securityType: Int = 1) {
@@ -477,7 +578,16 @@ class HotspotTransferEngine(
 
     fun requestConnection(endpointId: String) {
         val host = endpointId.removePrefix("hotspot:")
-        connectToGroupOwner(host, outboundNetwork)
+        connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork())
+    }
+
+    private fun findConnectedWifiNetwork(): Network? {
+        return runCatching {
+            connectivityManager.allNetworks.firstOrNull { network ->
+                connectivityManager.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        }.getOrNull()
     }
 
     private fun readHotspotCredentials(
@@ -526,7 +636,8 @@ class HotspotTransferEngine(
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(PORT))
                 serverSocket = server
-                postStatus("Hotspot local activo. Esperando teléfonos…")
+                registerNsdService()
+                postStatus("RÁFAGA activo. Esperando teléfonos…")
                 while (!closed.get() && !server.isClosed) {
                     val socket = server.accept()
                     socket.tcpNoDelay = true
@@ -544,7 +655,7 @@ class HotspotTransferEngine(
         }
     }
 
-    private fun connectToGroupOwner(host: String, network: Network? = outboundNetwork) {
+    private fun connectToGroupOwner(host: String, network: Network? = outboundNetwork ?: findConnectedWifiNetwork()) {
         if (host.isBlank() || sessions.containsKey("hotspot:$host") || !connectingAddresses.add(host)) return
         io.execute {
             try {
@@ -670,6 +781,7 @@ class HotspotTransferEngine(
         skipFully(source, offset)
         updateOutgoing(transfer, "SENDING")
 
+        var inFlightBytes = tuner.initial().inFlightBytes.coerceIn(256 * 1024, MAX_IN_FLIGHT_BYTES)
         while (offset < detail.third) {
             if (pausedTransferIds.contains(id)) {
                 runCatching { session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id)) }
@@ -682,31 +794,36 @@ class HotspotTransferEngine(
                 return
             }
 
-            val chunk = ByteArray(min(transfer.chunkBytes, (detail.third - offset).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
-            var count = 0
-            while (count < chunk.size) {
-                val read = source.read(chunk, count, chunk.size - count)
-                if (read < 0) break
-                count += read
-            }
-            if (count <= 0) throw IllegalStateException("El archivo original terminó antes de lo esperado.")
-            val actualChunk = if (count == chunk.size) chunk else chunk.copyOf(count)
-            val hash = sha256(actualChunk)
-            val startedAt = System.currentTimeMillis()
-            session.sendChunk(id, offset, actualChunk, hash)
-
-            var reply = session.awaitReply(id, "ACK", 60_000L)
-            if (reply == null) {
-                if (pausedTransferIds.contains(id)) {
-                    updateOutgoing(transfer, "PAUSED")
-                    outgoingById.remove(id)
-                    return
+            val batchStart = offset
+            val batchStartedAt = System.nanoTime()
+            var batchBytes = 0
+            var batchEndOffset = offset
+            while (batchBytes < inFlightBytes && batchEndOffset < detail.third) {
+                val remainingWindow = inFlightBytes - batchBytes
+                val remainingFile = (detail.third - batchEndOffset).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val requested = min(transfer.chunkBytes, min(remainingFile, remainingWindow)).coerceAtLeast(1)
+                val chunk = ByteArray(requested)
+                var count = 0
+                while (count < chunk.size) {
+                    val read = source.read(chunk, count, chunk.size - count)
+                    if (read < 0) break
+                    count += read
                 }
-                reply = session.awaitReply(id, "NACK", 1_000L)
+                if (count <= 0) throw IllegalStateException("El archivo original terminó antes de lo esperado.")
+                val actualChunk = if (count == chunk.size) chunk else chunk.copyOf(count)
+                val hash = sha256(actualChunk)
+                val nextChunkOffset = batchEndOffset + count
+                batchBytes += count
+                val batchEnd = batchBytes >= inFlightBytes || nextChunkOffset >= detail.third
+                session.sendChunk(id, batchEndOffset, actualChunk, hash, batchEnd)
+                batchEndOffset = nextChunkOffset
             }
-            if (reply == null) throw IllegalStateException("Se perdió la confirmación del bloque.")
+
+            // The receiver writes a bounded batch, performs one durable sync, then ACKs the batch.
+            val reply = session.awaitReply(id, "ACK", 60_000L)
+                ?: throw IllegalStateException("Se perdió la confirmación del lote. Puedes reanudar el envío.")
             if (reply.optString("kind") == "ERROR") {
-                throw IllegalStateException(reply.optString("message", "El receptor rechazó el bloque."))
+                throw IllegalStateException(reply.optString("message", "El receptor rechazó el lote."))
             }
             if (reply.optString("kind") == "NACK") {
                 offset = reply.optLong("offset", transfer.offset).coerceIn(0L, detail.third)
@@ -717,12 +834,14 @@ class HotspotTransferEngine(
                 continue
             }
 
-            val nextOffset = reply.optLong("offset", offset + count).coerceIn(offset, detail.third)
-            if (nextOffset <= offset) throw IllegalStateException("El receptor no confirmó el avance del archivo.")
-            val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
-            val speed = ((nextOffset - offset) * 1000L) / elapsed
-            val tuning = transfer.tuner.observe(speed, elapsed)
-            transfer.chunkBytes = tuning.chunkBytes.coerceAtMost(MAX_CHUNK_BYTES)
+            val nextOffset = reply.optLong("offset", batchEndOffset).coerceIn(batchStart, detail.third)
+            if (nextOffset <= batchStart) throw IllegalStateException("El receptor no confirmó el avance del lote.")
+            val elapsedMs = ((System.nanoTime() - batchStartedAt) / 1_000_000L).coerceAtLeast(1L)
+            val confirmedBytes = nextOffset - batchStart
+            val speed = (confirmedBytes * 1000L) / elapsedMs
+            val tuning = transfer.tuner.observe(speed, elapsedMs)
+            transfer.chunkBytes = tuning.chunkBytes.coerceIn(256 * 1024, MAX_CHUNK_BYTES)
+            inFlightBytes = tuning.inFlightBytes.coerceIn(transfer.chunkBytes, MAX_IN_FLIGHT_BYTES)
             offset = nextOffset
             transfer.offset = offset
             transfer.record = transfer.record.copy(
@@ -733,6 +852,13 @@ class HotspotTransferEngine(
             )
             history.upsert(transfer.record)
             post { listener.onTransferChanged(transfer.record) }
+
+            if (pausedTransferIds.contains(id)) {
+                runCatching { session.sendJson(JSONObject().put("kind", "CANCEL").put("transferId", id)) }
+                updateOutgoing(transfer, "PAUSED")
+                outgoingById.remove(id)
+                return
+            }
         }
         source.close()
 
@@ -850,7 +976,10 @@ class HotspotTransferEngine(
         val currentLength = part.length()
         if (offset < currentLength) {
             if (offset + length <= currentLength && hashFileRange(part, offset, length) == expectedHash) {
-                session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", currentLength))
+                if (session.pendingChunkBatchEnd) {
+                    java.io.RandomAccessFile(part, "rw").use { it.fd.sync() }
+                    session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", currentLength))
+                }
                 return
             }
             session.sendJson(JSONObject().put("kind", "NACK").put("transferId", id).put("offset", currentLength))
@@ -860,7 +989,7 @@ class HotspotTransferEngine(
         java.io.RandomAccessFile(part, "rw").use { output ->
             output.seek(offset)
             output.write(chunk)
-            output.fd.sync()
+            if (session.pendingChunkBatchEnd) output.fd.sync()
         }
         val nextOffset = offset + length
         transfer.record = transfer.record.copy(
@@ -869,9 +998,11 @@ class HotspotTransferEngine(
             localUri = Uri.fromFile(part).toString(),
             updatedAt = System.currentTimeMillis()
         )
-        history.upsert(transfer.record)
-        post { listener.onTransferChanged(transfer.record) }
-        session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", nextOffset))
+        if (session.pendingChunkBatchEnd) {
+            history.upsert(transfer.record)
+            post { listener.onTransferChanged(transfer.record) }
+            session.sendJson(JSONObject().put("kind", "ACK").put("transferId", id).put("offset", nextOffset))
+        }
     }
 
     private fun receiveFinish(session: PeerSession, json: JSONObject) {
@@ -1011,6 +1142,38 @@ class HotspotTransferEngine(
         return Uri.fromFile(destination)
     }
 
+    private fun registerNsdService() {
+        val manager = nsdManager ?: return
+        if (nsdRegistrationListener != null) return
+        val info = NsdServiceInfo().apply {
+            serviceName = "Rafaga-" + Build.MODEL.take(12) + "-" + UUID.randomUUID().toString().take(4)
+            serviceType = SERVICE_TYPE
+            port = PORT
+            setAttribute("protocol", "1")
+        }
+        val registration = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                postStatus("RÁFAGA visible en la Wi-Fi. Otros teléfonos pueden tocar Buscar.")
+            }
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                nsdRegistrationListener = null
+                postStatus("El punto de acceso está listo; la búsqueda automática no está disponible en esta red.")
+            }
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {
+                Unit
+            }
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                postStatus("No se pudo retirar el anuncio de RÁFAGA.")
+            }
+        }
+        nsdRegistrationListener = registration
+        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }
+            .onFailure {
+                nsdRegistrationListener = null
+                postStatus("RÁFAGA está activo; no se pudo anunciar el nombre del dispositivo.")
+            }
+    }
+
     private fun pauseDisconnectedSessions() {
         sessions.values.toList().forEach { session ->
             session.closeSession("El enlace Wi-Fi se interrumpió. Los bloques confirmados se conservaron.")
@@ -1027,6 +1190,8 @@ class HotspotTransferEngine(
         if (!closed.compareAndSet(false, true)) return
         sessions.values.toList().forEach { it.closeSession("") }
         sessions.clear()
+        stopDiscovery()
+        stopAdvertising()
         runCatching { serverSocket?.close() }
         serverSocket = null
         runCatching { hotspotReservation?.close() }
@@ -1034,6 +1199,7 @@ class HotspotTransferEngine(
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
         networkCallback = null
         outboundNetwork = null
+        runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
         io.shutdownNow()
     }
 
@@ -1120,7 +1286,9 @@ class HotspotTransferEngine(
 
     companion object {
         private const val PORT = 45872
-        private const val SOCKET_BUFFER_BYTES = 512 * 1024
+        private const val SERVICE_TYPE = "_rafaga._tcp."
+        private const val MAX_IN_FLIGHT_BYTES = 24 * 1024 * 1024
+        private const val SOCKET_BUFFER_BYTES = 1024 * 1024
         private const val COPY_BUFFER_BYTES = 512 * 1024
         private const val MAX_CHUNK_BYTES = 4 * 1024 * 1024
         private const val MAX_CONTROL_FRAME_BYTES = 64 * 1024
