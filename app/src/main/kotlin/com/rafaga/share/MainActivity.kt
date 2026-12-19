@@ -1116,6 +1116,7 @@ DisposableEffect(engine) {
                     } else {
                         deviceName = clean
                         devicePreferences.edit().putString("device_name", clean).apply()
+                        engine?.refreshDeviceIdentity()
                         showEditDeviceName = false
                     }
                 }) { Text("Guardar", color = Cyan) }
