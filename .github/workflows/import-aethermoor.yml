@@ -46,13 +46,13 @@ jobs:
           import shutil
           root = Path.cwd()
           for item in list(root.iterdir()):
-              if item.name == '.git':
+              if item.name in ('.git', '.github'):
                   continue
               if item.is_dir():
                   shutil.rmtree(item)
               else:
                   item.unlink()
-          shutil.copytree('/tmp/aethermoor', root, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.git'))
+          shutil.copytree('/tmp/aethermoor', root, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.git', '.github'))
           PY
 
           cat > README.md <<'EOF'
@@ -82,7 +82,7 @@ jobs:
 
           ## APK desde GitHub
 
-          Los cambios en `android/` o `data/` ejecutan el workflow `ci-android`. Descarga `aethermoor-debug-apk` desde **Actions → ci-android**.
+          El workflow Android CI de este repositorio compila el APK y lo publica como artefacto descargable desde **Actions**.
 
           ## Procedencia y licencias
 
@@ -98,17 +98,9 @@ jobs:
           mirror = '        maven {\n            name = "googleCloudMavenCentralMirror"\n            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")\n        }\n'
           text = text.replace('        mavenCentral()\n', mirror + '        mavenCentral()\n')
           p.write_text(text, encoding='utf-8')
-          wf = Path('.github/workflows/ci-android.yml')
-          workflow = wf.read_text(encoding='utf-8')
-          marker = '\non:\n'
-          if marker not in workflow:
-              raise SystemExit('No se encontró la cabecera on: esperada en ci-android.yml')
-          if 'workflow_dispatch:' not in workflow:
-              workflow = workflow.replace(marker, marker + '  workflow_dispatch:\n', 1)
-              wf.write_text(workflow, encoding='utf-8')
           PY
 
-          # Generar el wrapper desde un proyecto vacío: así no resuelve los plugins Android.
+          # Generate the wrapper from a minimal project so dependency resolution is not needed.
           mkdir -p /tmp/gradle-wrapper-bootstrap
           printf "rootProject.name = 'wrapper-bootstrap'\n" > /tmp/gradle-wrapper-bootstrap/settings.gradle
           printf "" > /tmp/gradle-wrapper-bootstrap/build.gradle
