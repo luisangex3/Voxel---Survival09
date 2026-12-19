@@ -20,9 +20,10 @@ import androidx.core.content.FileProvider
 import com.rafaga.share.storage.FolderZipPacker
 import com.rafaga.share.storage.StorageBrowserContent
 import androidx.documentfile.provider.DocumentFile
-import com.rafaga.share.transfer.WifiDirectTransferEngine
+import com.rafaga.share.transfer.HotspotTransferEngine
 import com.rafaga.share.installer.ApkInstallResult
 import com.rafaga.share.installer.ApkPackageInstaller
+import com.rafaga.share.transfer.HotspotInvite
 import com.rafaga.share.transfer.IncomingConnectionRequest
 import com.rafaga.share.transfer.NearbyPeer
 import com.rafaga.share.transfer.NearbyTransferEngine
@@ -37,6 +38,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -254,6 +256,12 @@ private fun RafagaApp(
     var pendingConnection by remember { mutableStateOf<IncomingConnectionRequest?>(null) }
     var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var pendingGroupRole by remember { mutableStateOf<String?>(null) }
+    var hotspotInvite by remember { mutableStateOf<HotspotInvite?>(null) }
+    var showJoinHotspotDialog by remember { mutableStateOf(false) }
+    var joinSsid by remember { mutableStateOf("") }
+    var joinPassword by remember { mutableStateOf("") }
+    var joinHostAddress by remember { mutableStateOf("") }
+    var joinSecurityType by remember { mutableStateOf(1) }
 
     LaunchedEffect(incomingSharedUris) {
         if (incomingSharedUris.isNotEmpty()) {
@@ -284,7 +292,7 @@ private fun RafagaApp(
 
     val engine = remember(context, historyStore) {
         runCatching {
-            WifiDirectTransferEngine(
+            HotspotTransferEngine(
                 context = context,
                 history = historyStore,
                 listener = object : NearbyTransferListener {
@@ -339,6 +347,10 @@ private fun RafagaApp(
                         if (index >= 0) transferRows[index] = record else transferRows.add(0, record)
                     }
 
+                    override fun onHotspotReady(invite: HotspotInvite) {
+                        hotspotInvite = invite
+                    }
+
                     override fun onStatus(message: String) {
                         connectionStatus = message
                     }
@@ -360,15 +372,16 @@ private fun RafagaApp(
             when (pendingGroupRole) {
                 "host" -> {
                     engine?.startHostingGroup()
-                    connectionStatus = "Creando grupo Wi-Fi Direct…"
+                    connectionStatus = "Creando una red local RÁFAGA…"
                 }
                 "join" -> {
                     engine?.startJoiningGroup()
-                    connectionStatus = "Buscando grupos Wi-Fi Direct…"
+                    showJoinHotspotDialog = true
+                    connectionStatus = "Introduce los datos de la red que creó el otro teléfono."
                 }
                 else -> {
-                    engine?.start()
-                    connectionStatus = "Buscando teléfonos por Wi-Fi Direct…"
+                    engine?.startHostingGroup()
+                    connectionStatus = "Creando una red local RÁFAGA…"
                 }
             }
             pendingGroupRole = null
@@ -462,9 +475,9 @@ private fun RafagaApp(
     fun startWifiDirect(groupRole: String? = null) {
         val wifiEngine = engine
         if (wifiEngine == null) {
-            connectionStatus = "Este teléfono no expone Wi-Fi Direct o no está disponible."
-            dialogTitle = "Wi-Fi Direct no disponible"
-            dialogMessage = "RÁFAGA necesita un teléfono con Wi-Fi Direct compatible. No se necesita Internet ni una red Wi-Fi externa."
+            connectionStatus = "Este teléfono no pudo iniciar la red Wi‑Fi local."
+            dialogTitle = "Hotspot local no disponible"
+            dialogMessage = "Comprueba que el Wi‑Fi esté activado y que el teléfono no tenga otro punto de acceso activo. RÁFAGA utiliza una red local sin Internet."
             return
         }
 
@@ -483,15 +496,16 @@ private fun RafagaApp(
             when (groupRole) {
                 "host" -> {
                     wifiEngine.startHostingGroup()
-                    connectionStatus = "Creando grupo Wi-Fi Direct…"
+                    connectionStatus = "Creando una red local RÁFAGA…"
                 }
                 "join" -> {
                     wifiEngine.startJoiningGroup()
-                    connectionStatus = "Buscando grupos Wi-Fi Direct…"
+                    showJoinHotspotDialog = true
+                    connectionStatus = "Introduce los datos del teléfono que comparte."
                 }
                 else -> {
-                    wifiEngine.start()
-                    connectionStatus = "Buscando teléfonos por Wi-Fi Direct…"
+                    wifiEngine.startHostingGroup()
+                    connectionStatus = "Creando una red local RÁFAGA…"
                 }
             }
         } else {
@@ -521,6 +535,14 @@ private fun RafagaApp(
         connectionStatus = "Enviando " + selectedFiles.size + " archivo(s) a " + connectedPeers.size + " dispositivo(s)"
     }
 
+    fun copyHotspotInvite(invite: HotspotInvite) {
+        val details = "RÁFAGA\\nRed: ${invite.ssid}\\nContraseña: ${invite.password}\\nDirección: ${invite.hostAddress}\\nPuerto: 45872"
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Conexión RÁFAGA", details))
+        dialogTitle = "Datos copiados"
+        dialogMessage = "Comparte el nombre de red, contraseña y dirección con el otro teléfono."
+    }
+
     fun pauseTransfer(record: TransferRecord) {
         engine?.pauseTransfer(record.id)
     }
@@ -535,7 +557,7 @@ private fun RafagaApp(
         val peer = connectedPeers.firstOrNull { it.name == record.peerName }
         if (peer == null) {
             selectedTab = RafagaTab.HOME
-            startWifiDirect()
+            startWifiDirect("join")
             dialogTitle = "Reconectando dispositivo"
             dialogMessage = "Conecta con " + record.peerName + ". Cuando vuelva a estar conectado, RÁFAGA podrá continuar desde el último bloque confirmado."
             return
@@ -749,7 +771,9 @@ DisposableEffect(engine) {
                     connectionStatus = connectionStatus,
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
-                    onFindDevices = { startWifiDirect() },
+                    hotspotInvite = hotspotInvite,
+                    onCopyInvite = { copyHotspotInvite(it) },
+                    onFindDevices = { startWifiDirect("join") },
                     onCreateGroup = { startWifiDirect("host") },
                     onJoinGroup = { startWifiDirect("join") },
                     onConnectPeer = { connectTo(it) },
@@ -815,6 +839,63 @@ DisposableEffect(engine) {
                     dialogMessage = null
                 }) {
                     Text("Entendido", color = Cyan)
+                }
+            }
+        )
+    }
+
+    if (showJoinHotspotDialog) {
+        val legacyAndroid = Build.VERSION.SDK_INT < 29
+        AlertDialog(
+            onDismissRequest = { showJoinHotspotDialog = false },
+            containerColor = CardColor,
+            titleContentColor = TextMain,
+            textContentColor = TextMuted,
+            title = { Text("Unirse a RÁFAGA", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        if (legacyAndroid)
+                            "Escribe los datos del teléfono que creó el grupo. Después abre Ajustes Wi‑Fi, conecta a esa red y vuelve aquí."
+                        else
+                            "Escribe los datos que te compartió el otro teléfono. Android mostrará su propia ventana para confirmar la conexión.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                    TextField(value = joinSsid, onValueChange = { joinSsid = it }, label = { Text("Nombre de la red Wi‑Fi") }, singleLine = true)
+                    TextField(value = joinPassword, onValueChange = { joinPassword = it }, label = { Text("Contraseña") }, singleLine = true)
+                    TextField(value = joinHostAddress, onValueChange = { joinHostAddress = it }, label = { Text("Dirección del teléfono (IP)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (joinSsid.isBlank() || joinHostAddress.isBlank()) {
+                        dialogTitle = "Faltan datos"
+                        dialogMessage = "Escribe el nombre de red y la dirección IP del teléfono que creó el grupo."
+                    } else if (legacyAndroid) {
+                        context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                        connectionStatus = "Conéctate a " + joinSsid + " en Ajustes Wi‑Fi y vuelve para tocar «Ya me conecté»."
+                    } else {
+                        showJoinHotspotDialog = false
+                        engine?.joinHotspot(joinSsid, joinPassword, joinHostAddress, joinSecurityType)
+                    }
+                }) {
+                    Text(if (legacyAndroid) "Abrir ajustes Wi‑Fi" else "Conectar", color = Cyan)
+                }
+            },
+            dismissButton = {
+                if (legacyAndroid) {
+                    TextButton(onClick = {
+                        showJoinHotspotDialog = false
+                        engine?.connectToCurrentWifi(joinHostAddress)
+                    }) {
+                        Text("Ya me conecté", color = Green)
+                    }
+                } else {
+                    TextButton(onClick = { showJoinHotspotDialog = false }) {
+                        Text("Cancelar", color = Pink)
+                    }
                 }
             }
         )
@@ -977,6 +1058,8 @@ private fun HomeContent(
     connectionStatus: String,
     selectedCount: Int,
     receivedFiles: List<TransferRecord>,
+    hotspotInvite: HotspotInvite?,
+    onCopyInvite: (HotspotInvite) -> Unit,
     onFindDevices: () -> Unit,
     onCreateGroup: () -> Unit,
     onJoinGroup: () -> Unit,
@@ -1004,6 +1087,10 @@ private fun HomeContent(
             onCreate = onCreateGroup,
             onJoin = onJoinGroup
         )
+
+        hotspotInvite?.let { invite ->
+            HotspotInviteCard(invite = invite, onCopy = { onCopyInvite(invite) })
+        }
 
         SectionCard {
             Row(
@@ -1235,38 +1322,102 @@ private fun HomeContent(
 
 @Composable
 private fun GroupActions(onCreate: () -> Unit, onJoin: () -> Unit) {
-    var groupMode by remember { mutableStateOf(true) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+        GroupActionCard(
+            title = "Crear grupo",
+            subtitle = "Compartir mi red local",
+            icon = "share",
+            tint = Pink,
+            modifier = Modifier.weight(1f),
+            onClick = onCreate
+        )
+        GroupActionCard(
+            title = "Unirse",
+            subtitle = "Conectar con otro móvil",
+            icon = "devices",
+            tint = Cyan,
+            modifier = Modifier.weight(1f),
+            onClick = onJoin
+        )
+    }
+}
+
+@Composable
+private fun GroupActionCard(
+    title: String,
+    subtitle: String,
+    icon: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 16.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
         ) {
-            GroupCircleAction("CREAR GRUPO", "groups", Blue, onCreate)
-            GroupCircleAction("UNIRSE A GRUPO", "person_add", Color(0xFF16B6E8), onJoin)
+            RafagaIcon(icon, color = tint, modifier = Modifier.size(25.dp), stroke = 2.2f)
         }
+        Spacer(Modifier.height(12.dp))
+        Text(title, color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun HotspotInviteCard(invite: HotspotInvite, onCopy: () -> Unit) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(42.dp).background(Color(0xFF173C36), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                RafagaIcon("wifi", color = Green, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Tu red RÁFAGA está activa", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("El otro teléfono debe unirse a esta red.", color = TextMuted, fontSize = 11.sp)
+            }
+            Text("ACTIVA", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(13.dp))
+        InviteValue("Nombre de red", invite.ssid)
+        InviteValue("Contraseña", invite.password.ifBlank { "Red abierta" })
+        InviteValue("Dirección", invite.hostAddress + ":45872")
         Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .background(Color(0xFF505050), CircleShape)
-                .padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ModeToggle(
-                icon = "groups",
-                selected = groupMode,
-                onClick = { groupMode = true }
-            )
-            ModeToggle(
-                icon = "devices",
-                selected = !groupMode,
-                onClick = { groupMode = false }
-            )
+        TextButton(onClick = onCopy) {
+            RafagaIcon("share", color = Cyan, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("Copiar datos para el otro teléfono", color = Cyan)
         }
+        Text(
+            "No utiliza Internet ni datos móviles. Mantén RÁFAGA abierta mientras el otro teléfono se conecta.",
+            color = TextMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp
+        )
+    }
+}
+
+@Composable
+private fun InviteValue(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.36f))
+        Text(value, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.64f))
     }
 }
 
@@ -2002,6 +2153,13 @@ private fun RafagaIcon(
                     val y2 = 12f + kotlin.math.sin(angle).toFloat() * 10f
                     drawLine(color, Offset(x1, y1), Offset(x2, y2), stroke, StrokeCap.Round)
                 }
+            }
+            "wifi" -> {
+                p.moveTo(3f, 8f); p.cubicTo(8f, 3f, 16f, 3f, 21f, 8f)
+                p.moveTo(6.5f, 12f); p.cubicTo(10f, 8.5f, 14f, 8.5f, 17.5f, 12f)
+                p.moveTo(10f, 16f); p.cubicTo(11.2f, 14.8f, 12.8f, 14.8f, 14f, 16f)
+                drawPath(p, color, style = line)
+                drawCircle(color, 1.1f, Offset(12f, 20f))
             }
             "storage" -> {
                 drawRoundRect(color, Offset(3f, 4f), Size(18f, 16f), androidx.compose.ui.geometry.CornerRadius(2f), style = line)
