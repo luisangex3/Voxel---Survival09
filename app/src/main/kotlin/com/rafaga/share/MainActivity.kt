@@ -307,8 +307,7 @@ private fun RafagaApp(
                         connected: Boolean
                     ) {
                         if (connected) {
-                            val peer = discoveredPeers.firstOrNull { it.endpointId == endpointId }
-                                ?: NearbyPeer(endpointId, deviceName)
+                            val peer = NearbyPeer(endpointId, deviceName)
                             if (connectedPeers.none { it.endpointId == endpointId }) {
                                 connectedPeers.add(peer)
                             }
@@ -459,7 +458,7 @@ private fun RafagaApp(
         filePicker.launch(arrayOf("*/*"))
     }
 
-    fun startWifiDirect(groupRole: String? = null) {
+    fun startLocalConnection(groupRole: String? = null) {
         val wifiEngine = engine
         if (wifiEngine == null) {
             connectionStatus = "Este teléfono no pudo iniciar la red Wi‑Fi local."
@@ -540,7 +539,7 @@ private fun RafagaApp(
         val peer = connectedPeers.firstOrNull { it.name == record.peerName }
         if (peer == null) {
             selectedTab = RafagaTab.HOME
-            startWifiDirect("join")
+            startLocalConnection("join")
             dialogTitle = "Reconectando dispositivo"
             dialogMessage = "Conecta con " + record.peerName + ". Cuando vuelva a estar conectado, RÁFAGA podrá continuar desde el último bloque confirmado."
             return
@@ -753,8 +752,8 @@ DisposableEffect(engine) {
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     hotspotInvite = hotspotInvite,
                     onCopyInvite = { copyHotspotInvite(it) },
-                    onCreateGroup = { startWifiDirect("host") },
-                    onJoinGroup = { startWifiDirect("join") },
+                    onCreateGroup = { startLocalConnection("host") },
+                    onJoinGroup = { startLocalConnection("join") },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
                     onOpenReceivedFile = { openReceivedFile(it) },
