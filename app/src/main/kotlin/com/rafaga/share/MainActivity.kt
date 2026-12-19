@@ -501,6 +501,14 @@ private fun RafagaApp(
                     pendingQrInvite = null
                     connectionStatus = "Solicitando conexión a la red RÁFAGA…"
                 }
+                "host-wifi" -> {
+                    engine?.startHostingOnCurrentWifi()
+                    connectionStatus = "Preparando grupo en la Wi-Fi actual…"
+                }
+                "search" -> {
+                    engine?.startDiscovery()
+                    isSearchingPeers = true
+                }
                 else -> {
                     engine?.startHostingGroup()
                     connectionStatus = "Creando una red local RÁFAGA…"
@@ -664,8 +672,18 @@ private fun RafagaApp(
         if (missing.isEmpty()) {
             when (groupRole) {
                 "host" -> {
+                    hotspotInvite = null
                     wifiEngine.startHostingGroup()
                     connectionStatus = "Creando una red local RÁFAGA…"
+                }
+                "host-wifi" -> {
+                    hotspotInvite = null
+                    wifiEngine.startHostingOnCurrentWifi()
+                    connectionStatus = "Preparando grupo en la Wi-Fi actual…"
+                }
+                "search" -> {
+                    wifiEngine.startDiscovery()
+                    isSearchingPeers = true
                 }
                 "join" -> {
                     wifiEngine.startJoiningGroup()
@@ -949,7 +967,7 @@ DisposableEffect(engine) {
                     onCreateGroup = { showCreateGroupDialog = true },
                     onJoinGroup = { scanRafagaQr() },
                     onSearchPeers = {
-                        isSearchingPeers = true
+                        startLocalConnection("search")
                         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                         if (wifiManager?.isWifiEnabled == false) {
                             dialogTitle = "Activa el Wi-Fi"
@@ -958,8 +976,6 @@ DisposableEffect(engine) {
                                 if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
                                 else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                             }
-                        } else {
-                            engine?.startDiscovery()
                         }
                     },
                     onStopSearch = {
@@ -1087,8 +1103,7 @@ DisposableEffect(engine) {
                                 else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                             }
                         } else {
-                            hotspotInvite = null
-                            engine?.startHostingOnCurrentWifi()
+                            startLocalConnection("host-wifi")
                         }
                     }) {
                         RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(20.dp))
