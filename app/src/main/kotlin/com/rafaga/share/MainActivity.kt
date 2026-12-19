@@ -373,6 +373,7 @@ private fun RafagaApp(
                         connected: Boolean
                     ) {
                         if (connected) {
+                            discoveredPeers.removeAll { it.endpointId == endpointId }
                             val peer = NearbyPeer(endpointId, deviceName)
                             if (connectedPeers.none { it.endpointId == endpointId }) {
                                 connectedPeers.add(peer)
@@ -1018,6 +1019,7 @@ DisposableEffect(engine) {
                     }
                     TextButton(onClick = {
                         showCreateGroupDialog = false
+                        hotspotInvite = null
                         engine?.startHostingOnCurrentWifi()
                     }) {
                         RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(20.dp))
