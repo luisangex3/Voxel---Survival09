@@ -387,7 +387,7 @@ class HotspotTransferEngine(
     }
 
     fun startJoiningGroup() {
-        postStatus("Introduce el nombre, contraseña y dirección del teléfono que creó la red RÁFAGA.")
+        postStatus("Introduce el nombre y la contraseña de la red RÁFAGA que creó el otro teléfono.")
     }
 
     fun stopDiscovery() = Unit
