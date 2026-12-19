@@ -358,7 +358,7 @@ class HotspotTransferEngine(
         private fun completeAuthenticationIfReady() {
             if (localDecision.get() == true && remoteDecision.get() == true) {
                 if (sessions.putIfAbsent(endpointId, this) == null) {
-                    post { listener.onConnectionChanged(endpointId, peerName, true) }
+                    post { listener.onConnectionChanged(endpointId, peerName, true, peerId) }
                     resumePendingForPeer(endpointId, peerName, peerId)
                 }
             }
@@ -401,7 +401,7 @@ class HotspotTransferEngine(
                 history.upsert(incoming.record)
                 post { listener.onTransferChanged(incoming.record) }
             }
-            post { listener.onConnectionChanged(endpointId, peerName, false) }
+            post { listener.onConnectionChanged(endpointId, peerName, false, peerId) }
             if (reason.isNotBlank()) postError(reason)
         }
     }
