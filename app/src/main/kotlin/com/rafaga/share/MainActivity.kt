@@ -518,8 +518,9 @@ private fun RafagaApp(
     }
 
     fun copyHotspotInvite(invite: HotspotInvite) {
-        val security = when (invite.securityType) { 0 -> "OPEN"; 3 -> "WPA3"; else -> "WPA2" }
-        val details = "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: ${invite.hostAddress}\nPuerto: 45872"
+        val security = when (invite.securityType) { 0 -> "OPEN"; 2 -> "WPA3"; 3 -> "WPA2/WPA3"; else -> "WPA2" }
+        val address = invite.hostAddress.ifBlank { "Automática en Android 10+" }
+        val details = "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: $address\nPuerto: 45872"
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Conexión RÁFAGA", details))
         dialogTitle = "Datos copiados"
@@ -775,6 +776,10 @@ DisposableEffect(engine) {
                     onDialog = { title, message ->
                         dialogTitle = title
                         dialogMessage = message
+                    },
+                    onSelectFiles = {
+                        selectedTab = RafagaTab.HOME
+                        pickFiles()
                     }
                 )
                 RafagaTab.ME -> ProfileContent(
@@ -953,7 +958,7 @@ private fun TopBar(
     ) {
         Box(modifier = Modifier.width(46.dp))
         Text(
-            text = tab.title,
+            text = if (tab == RafagaTab.HISTORY) "Transferir Archivos" else tab.title,
             modifier = Modifier.weight(1f),
             color = Color(0xFFD9D7F5),
             fontSize = 20.sp,
@@ -967,8 +972,6 @@ private fun TopBar(
                 HeaderAction("plus", onAdd)
             }
             RafagaTab.HISTORY -> {
-                HeaderAction("search", onHistory)
-                Spacer(Modifier.width(14.dp))
                 HeaderAction("plus", onAdd)
             }
             RafagaTab.ME -> {
@@ -1057,7 +1060,8 @@ private fun HomeContent(
     onDialog: (String, String) -> Unit
 ) {
     val context = LocalContext.current
-    val internal = remember { readStorage(Environment.getDataDirectory().absolutePath) }
+    val internalPath = remember(context) { Environment.getExternalStorageDirectory().absolutePath }
+    val internal = remember(internalPath) { readStorage(internalPath) }
     val sdPath = remember { context.getExternalFilesDirs(null).drop(1).firstOrNull { it != null }?.absolutePath }
     val sd = remember(sdPath) { sdPath?.let { readStorage(it) } }
 
@@ -1302,10 +1306,10 @@ private fun HomeContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TransferredCategory("App", "apps", Color(0xFF25C9DE))
-                TransferredCategory("Galería", "image", Green)
-                TransferredCategory("Video", "video", Purple)
-                TransferredCategory("Música", "music", Pink)
+                TransferredCategory("App", "apps", Color(0xFF25C9DE), receivedFiles.count { it.name.endsWith(".apk", true) || it.name.endsWith(".apks", true) || it.name.endsWith(".xapk", true) })
+                TransferredCategory("Galería", "image", Green, receivedFiles.count { it.mimeType.startsWith("image/") })
+                TransferredCategory("Video", "video", Purple, receivedFiles.count { it.mimeType.startsWith("video/") })
+                TransferredCategory("Música", "music", Pink, receivedFiles.count { it.mimeType.startsWith("audio/") })
             }
         }
     }
@@ -1389,11 +1393,15 @@ private fun HotspotInviteCard(invite: HotspotInvite, onCopy: () -> Unit) {
             "Seguridad",
             when (invite.securityType) {
                 0 -> "Abierta"
-                3 -> "WPA3"
-                else -> "WPA2 / WPA3 compatible"
+                2 -> "WPA3"
+                3 -> "WPA2 / WPA3"
+                else -> "WPA2"
             }
         )
-        InviteValue("Dirección", invite.hostAddress + ":45872")
+        InviteValue(
+            "Dirección",
+            if (invite.hostAddress.isBlank()) "Automática al conectar" else invite.hostAddress + ":45872"
+        )
         Spacer(Modifier.height(10.dp))
         TextButton(onClick = onCopy) {
             RafagaIcon("share", color = Cyan, modifier = Modifier.size(18.dp))
@@ -1475,6 +1483,7 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .background(CardColor)
             .padding(horizontal = 15.dp, vertical = 15.dp),
         content = content
@@ -1614,7 +1623,7 @@ private fun StorageGauge(percent: Int) {
 }
 
 @Composable
-private fun TransferredCategory(label: String, icon: String, color: Color) {
+private fun TransferredCategory(label: String, icon: String, color: Color, count: Int) {
     Column(
         modifier = Modifier.width(70.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1624,7 +1633,7 @@ private fun TransferredCategory(label: String, icon: String, color: Color) {
         }
         Spacer(Modifier.height(6.dp))
         Text(label, color = TextMain, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
-        Text("0 elementos", color = TextMuted, fontSize = 9.sp, textAlign = TextAlign.Center)
+        Text("$count elementos", color = TextMuted, fontSize = 9.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -1637,7 +1646,8 @@ private fun HistoryContent(
     onShareFile: (TransferRecord) -> Unit,
     onPause: (TransferRecord) -> Unit,
     onResume: (TransferRecord) -> Unit,
-    onDialog: (String, String) -> Unit
+    onDialog: (String, String) -> Unit,
+    onSelectFiles: () -> Unit
 ) {
     var filter by remember { mutableStateOf("Todos") }
     val filtered = records.filter { record ->
@@ -1647,82 +1657,206 @@ private fun HistoryContent(
             else -> true
         }
     }
+    val active = filtered.filter {
+        it.status in setOf("WAITING", "NEGOTIATING", "SENDING", "RECEIVING", "VERIFYING")
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text("Historial de transferencias", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Envíos, recepciones, progreso y transferencias que puedas reanudar.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
-        Row(
-            modifier = Modifier.fillMaxWidth().background(CardSoft, CircleShape).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            listOf("Todos", "Enviados", "Recibidos").forEach { item ->
-                Box(
+            Text("Transferir Archivos", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Envía y recibe archivos entre teléfonos conectados a la red local RÁFAGA.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+
+            if (active.isNotEmpty()) {
+                val total = active.sumOf { it.totalBytes.coerceAtLeast(0L) }
+                val transferred = active.sumOf { it.transferredBytes.coerceAtLeast(0L) }.coerceAtMost(total)
+                val remaining = (total - transferred).coerceAtLeast(0L)
+                val speed = active.sumOf { it.bytesPerSecond.coerceAtLeast(0L) }
+                val seconds = if (speed > 0L) (remaining / speed).coerceAtLeast(0L) else -1L
+                val remainingLabel = when {
+                    seconds < 0L -> "Calculando"
+                    seconds < 1L -> "< 1 seg"
+                    seconds < 60L -> "$seconds seg"
+                    else -> "${seconds / 60L} min"
+                }
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(if (filter == item) Color(0xFF4A4A4A) else Color.Transparent)
-                        .clickable { filter = item }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Cyan)
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Text(item, color = if (filter == item) TextMain else TextMuted, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (speed > 0L) "${formatBytes(speed)}/s" else "Conectando…",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text("Restante: $remainingLabel", color = Color.White, fontSize = 12.sp)
+                        Text(formatBytes(total), color = Color.White, fontSize = 12.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.32f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(if (total > 0L) transferred.toFloat() / total.toFloat() else 0f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                    }
                 }
             }
-        }
 
-        if (filtered.isEmpty()) {
-            SectionCard {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(modifier = Modifier.size(78.dp).background(Color(0xFF282A38), CircleShape), contentAlignment = Alignment.Center) {
-                            RafagaIcon("history", color = Color(0xFF8E88F7), modifier = Modifier.size(42.dp), stroke = 1.8f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CardSoft, CircleShape)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("Todos", "Enviados", "Recibidos").forEach { item ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (filter == item) Color(0xFF4A4A4A) else Color.Transparent)
+                            .clickable { filter = item }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(item, color = if (filter == item) TextMain else TextMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                SectionCard {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier.size(78.dp).background(Color(0xFF282A38), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                RafagaIcon("history", color = Color(0xFF8E88F7), modifier = Modifier.size(42.dp), stroke = 1.8f)
+                            }
+                            Spacer(Modifier.height(13.dp))
+                            Text("Todavía no hay transferencias", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                "Los archivos enviados y recibidos aparecerán aquí.",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            if (selectedCount > 0) {
+                                Spacer(Modifier.height(9.dp))
+                                Text("$selectedCount archivo(s) seleccionados, aún sin enviar.", color = Cyan, fontSize = 11.sp)
+                            }
                         }
-                        Spacer(Modifier.height(13.dp))
-                        Text("Todavía no hay transferencias", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Cuando envíes o recibas archivos, aparecerán aquí.", color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                        if (selectedCount > 0) {
-                            Spacer(Modifier.height(9.dp))
-                            Text(selectedCount.toString() + " archivo(s) seleccionados, aún sin enviar.", color = Cyan, fontSize = 11.sp)
+                    }
+                }
+            } else {
+                filtered.groupBy { it.direction to it.peerName }.values.forEach { peerRecords ->
+                    val first = peerRecords.first()
+                    val isReceived = first.direction == "RECEIVED"
+                    val totalBytes = peerRecords.sumOf { it.totalBytes.coerceAtLeast(0L) }
+                    SectionCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                (if (isReceived) "Recibido de " else "Enviado a ") + first.peerName,
+                                color = TextMain,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${peerRecords.size} tarea(s)", color = TextMuted, fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("Total ${formatBytes(totalBytes)}", color = TextMuted, fontSize = 11.sp)
+                        Spacer(Modifier.height(8.dp))
+                        peerRecords.forEach { record ->
+                            TransferRecordCard(
+                                record = record,
+                                compact = false,
+                                onInstall = { onInstallApk(record) },
+                                onOpen = { onOpenFile(record) },
+                                onShare = { onShareFile(record) },
+                                onPause = { onPause(record) },
+                                onResume = { onResume(record) }
+                            )
                         }
                     }
                 }
             }
-        } else {
-            filtered.forEach { record ->
-                TransferRecordCard(
-                    record = record,
-                    compact = false,
-                    onInstall = { onInstallApk(record) },
-                    onOpen = { onOpenFile(record) },
-                    onShare = { onShareFile(record) },
-                    onPause = { onPause(record) },
-                    onResume = { onResume(record) }
+
+            SectionCard {
+                Text("Continuidad de transferencias", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "Los bloques confirmados se conservan. Si la conexión se interrumpe, vuelve a conectar el teléfono y reanuda el envío desde aquí.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    "Cómo se reanuda",
+                    color = Cyan,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable {
+                        onDialog(
+                            "Reanudar transferencias",
+                            "El teléfono receptor conserva el archivo parcial y su tamaño real. Al reanudar, RÁFAGA consulta cuántos bytes ya están guardados y envía solo los que faltan. Android debe permitir que la app vuelva a ejecutarse y leer el archivo original."
+                        )
+                    }
                 )
             }
         }
 
-        SectionCard {
-            Text("Continuidad de transferencias", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Cada bloque confirmado queda guardado. Si la conexión se interrumpe, puedes pausar y reanudar el envío; al reconectar, RÁFAGA vuelve a consultar cuánto conserva el otro teléfono y continúa desde ahí.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
-            Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp)
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(Pink)
+                .clickable(onClick = onSelectFiles),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                "Cómo funcionará",
-                color = Cyan,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable {
-                    onDialog("Reanudar transferencias", "El teléfono receptor conserva un archivo parcial y su tamaño real. Al reanudar, RÁFAGA negocia ese offset y vuelve a enviar solo los bloques que faltan. Android debe permitir que la app vuelva a ejecutarse y leer el archivo original.")
-                }
+                "SELECCIONAR ARCHIVOS...",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
     }

@@ -82,3 +82,8 @@ The INTERNET permission is present because Android requires it for TCP sockets. 
 ## License
 
 No project license has been selected yet. Until one is added, all rights are reserved by the repository owner. Third-party dependencies retain their own licenses.
+
+
+## Join flow on Android 10+
+
+When the receiving phone enters the host SSID and password, Android displays its system confirmation for the local-only Wi‑Fi network. The host IP can be left blank: RÁFAGA reads the gateway from the selected local Network and connects the TCP session automatically. On Android 8 and 9 the user must join through system Wi‑Fi settings and enter the host IP manually. LocalOnlyHotspot availability remains manufacturer-dependent and must be verified on real devices.

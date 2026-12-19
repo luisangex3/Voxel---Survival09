@@ -334,18 +334,15 @@ class HotspotTransferEngine(
                         try {
                             val credentials = readHotspotCredentials(reservation)
                             var hostAddress: String? = null
-                            for (attempt in 0 until 20) {
+                            for (attempt in 0 until 8) {
                                 hostAddress = findHotspotAddress()
                                 if (!hostAddress.isNullOrBlank()) break
                                 Thread.sleep(250)
                             }
-                            val ip = hostAddress
-                            if (ip.isNullOrBlank()) {
-                                runCatching { hotspotReservation?.close() }
-                                hotspotReservation = null
-                                postError("Android creó el hotspot, pero RÁFAGA no pudo detectar la dirección local del teléfono. Desactiva el hotspot y prueba otra vez.")
-                                return@execute
-                            }
+                            // Interface/IP enumeration differs by manufacturer. Keep a valid
+                            // hotspot alive even if it cannot be identified: Android 10+ exposes
+                            // the joined network gateway to the receiving phone via LinkProperties.
+                            val ip = hostAddress.orEmpty()
                             startServer()
                             post {
                                 listener.onHotspotReady(

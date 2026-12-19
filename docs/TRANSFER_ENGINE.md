@@ -85,3 +85,8 @@ On Android 10+, received images, videos and audio are inserted into the appropri
 - Host moderation (approve, remove, block and close room).
 - Whole-file digest verification and corruption recovery tests.
 - Physical-device compatibility, throughput, battery and thermal benchmarks.
+
+
+### Gateway detection fallback
+
+The host starts its TCP listener even if the operating system does not expose a recognizable SoftAP interface name or address. On Android 10+ the receiver's WifiNetworkSpecifier callback exposes the joined network; RÁFAGA reads its default route gateway from LinkProperties when the optional host IP is empty. Manual host IP entry is required only by the Android 8–9 Wi‑Fi-settings fallback. The interface scan is diagnostic/display-only and must not be treated as the authority for modern clients.
