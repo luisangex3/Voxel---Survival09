@@ -486,6 +486,7 @@ private fun RafagaApp(
         if (results.values.all { it }) {
             when (pendingGroupRole) {
                 "host" -> {
+                    hotspotInvite = null
                     engine?.startHostingGroup()
                     connectionStatus = "Creando una red local RÁFAGA…"
                 }
@@ -518,6 +519,7 @@ private fun RafagaApp(
         } else {
             pendingGroupRole = null
             pendingQrInvite = null
+            isSearchingPeers = false
             connectionStatus = "Necesitamos permisos de dispositivos cercanos para buscar teléfonos."
             dialogTitle = "Permisos necesarios"
             dialogMessage = "Permite el acceso a dispositivos cercanos para que RÁFAGA pueda encontrar otros teléfonos. No se usa esta información para determinar tu ubicación."
@@ -669,6 +671,7 @@ private fun RafagaApp(
             context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }
         pendingGroupRole = groupRole
+        if (groupRole == "host") hotspotInvite = null
         if (missing.isEmpty()) {
             when (groupRole) {
                 "host" -> {
@@ -695,6 +698,7 @@ private fun RafagaApp(
                     connectionStatus = "Creando una red local RÁFAGA…"
                 }
             }
+            pendingGroupRole = null
         } else {
             permissionLauncher.launch(missing.toTypedArray())
         }
@@ -966,18 +970,7 @@ DisposableEffect(engine) {
                     onCopyInvite = { copyHotspotInvite(it) },
                     onCreateGroup = { showCreateGroupDialog = true },
                     onJoinGroup = { scanRafagaQr() },
-                    onSearchPeers = {
-                        startLocalConnection("search")
-                        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                        if (wifiManager?.isWifiEnabled == false) {
-                            dialogTitle = "Activa el Wi-Fi"
-                            dialogMessage = "Activa el Wi-Fi para buscar teléfonos en la misma red, o escanea el QR para unirte al punto de acceso de otro teléfono."
-                            runCatching {
-                                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
-                                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                            }
-                        }
-                    },
+                    onSearchPeers = { startLocalConnection("search") },
                     onStopSearch = {
                         engine?.stopDiscovery()
                         discoveredPeers.clear()
