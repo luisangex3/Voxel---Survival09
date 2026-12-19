@@ -42,10 +42,12 @@ import java.util.zip.ZipEntry
 import kotlin.math.min
 
 /**
- * Native Wi-Fi Direct + TCP transfer engine.
+ * Local-only hotspot + TCP transfer engine.
  *
- * It creates a WPA2-protected Wi-Fi P2P group and moves file bytes over a local TCP
- * socket. The socket is local to the Wi-Fi Direct group; Internet access is not used.
+ * One phone creates an Android LocalOnlyHotspot; another phone joins through
+ * WifiNetworkSpecifier (Android 10+) or system Wi-Fi settings (older releases).
+ * The app's authenticated TCP protocol transfers files inside that local network.
+ * Internet access and mobile data are not required.
  *
  * One verified chunk is in flight per transfer. The receiver fsyncs its partial file
  * before acknowledging the sender, so reconnects negotiate the actual durable offset.
@@ -333,9 +335,9 @@ class HotspotTransferEngine(
                         try {
                             val credentials = readHotspotCredentials(reservation)
                             var hostAddress: String? = null
-                            repeat(20) {
+                            for (attempt in 0 until 20) {
                                 hostAddress = findHotspotAddress()
-                                if (!hostAddress.isNullOrBlank()) return@repeat
+                                if (!hostAddress.isNullOrBlank()) break
                                 Thread.sleep(250)
                             }
                             val ip = hostAddress
@@ -568,7 +570,7 @@ class HotspotTransferEngine(
     fun sendUris(endpointId: String, uris: List<Uri>) {
         val session = sessions[endpointId]
         if (session == null || !session.isActive()) {
-            postError("Primero conecta con el teléfono por Wi-Fi Direct.")
+            postError("Primero conecta con el teléfono mediante la red local RÁFAGA.")
             return
         }
         uris.forEach { uri ->
@@ -1088,14 +1090,6 @@ class HotspotTransferEngine(
         val dot = name.lastIndexOf('.')
         return if (dot > 0) name.substring(0, dot) + "_" + System.currentTimeMillis() + name.substring(dot)
         else name + "_" + System.currentTimeMillis()
-    }
-
-    private fun wifiReason(reason: Int): String = when (reason) {
-        WifiP2pManager.ERROR -> "error interno"
-        WifiP2pManager.P2P_UNSUPPORTED -> "el teléfono no admite Wi-Fi Direct"
-        WifiP2pManager.BUSY -> "el Wi-Fi está ocupado; inténtalo de nuevo"
-        WifiP2pManager.NO_SERVICE_REQUESTS -> "no hay solicitudes de conexión disponibles"
-        else -> "código " + reason
     }
 
     private fun postStatus(message: String) {
