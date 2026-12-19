@@ -353,6 +353,15 @@ class HotspotTransferEngine(
                     val incoming = incomingById[id]
                     if (incoming != null && !incoming.alreadyCompleted) {
                         val length = incoming.durableOffset
+                        runCatching {
+                            incoming.outputFile?.fd?.sync()
+                            incoming.outputFile?.close()
+                        }
+                        incoming.outputFile = null
+                        if (incoming.wakeLockHeld) {
+                            incoming.wakeLockHeld = false
+                            releaseTransferWakeLock()
+                        }
                         val paused = incoming.record.copy(
                             transferredBytes = length,
                             status = "PAUSED",
@@ -1189,8 +1198,10 @@ class HotspotTransferEngine(
             }
 
             // The receiver writes a bounded batch, performs one durable sync, then ACKs the batch.
+            val ackWaitStartedAt = System.nanoTime()
             val reply = session.awaitReply(id, "ACK", 60_000L)
                 ?: throw IllegalStateException("Se perdió la confirmación del lote. Puedes reanudar el envío.")
+            val ackRttMillis = ((System.nanoTime() - ackWaitStartedAt) / 1_000_000L).coerceAtLeast(1L)
             if (reply.optString("kind") == "ERROR") {
                 throw IllegalStateException(reply.optString("message", "El receptor rechazó el lote."))
             }
@@ -1209,7 +1220,7 @@ class HotspotTransferEngine(
             val elapsedMs = ((System.nanoTime() - batchStartedAt) / 1_000_000L).coerceAtLeast(1L)
             val confirmedBytes = nextOffset - batchStart
             val speed = (confirmedBytes * 1000L) / elapsedMs
-            val tuning = transfer.tuner.observe(speed, elapsedMs)
+            val tuning = transfer.tuner.observe(speed, ackRttMillis)
             transfer.chunkBytes = tuning.chunkBytes.coerceIn(256 * 1024, MAX_CHUNK_BYTES)
             inFlightBytes = if (supportsBatchedAcks) {
                 tuning.inFlightBytes.coerceIn(transfer.chunkBytes, MAX_IN_FLIGHT_BYTES)
@@ -1464,6 +1475,7 @@ class HotspotTransferEngine(
                 post { listener.onFileReceived(completed) }
                 post { listener.onTransferChanged(completed) }
                 session.sendJson(JSONObject().put("kind", "DONE").put("transferId", id))
+                incomingById.remove(id, transfer)
             } catch (error: Exception) {
                 postError(error.message ?: "No se pudo guardar el archivo recibido.")
                 session.sendJson(JSONObject().put("kind", "ERROR").put("transferId", id).put("message", error.message ?: "No se pudo guardar el archivo."))
