@@ -577,7 +577,7 @@ class HotspotTransferEngine(
                         val endpoint = "hotspot:$address"
                         if (discoveredEndpoints.add(endpoint)) {
                             resolvedEndpointsByName[info.serviceName] = endpoint
-                            post { listener.onPeerFound(NearbyPeer(endpoint, info.serviceName.removePrefix("Rafaga-"))) }
+                            post { listener.onPeerFound(NearbyPeer(endpoint, info.serviceName.removePrefix("Rafaga-").substringBeforeLast("-"))) }
                         }
                     }
                 })
@@ -626,6 +626,15 @@ class HotspotTransferEngine(
         resolvedEndpointsByName.clear()
         resolvingServices.clear()
         runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
+    }
+
+    fun refreshDeviceIdentity() {
+        ensureOpen()
+        val server = serverSocket
+        if (server?.isBound == true && !server.isClosed) {
+            stopAdvertising()
+            registerNsdService()
+        }
     }
 
     /** Stop advertising this phone as a receiver/sender on the local Wi-Fi. */
