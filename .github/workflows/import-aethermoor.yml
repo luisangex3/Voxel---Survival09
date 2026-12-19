@@ -1,0 +1,129 @@
+name: Importar Aethermoor y compilar APK Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-aethermoor.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-aethermoor-main
+  cancel-in-progress: false
+
+jobs:
+  import-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout de Voxel Survival09
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Reemplazar el contenido por el juego Aethermoor
+        env:
+          AETHERMOOR_SHA: 4b85dc4abfde4587976d5697cb1d90e91dcb849c
+        run: |
+          set -euo pipefail
+          git clone https://github.com/progliodario/aethermoor.git /tmp/aethermoor
+          git -C /tmp/aethermoor checkout --detach "$AETHERMOOR_SHA"
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          root = Path.cwd()
+          for item in list(root.iterdir()):
+              if item.name == '.git':
+                  continue
+              if item.is_dir():
+                  shutil.rmtree(item)
+              else:
+                  item.unlink()
+          shutil.copytree('/tmp/aethermoor', root, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.git'))
+          PY
+
+          cat > README.md <<'EOF'
+          # Voxel Survival09 — Aethermoor Android RPG
+
+          Este repositorio ahora contiene el código fuente completo de **Aethermoor 0.0.1**, importado como base editable para Android.
+
+          - Motor: LibGDX
+          - Lógica y cliente Android: Kotlin
+          - Android mínimo: 11 (API 30)
+          - Compilación: JDK 17 + Gradle 8.10.2 + Android SDK 35
+          - Módulos Android: `android/app`, `android/game` y `android/core`
+
+          ## Abrir en Android Studio
+
+          Abre la carpeta `android/` como proyecto Gradle. El wrapper de Gradle queda incluido en este repositorio.
+
+          ## Compilar
+
+          ```bash
+          cd android
+          ./gradlew :core:test
+          ./gradlew :app:assembleDebug
+          ```
+
+          APK de prueba: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+          ## Obtener el APK desde GitHub
+
+          Cada push a `main` que cambie el proyecto Android o los datos activa el workflow `ci-android`. Descarga el artefacto `aethermoor-debug-apk` desde la pestaña **Actions**.
+
+          ## Procedencia y licencias
+
+          Código fuente importado desde [pro gliodario/aethermoor](https://github.com/progliodario/aethermoor), commit `4b85dc4abfde4587976d5697cb1d90e91dcb849c`.
+
+          El código se distribuye bajo GPL-3.0-or-later. La licencia CC BY-SA 4.0 indicada para el contenido está marcada en el repositorio original como propuesta pendiente de confirmación; revisa `LICENSE-CONTENT.md` y `THIRD_PARTY_NOTICES.md` antes de redistribuir.
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('.github/workflows/ci-android.yml')
+          text = p.read_text(encoding='utf-8')
+          marker = '\non:\n'
+          if marker not in text:
+              raise SystemExit('No se encontró la cabecera on: esperada en ci-android.yml')
+          if 'workflow_dispatch:' not in text:
+              text = text.replace(marker, marker + '  workflow_dispatch:\n', 1)
+              p.write_text(text, encoding='utf-8')
+          PY
+
+          cd android
+          gradle wrapper --gradle-version 8.10.2
+          cd ..
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Replace Voxel Survival09 with Aethermoor Android RPG'
+          git push origin HEAD:main
+
+      - name: Ejecutar pruebas de la lógica del juego
+        working-directory: android
+        run: ./gradlew --no-daemon :core:test
+
+      - name: Compilar APK de Android
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Publicar APK de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: aethermoor-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
