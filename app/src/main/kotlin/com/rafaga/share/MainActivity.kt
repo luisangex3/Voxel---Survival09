@@ -374,11 +374,12 @@ private fun RafagaApp(
                     override fun onConnectionChanged(
                         endpointId: String,
                         deviceName: String,
-                        connected: Boolean
+                        connected: Boolean,
+                        peerId: String
                     ) {
                         if (connected) {
                             discoveredPeers.removeAll { it.endpointId == endpointId }
-                            val peer = NearbyPeer(endpointId, deviceName)
+                            val peer = NearbyPeer(endpointId, deviceName, peerId)
                             if (connectedPeers.none { it.endpointId == endpointId }) {
                                 connectedPeers.add(peer)
                             }
@@ -387,7 +388,8 @@ private fun RafagaApp(
                             connectedPeers.removeAll { it.endpointId == endpointId }
                             connectionStatus = "Conexión interrumpida con " + deviceName
                             transferRows.replaceAll { row ->
-                                if (row.peerName == deviceName && (row.status == "SENDING" || row.status == "RECEIVING")) {
+                                val sameDevice = if (peerId.isNotBlank()) row.peerId == peerId else row.peerName == deviceName
+                                if (sameDevice && (row.status == "SENDING" || row.status == "RECEIVING")) {
                                     row.copy(status = "PAUSED", updatedAt = System.currentTimeMillis())
                                 } else row
                             }
@@ -748,7 +750,7 @@ private fun RafagaApp(
         }
 
         val peer = if (record.peerId.isNotBlank()) {
-            connectedPeers.firstOrNull { engine?.peerIdForEndpoint(it.endpointId) == record.peerId }
+            connectedPeers.firstOrNull { it.peerId == record.peerId }
         } else {
             connectedPeers.firstOrNull { it.name == record.peerName }
         }
