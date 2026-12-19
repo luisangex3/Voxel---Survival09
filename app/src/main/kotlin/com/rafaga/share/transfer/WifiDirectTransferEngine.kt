@@ -427,13 +427,31 @@ class HotspotTransferEngine(
     /** Host over the Wi-Fi network that is already connected on this phone. */
     fun startHostingOnCurrentWifi() {
         ensureOpen()
-        activeInviteToken = ""
-        if (findConnectedWifiNetwork() == null) {
+        val network = findConnectedWifiNetwork()
+        if (network == null) {
             postError("Conéctate primero a una red Wi-Fi o crea un grupo con el punto de acceso RÁFAGA.")
             return
         }
+        val localAddress = findNetworkLocalAddress(network)
+        if (localAddress.isNullOrBlank()) {
+            postError("Android no informó la dirección local de esta Wi-Fi. Prueba creando el punto de acceso RÁFAGA.")
+            return
+        }
+        activeInviteToken = UUID.randomUUID().toString().replace("-", "")
         startServer()
-        postStatus("Preparando RÁFAGA en la Wi-Fi actual. Los demás teléfonos deben estar en la misma red y tocar Buscar.")
+        post {
+            listener.onHotspotReady(
+                HotspotInvite(
+                    ssid = "Wi-Fi actual",
+                    password = "",
+                    hostAddress = localAddress,
+                    securityType = 0,
+                    pairingToken = activeInviteToken,
+                    existingWifi = true
+                )
+            )
+            listener.onStatus("Grupo RÁFAGA listo en esta Wi-Fi. Escanea el QR o permite que el otro teléfono toque Buscar.")
+        }
     }
 
     fun startJoiningGroup() {
@@ -547,6 +565,10 @@ class HotspotTransferEngine(
         inviteToken: String = ""
     ) {
         ensureOpen()
+        if (ssid.isBlank() && inviteToken.isBlank()) {
+            postError("Escribe el nombre de la red que creó el otro teléfono.")
+            return
+        }
         if (Build.VERSION.SDK_INT < 29) {
             postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
@@ -643,10 +665,28 @@ class HotspotTransferEngine(
 
     private fun findConnectedWifiNetwork(): Network? {
         return runCatching {
+            val active = connectivityManager.activeNetwork
+            if (active != null &&
+                connectivityManager.getNetworkCapabilities(active)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            ) return@runCatching active
+
             connectivityManager.allNetworks.firstOrNull { network ->
                 connectivityManager.getNetworkCapabilities(network)
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             }
+        }.getOrNull()
+    }
+
+    private fun findNetworkLocalAddress(network: Network): String? {
+        return runCatching {
+            connectivityManager.getLinkProperties(network)
+                ?.linkAddresses
+                ?.firstOrNull { link ->
+                    link.address is Inet4Address && !link.address.isLoopbackAddress
+                }
+                ?.address
+                ?.hostAddress
         }.getOrNull()
     }
 
