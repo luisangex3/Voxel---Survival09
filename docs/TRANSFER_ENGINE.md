@@ -2,7 +2,7 @@
 
 ## Transport overview
 
-RÁFAGA uses an Android local-only Wi‑Fi hotspot as the shared network. The phone that creates the room requests `WifiManager.startLocalOnlyHotspot()`. Android supplies the SSID, passphrase and security mode through the returned `LocalOnlyHotspotReservation`. The hotspot has no Internet access; its purpose is to let nearby devices communicate locally.
+RÁFAGA uses an Android local-only Wi‑Fi hotspot as the shared network. The phone that creates a hotspot room requests `WifiManager.startLocalOnlyHotspot()`. A second hosting mode can instead bind the server to the phone's already-connected Wi-Fi LAN and publish a QR containing its private local IP. Android supplies the SSID, passphrase and security mode through the returned `LocalOnlyHotspotReservation`. The hotspot has no Internet access; its purpose is to let nearby devices communicate locally.
 
 On Android 10 (API 29) and later, the joining phone builds a `WifiNetworkSpecifier` and requests a Wi‑Fi network through `ConnectivityManager.requestNetwork()`. Android presents its system approval UI. When the network becomes available, RÁFAGA reads the default gateway from that network's link properties and opens the TCP socket using that specific `Network.socketFactory`, rather than accidentally sending file data over the phone's cellular default network.
 
@@ -70,7 +70,7 @@ On Android 10+, received images, videos and audio are inserted into the appropri
 
 ## Security
 
-- QR hotspot invitations use a random 128-bit token shared only through the invite; the receiver must still approve Android's Wi-Fi connection request.
+- QR hotspot invitations use a random invitation token shared only through the invite; the receiver must still approve Android's Wi-Fi connection request. QR invites for an existing Wi-Fi LAN carry the host's private IP and token, and the receiver must already be connected to that same Wi-Fi.
 - Connections discovered on an existing Wi-Fi network require the six-digit code to be verified and approved on both phones.
 - TCP frames have size limits and are validated before reading.
 - Chunk payloads are SHA-256 checked before being written.
