@@ -509,6 +509,17 @@ private fun RafagaApp(
 
     LaunchedEffect(pendingQrInvite) {
         val invite = pendingQrInvite ?: return@LaunchedEffect
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        if (wifiManager?.isWifiEnabled == false) {
+            pendingQrInvite = null
+            dialogTitle = "Activa el Wi-Fi"
+            dialogMessage = "Enciende el Wi-Fi y vuelve a escanear el QR para conectarte al grupo RÁFAGA."
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            }
+            return@LaunchedEffect
+        }
         if (invite.existingWifi) {
             engine?.connectToCurrentWifi(invite.hostAddress, invite.pairingToken)
             pendingQrInvite = null
@@ -1041,8 +1052,18 @@ DisposableEffect(engine) {
                     }
                     TextButton(onClick = {
                         showCreateGroupDialog = false
-                        hotspotInvite = null
-                        engine?.startHostingOnCurrentWifi()
+                        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                        if (wifiManager?.isWifiEnabled == false) {
+                            dialogTitle = "Activa el Wi-Fi"
+                            dialogMessage = "Enciende el Wi-Fi del teléfono para crear un grupo sobre la red que ya utilizas."
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 29) context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                                else context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                            }
+                        } else {
+                            hotspotInvite = null
+                            engine?.startHostingOnCurrentWifi()
+                        }
                     }) {
                         RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
