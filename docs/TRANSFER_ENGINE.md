@@ -32,16 +32,16 @@ Android permission requirements follow the official Wi‑Fi API guidance: apps t
 6. **Resume negotiation:** the receiver checks its persisted partial file and replies with the actual partial-file length. The sender does not trust a UI-only percentage.
 7. **Chunk:** the sender streams one bounded block, computes SHA-256, and writes the block plus metadata over TCP.
 8. **Receiver verification:** the receiver validates ID, offset, length and SHA-256, writes at the expected position and fsyncs the partial file.
-9. **Durable acknowledgement:** only after the partial file is synced and transfer history is updated does the receiver ACK the next offset.
+9. **Durable acknowledgement:** after the batch is synced and transfer history is updated, the receiver ACKs the end offset for that batch.
 10. **Resume:** reconnecting or manually resuming renegotiates the receiver's actual offset. The sender then sends only missing bytes.
 11. **Finalize:** once the partial file has the announced length, the receiver publishes it to MediaStore or RÁFAGA's Downloads location and sends a final DONE response.
 
 ## Recovery and pause rules
 
-- Sender progress advances only when an ACK from the receiver confirms a durable offset.
+- Sender progress advances only when an ACK from the receiver confirms a durable batch offset.
 - A repeated chunk is compared with already-saved bytes; identical data is acknowledged without appending twice.
 - A missing or invalid chunk returns a NACK with the receiver's current offset.
-- Manual pause retains the last receiver-acknowledged offset.
+- Manual pause finishes the current bounded batch, then retains the last receiver-acknowledged offset.
 - Manual resume reuses the stable transfer ID and renegotiates the partial-file length.
 - Partial files and SQLite transfer history survive ordinary app restarts.
 - Persistable source URI grants are retained where Android's document provider supports them. If Android revokes a grant or the source is moved/deleted, the user must select it again.
@@ -52,7 +52,7 @@ Android permission requirements follow the official Wi‑Fi API guidance: apps t
 - The sender uses sequential reads with bounded buffers; it does not load a complete large file into memory.
 - TCP_NODELAY is enabled and socket send/receive buffers are configured.
 - Chunk size adapts to device memory class and measured transfer rate, with a bounded maximum.
-- One chunk per transfer waits for a receiver ACK, preventing unbounded in-flight data and making the durable progress offset clear.
+- The sender streams a bounded batch (initially 2–8 MiB, adjusted by memory and measured throughput) before waiting for an ACK. The receiver writes all chunks in that batch, performs one `fsync`, persists the confirmed offset and sends one ACK. This amortizes round trips, storage syncs and database writes without allowing unbounded in-flight memory.
 - Group recipients have independent sessions and separate progress records.
 - Local TCP avoids Internet routing; it does not guarantee a fixed MB/s value. Real throughput depends on both phones' Wi‑Fi radios, antennas, firmware, distance, interference, storage speeds and thermal behavior.
 
@@ -80,7 +80,9 @@ On Android 10+, received images, videos and audio are inserted into the appropri
 
 ## Future work
 
-- Automatic peer discovery, QR invitations and simpler joining.
+- QR invitations containing local-only hotspot credentials, with Android system approval on Android 10+.
+- NSD/mDNS advertising and discovery on phones sharing an existing Wi-Fi network.
+- Test discovery, QR join and LAN client-isolation behavior across physical devices.
 - Foreground transfer service with ongoing notification and controls.
 - Host moderation (approve, remove, block and close room).
 - Whole-file digest verification and corruption recovery tests.
