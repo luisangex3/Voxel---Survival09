@@ -805,15 +805,17 @@ class HotspotTransferEngine(
             return
         }
         pendingInviteToken = inviteToken
+        val generation = connectionGeneration.incrementAndGet()
         acquireWifiLock()
         outboundNetwork = wifiNetwork
-        connectToGroupOwner(hostAddress.trim(), wifiNetwork, inviteToken)
+        connectToGroupOwner(hostAddress.trim(), wifiNetwork, inviteToken, generation)
     }
 
     fun requestConnection(endpointId: String) {
         val host = endpointId.removePrefix("hotspot:")
+        val generation = connectionGeneration.incrementAndGet()
         acquireWifiLock()
-        connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork(), "")
+        connectToGroupOwner(host, outboundNetwork ?: findConnectedWifiNetwork(), "", generation)
     }
 
     private fun findConnectedWifiNetwork(): Network? {
@@ -1004,16 +1006,19 @@ class HotspotTransferEngine(
 
     private fun connectToGroupOwner(
         host: String,
-        network: Network? = outboundNetwork ?: findConnectedWifiNetwork(),
-        inviteToken: String = pendingInviteToken
+        network: Network?,
+        inviteToken: String,
+        expectedGeneration: Long
     ) {
-        if (host.isBlank() || sessions.containsKey("hotspot:$host") || !connectingAddresses.add(host)) return
+        val connectKey = "$host#$expectedGeneration"
+        if (host.isBlank() || sessions.containsKey("hotspot:$host") || !connectingAddresses.add(connectKey)) return
         io.execute {
             try {
                 var socket: Socket? = null
                 var lastError: Exception? = null
                 for (attempt in 0 until 12) {
-                    if (closed.get() || sessions.containsKey("hotspot:$host")) return@execute
+                    if (closed.get() || connectionGeneration.get() != expectedGeneration ||
+                        sessions.containsKey("hotspot:$host")) return@execute
                     var candidate: Socket? = null
                     try {
                         val attemptSocket = network?.socketFactory?.createSocket() ?: Socket()
@@ -1034,15 +1039,20 @@ class HotspotTransferEngine(
                 }
                 val connectedSocket = socket
                     ?: throw lastError ?: IllegalStateException("No se pudo conectar al teléfono que comparte.")
+                if (connectionGeneration.get() != expectedGeneration) {
+                    runCatching { connectedSocket.close() }
+                    return@execute
+                }
                 val endpointId = "hotspot:$host"
-                pendingInviteToken = ""
+                if (connectionGeneration.get() == expectedGeneration) pendingInviteToken = ""
                 PeerSession(endpointId, connectedSocket, false, inviteToken).start()
                 postStatus("Canal de RÁFAGA abierto. Verificando el otro dispositivo…")
             } catch (error: Exception) {
                 postError(error.message ?: "No se pudo abrir el canal local. Comprueba que ambos teléfonos estén en la misma red RÁFAGA.")
             } finally {
-                connectingAddresses.remove(host)
-                if (!sessions.containsKey("hotspot:$host")) pendingInviteToken = ""
+                connectingAddresses.remove(connectKey)
+                if (connectionGeneration.get() == expectedGeneration &&
+                    !sessions.containsKey("hotspot:$host")) pendingInviteToken = ""
             }
         }
     }
@@ -1651,6 +1661,8 @@ class HotspotTransferEngine(
 
     /** Stop the active group and release radio resources without disposing the engine. */
     fun stopLocalConnection() {
+        connectionGeneration.incrementAndGet()
+        connectingAddresses.clear()
         sessions.values.toList().forEach { it.closeSession("") }
         sessions.clear()
         peerSendQueues.values.forEach { it.shutdownNow() }
@@ -1676,6 +1688,8 @@ class HotspotTransferEngine(
 
     fun stopAll() {
         if (!closed.compareAndSet(false, true)) return
+        connectionGeneration.incrementAndGet()
+        connectingAddresses.clear()
         sessions.values.toList().forEach { it.closeSession("") }
         sessions.clear()
         stopDiscovery()
