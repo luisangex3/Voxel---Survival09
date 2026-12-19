@@ -399,8 +399,8 @@ class HotspotTransferEngine(
             postError("En Android 8 y 9 debes conectarte primero al Wi‑Fi RÁFAGA desde Ajustes y después volver a la aplicación.")
             return
         }
-        if (ssid.isBlank() || hostAddress.isBlank()) {
-            postError("Completa el nombre de la red y la dirección del teléfono que comparte.")
+        if (ssid.isBlank()) {
+            postError("Escribe el nombre de la red que creó el otro teléfono.")
             return
         }
         runCatching { networkCallback?.let(connectivityManager::unregisterNetworkCallback) }
@@ -425,8 +425,15 @@ class HotspotTransferEngine(
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 outboundNetwork = network
-                postStatus("Conectado a la red local. Abriendo el canal de transferencia…")
-                connectToGroupOwner(hostAddress.trim(), network)
+                postStatus("Conectado a la red local. Buscando el teléfono que comparte…")
+                io.execute {
+                    val gateway = hostAddress.trim().ifBlank { findNetworkGateway(network).orEmpty() }
+                    if (gateway.isBlank()) {
+                        postError("Android conectó el Wi‑Fi, pero no informó la dirección del teléfono que comparte. Comprueba que ambos estén en la misma red.")
+                    } else {
+                        connectToGroupOwner(gateway, network)
+                    }
+                }
             }
 
             override fun onUnavailable() {
@@ -454,6 +461,16 @@ class HotspotTransferEngine(
     }
 
     /** Android 8–9 fallback after the user has joined the host network in system Wi‑Fi settings. */
+    private fun findNetworkGateway(network: Network): String? {
+        return runCatching {
+            connectivityManager.getLinkProperties(network)
+                ?.routes
+                ?.firstOrNull { it.isDefaultRoute }
+                ?.gateway
+                ?.hostAddress
+        }.getOrNull()
+    }
+
     fun connectToCurrentWifi(hostAddress: String) {
         ensureOpen()
         outboundNetwork = null
