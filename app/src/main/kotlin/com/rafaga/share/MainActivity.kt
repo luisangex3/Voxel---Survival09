@@ -5,6 +5,13 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.Manifest
+import org.json.JSONObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -108,6 +115,51 @@ private val Blue = Color(0xFF4057F4)
 private val Pink = Color(0xFFF20A50)
 private val Purple = Color(0xFF7933ED)
 private val Green = Color(0xFF00CDA5)
+
+private fun createInviteQrPayload(invite: HotspotInvite): String =
+    JSONObject()
+        .put("app", "rafaga")
+        .put("version", 1)
+        .put("ssid", invite.ssid)
+        .put("password", invite.password)
+        .put("security", invite.securityType)
+        .put("host", invite.hostAddress)
+        .put("port", 45872)
+        .put("device", Build.MODEL)
+        .put("createdAt", System.currentTimeMillis())
+        .toString()
+
+@Composable
+private fun QrCodeImage(payload: String, modifier: Modifier = Modifier) {
+    val bitmap = remember(payload) {
+        runCatching {
+            val hints = hashMapOf<EncodeHintType, Any>(
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M
+            )
+            val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 640, 640, hints)
+            val pixels = IntArray(matrix.width * matrix.height) { index ->
+                if (matrix[index % matrix.width, index / matrix.width]) {
+                    android.graphics.Color.BLACK
+                } else {
+                    android.graphics.Color.WHITE
+                }
+            }
+            Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, matrix.width, 0, 0, matrix.width, matrix.height)
+            }
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = "Código QR para unirse al grupo RÁFAGA",
+            modifier = modifier
+        )
+    } else {
+        Text("No se pudo generar el código QR.", color = TextMuted, fontSize = 11.sp)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private val incomingSharedUris = mutableStateOf<List<Uri>>(emptyList())
@@ -256,6 +308,7 @@ private fun RafagaApp(
     var pendingConnectionResponse by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var pendingGroupRole by remember { mutableStateOf<String?>(null) }
     var hotspotInvite by remember { mutableStateOf<HotspotInvite?>(null) }
+    var showCreateGroupDialog by remember { mutableStateOf(false) }
     var showJoinHotspotDialog by remember { mutableStateOf(false) }
     var joinSsid by remember { mutableStateOf("") }
     var joinPassword by remember { mutableStateOf("") }
@@ -282,6 +335,7 @@ private fun RafagaApp(
     }
 
     val connectedPeers = remember { mutableStateListOf<NearbyPeer>() }
+    val discoveredPeers = remember { mutableStateListOf<NearbyPeer>() }
     val transferRows = remember(historyStore) {
         mutableStateListOf<TransferRecord>().apply {
             addAll(historyStore.recent())
@@ -294,6 +348,16 @@ private fun RafagaApp(
                 context = context,
                 history = historyStore,
                 listener = object : NearbyTransferListener {
+                    override fun onPeerFound(peer: NearbyPeer) {
+                        if (connectedPeers.none { it.endpointId == peer.endpointId } &&
+                            discoveredPeers.none { it.endpointId == peer.endpointId }
+                        ) discoveredPeers.add(peer)
+                    }
+
+                    override fun onPeerLost(endpointId: String) {
+                        discoveredPeers.removeAll { it.endpointId == endpointId }
+                    }
+
                     override fun onConnectionRequest(
                         request: IncomingConnectionRequest,
                         respond: (Boolean) -> Unit
@@ -350,6 +414,48 @@ private fun RafagaApp(
                 }
             )
         }.getOrNull()
+    }
+
+    val qrScannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val raw = result.contents
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val invite = JSONObject(raw)
+                require(invite.optString("app") == "rafaga" && invite.optInt("version") == 1) {
+                    "Este código QR no pertenece a RÁFAGA."
+                }
+                val ssid = invite.optString("ssid").trim()
+                val password = invite.optString("password")
+                val host = invite.optString("host").trim()
+                val security = invite.optInt("security", 1)
+                require(ssid.isNotBlank() && ssid.length <= 32) { "El código no contiene un nombre de red válido." }
+                require(password.length <= 63) { "La contraseña del grupo no es válida." }
+                require(host.isBlank() || host.matches(Regex("[0-9.]+"))) { "La dirección del grupo no es válida." }
+                joinSsid = ssid
+                joinPassword = password
+                joinHostAddress = host
+                joinSecurityType = security
+                if (Build.VERSION.SDK_INT >= 29) {
+                    engine?.joinHotspot(ssid, password, host, security)
+                } else {
+                    showJoinHotspotDialog = true
+                    connectionStatus = "QR leído. Conéctate al punto de acceso desde Ajustes Wi-Fi y vuelve a RÁFAGA."
+                }
+            }.onFailure { error ->
+                dialogTitle = "Código QR no válido"
+                dialogMessage = error.message ?: "No se pudieron leer los datos de conexión."
+            }
+        }
+    }
+
+    fun scanRafagaQr() {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Escanea el QR del teléfono que creó el grupo")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        qrScannerLauncher.launch(options)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -518,7 +624,7 @@ private fun RafagaApp(
     }
 
     fun copyHotspotInvite(invite: HotspotInvite) {
-        val security = when (invite.securityType) { 0 -> "OPEN"; 2 -> "WPA3"; 3 -> "WPA2/WPA3"; else -> "WPA2" }
+        val security = when (invite.securityType) { 0 -> "OPEN"; 2 -> "WPA2/WPA3"; 3 -> "WPA3"; else -> "WPA2" }
         val address = invite.hostAddress.ifBlank { "Automática en Android 10+" }
         val details = "RÁFAGA\nRed: ${invite.ssid}\nContraseña: ${invite.password}\nSeguridad: $security\nDirección: $address\nPuerto: 45872"
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -749,13 +855,23 @@ DisposableEffect(engine) {
                     },
                     onHistory = { selectedTab = RafagaTab.HISTORY },
                     connectedPeers = connectedPeers,
+                    discoveredPeers = discoveredPeers,
                     connectionStatus = connectionStatus,
                     selectedCount = selectedFiles.size,
                     receivedFiles = transferRows.filter { it.direction == "RECEIVED" && it.status == "COMPLETED" },
                     hotspotInvite = hotspotInvite,
+                    qrPayload = hotspotInvite?.let(::createInviteQrPayload).orEmpty(),
                     onCopyInvite = { copyHotspotInvite(it) },
-                    onCreateGroup = { startLocalConnection("host") },
-                    onJoinGroup = { startLocalConnection("join") },
+                    onCreateGroup = { showCreateGroupDialog = true },
+                    onJoinGroup = { scanRafagaQr() },
+                    onSearchPeers = {
+                        engine?.startDiscovery()
+                    },
+                    onConnectPeer = { peer ->
+                        engine?.requestConnection(peer.endpointId)
+                        connectionStatus = "Conectando con " + peer.name + "…"
+                    },
+                    onManualJoin = { startLocalConnection("join") },
                     onSendSelected = { sendSelectedFiles() },
                     onInstallReceivedApk = { installReceivedApk(it) },
                     onOpenReceivedFile = { openReceivedFile(it) },
@@ -822,6 +938,47 @@ DisposableEffect(engine) {
                     dialogMessage = null
                 }) {
                     Text("Entendido", color = Cyan)
+                }
+            }
+        )
+    }
+
+    if (showCreateGroupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateGroupDialog = false },
+            containerColor = CardColor,
+            titleContentColor = TextMain,
+            textContentColor = TextMuted,
+            title = { Text("Crear grupo RÁFAGA", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Elige cómo quieres conectar los teléfonos. No se necesita Internet.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                    TextButton(onClick = {
+                        showCreateGroupDialog = false
+                        startLocalConnection("host")
+                    }) {
+                        RafagaIcon("wifi", color = Green, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Crear punto de acceso RÁFAGA + QR", color = Green)
+                    }
+                    TextButton(onClick = {
+                        showCreateGroupDialog = false
+                        engine?.startHostingOnCurrentWifi()
+                    }) {
+                        RafagaIcon("router", color = Cyan, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Usar la Wi-Fi actual", color = Cyan)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCreateGroupDialog = false }) {
+                    Text("Cancelar", color = Pink)
                 }
             }
         )
@@ -1046,13 +1203,18 @@ private fun HomeContent(
     onBrowseStorage: (String) -> Unit,
     onHistory: () -> Unit,
     connectedPeers: List<NearbyPeer>,
+    discoveredPeers: List<NearbyPeer>,
     connectionStatus: String,
     selectedCount: Int,
     receivedFiles: List<TransferRecord>,
     hotspotInvite: HotspotInvite?,
+    qrPayload: String,
     onCopyInvite: (HotspotInvite) -> Unit,
     onCreateGroup: () -> Unit,
     onJoinGroup: () -> Unit,
+    onSearchPeers: () -> Unit,
+    onConnectPeer: (NearbyPeer) -> Unit,
+    onManualJoin: () -> Unit,
     onSendSelected: () -> Unit,
     onInstallReceivedApk: (TransferRecord) -> Unit,
     onOpenReceivedFile: (TransferRecord) -> Unit,
@@ -1079,7 +1241,7 @@ private fun HomeContent(
         )
 
         hotspotInvite?.let { invite ->
-            HotspotInviteCard(invite = invite, onCopy = { onCopyInvite(invite) })
+            HotspotInviteCard(invite = invite, qrPayload = qrPayload, onCopy = { onCopyInvite(invite) })
         }
 
         SectionCard {
@@ -1131,10 +1293,30 @@ private fun HomeContent(
                     lineHeight = 16.sp
                 )
                 Spacer(Modifier.height(7.dp))
-                TextButton(onClick = onJoinGroup) {
-                    RafagaIcon("wifi", color = Cyan, modifier = Modifier.size(18.dp))
+                TextButton(onClick = onSearchPeers) {
+                    RafagaIcon("search", color = Cyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Introducir datos de conexión", color = Cyan)
+                    Text("Buscar teléfonos en esta Wi-Fi", color = Cyan)
+                }
+                if (discoveredPeers.isNotEmpty()) {
+                    Spacer(Modifier.height(5.dp))
+                    Text("TELÉFONOS ENCONTRADOS", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    discoveredPeers.forEach { peer ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RafagaIcon("smartphone", color = Cyan, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(peer.name, color = TextMain, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onConnectPeer(peer) }) {
+                                Text("Conectar", color = Green)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onManualJoin) {
+                    Text("Introducir datos manualmente", color = TextMuted, fontSize = 11.sp)
                 }
             }
             if (selectedCount > 0) {
@@ -1330,8 +1512,8 @@ private fun GroupActions(onCreate: () -> Unit, onJoin: () -> Unit) {
             onClick = onCreate
         )
         GroupActionCard(
-            title = "Unirse",
-            subtitle = "Conectar con otro móvil",
+            title = "Escanear QR",
+            subtitle = "Conectarse sin escribir claves",
             icon = "devices",
             tint = Cyan,
             modifier = Modifier.weight(1f),
@@ -1370,8 +1552,30 @@ private fun GroupActionCard(
 }
 
 @Composable
-private fun HotspotInviteCard(invite: HotspotInvite, onCopy: () -> Unit) {
+private fun HotspotInviteCard(invite: HotspotInvite, qrPayload: String, onCopy: () -> Unit) {
     SectionCard {
+        Text("Escanea para unirte", color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).padding(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                QrCodeImage(qrPayload, Modifier.size(190.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "El otro teléfono escanea este código y Android le pedirá confirmar la conexión Wi-Fi.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.size(42.dp).background(Color(0xFF173C36), RoundedCornerShape(12.dp)),
