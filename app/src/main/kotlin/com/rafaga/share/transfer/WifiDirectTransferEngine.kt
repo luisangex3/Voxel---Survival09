@@ -898,34 +898,55 @@ class HotspotTransferEngine(
 
     fun connectedEndpointIds(): Set<String> = sessions.keys.toSet()
 
+    fun peerIdForEndpoint(endpointId: String): String = sessions[endpointId]?.peerId.orEmpty()
+
     fun sendUris(endpointId: String, uris: List<Uri>) {
         val session = sessions[endpointId]
         if (session == null || !session.isActive()) {
             postError("Primero conecta con el teléfono mediante la red local RÁFAGA.")
             return
         }
+        // Queue files per receiver. Parallel files multiplied the 8–24 MiB windows
+        // and competed for storage, causing lower real throughput on many phones.
+        val queue = peerSendQueues.computeIfAbsent(endpointId) {
+            Executors.newSingleThreadExecutor()
+        }
         uris.forEach { uri ->
-            io.execute {
-                runCatching { sendOne(session, uri) }
-                    .onFailure { error ->
-                        outgoingById.values.firstOrNull {
-                            it.endpointId == endpointId && it.sourceUri == uri
-                        }?.let { failed ->
-                            updateOutgoing(failed, "PAUSED")
-                            outgoingById.remove(failed.id)
+            runCatching {
+                queue.execute {
+                    runCatching { sendOne(session, uri) }
+                        .onFailure { error ->
+                            outgoingById.values.firstOrNull {
+                                it.endpointId == endpointId && it.sourceUri == uri
+                            }?.let { failed ->
+                                updateOutgoing(failed, "PAUSED")
+                                outgoingById.remove(failed.id)
+                            }
+                            postError(error.message ?: "No se pudo enviar el archivo.")
                         }
-                        postError(error.message ?: "No se pudo enviar el archivo.")
-                    }
+                }
+            }.onFailure {
+                postError("La conexión se cerró antes de poner el archivo en cola.")
             }
         }
     }
 
     private fun sendOne(session: PeerSession, uri: Uri) {
+        acquireTransferWakeLock()
+        try {
+            sendOneInternal(session, uri)
+        } finally {
+            releaseTransferWakeLock()
+        }
+    }
+
+    private fun sendOneInternal(session: PeerSession, uri: Uri) {
         val detail = queryDetails(uri)
         val previous = history.recent().firstOrNull {
             it.direction == "SENT" &&
                 it.sourceUri == uri.toString() &&
-                it.peerName == session.peerName &&
+                it.peerId.isNotBlank() &&
+                it.peerId == session.peerId &&
                 (it.status == "PAUSED" || it.status == "INTERRUPTED" || it.status == "WAITING") &&
                 it.totalBytes == detail.third
         }
@@ -938,6 +959,7 @@ class HotspotTransferEngine(
             mimeType = detail.second,
             direction = "SENT",
             peerName = session.peerName,
+            peerId = session.peerId,
             totalBytes = detail.third,
             transferredBytes = 0L,
             status = "WAITING",
@@ -1105,6 +1127,14 @@ class HotspotTransferEngine(
 
     private fun receiveOffer(session: PeerSession, json: JSONObject) {
         val id = json.getString("transferId")
+        incomingById.remove(id)?.let { stale ->
+            runCatching { stale.outputFile?.close() }
+            stale.outputFile = null
+            if (stale.wakeLockHeld) {
+                stale.wakeLockHeld = false
+                releaseTransferWakeLock()
+            }
+        }
         val name = json.getString("name").take(255)
         val mime = json.optString("mimeType", "application/octet-stream")
         val total = json.getLong("totalBytes")
@@ -1114,7 +1144,9 @@ class HotspotTransferEngine(
         if (previous?.status == "COMPLETED" && previous.localUri.isNotBlank()) {
             incomingById[id] = IncomingTransfer(
                 id, previous.name, previous.mimeType, previous.totalBytes, previous.peerName,
-                null, previous, true
+                null, previous, true,
+                endpointId = session.endpointId,
+                peerId = session.peerId
             )
             session.sendJson(JSONObject().put("kind", "READY").put("transferId", id).put("offset", total))
             return
@@ -1138,6 +1170,7 @@ class HotspotTransferEngine(
             mimeType = mime,
             direction = "RECEIVED",
             peerName = session.peerName,
+            peerId = session.peerId,
             totalBytes = total,
             transferredBytes = offset,
             status = "RECEIVING",
@@ -1145,7 +1178,13 @@ class HotspotTransferEngine(
             sourceUri = "",
             updatedAt = System.currentTimeMillis()
         )
-        val incoming = IncomingTransfer(id, name, mime, total, session.peerName, part, record)
+        val incoming = IncomingTransfer(
+            id, name, mime, total, session.peerName, part, record,
+            endpointId = session.endpointId,
+            peerId = session.peerId
+        )
+        acquireTransferWakeLock()
+        incoming.wakeLockHeld = true
         incomingById[id] = incoming
         history.upsert(record)
         post { listener.onTransferChanged(record) }
@@ -1255,10 +1294,13 @@ class HotspotTransferEngine(
         }
     }
 
-    private fun resumePendingForPeer(endpointId: String, peerName: String) {
+    private fun resumePendingForPeer(endpointId: String, peerName: String, peerId: String) {
         io.execute {
             val pending = history.paused().filter {
-                it.direction == "SENT" && it.peerName == peerName && it.sourceUri.isNotBlank()
+                it.direction == "SENT" &&
+                    peerId.isNotBlank() &&
+                    it.peerId == peerId &&
+                    it.sourceUri.isNotBlank()
             }
             if (pending.isNotEmpty() && sessions.containsKey(endpointId)) {
                 pending.forEach { record ->
