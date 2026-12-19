@@ -780,12 +780,11 @@ class HotspotTransferEngine(
                     PeerSession(endpointId, socket, true).start()
                 }
             } catch (error: Exception) {
-                val failedCallbacks = synchronized(serverLock) {
+                synchronized(serverLock) {
                     serverThreadStarted = false
                     serverSocket = null
-                    serverReadyCallbacks.toList().also { serverReadyCallbacks.clear() }
+                    serverReadyCallbacks.clear()
                 }
-                failedCallbacks.clear()
                 if (!closed.get()) postError(error.message ?: "El servidor local se detuvo.")
                 return@execute
             } finally {
