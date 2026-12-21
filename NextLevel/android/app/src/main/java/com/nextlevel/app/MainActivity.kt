@@ -692,7 +692,7 @@ private fun OrdersScreen(token: String?, signedIn: Boolean, onLogin: () -> Unit)
                 loading -> Box(Modifier.fillMaxWidth().padding(35.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
                 payments.isEmpty() -> EmptyState("Todavía no hay movimientos", error ?: "Tus pagos y pedidos aparecerán cuando realices una solicitud.", Icons.Outlined.Inventory2)
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val shown = if (selectedHistory == 0) payments else payments.filter { it.providerStatus != "NOT_CREATED" }
+                    val shown = if (selectedHistory == 0) payments else payments.filter { it.deliveryStatus != "PENDING" }
                     items(shown, key = { it.id }) { payment ->
                         PaymentHistoryCard(payment, showPayment = selectedHistory == 0)
                     }
@@ -723,7 +723,7 @@ private fun PaymentHistoryCard(payment: PaymentItem, showPayment: Boolean) {
                     Text(if (showPayment) "ESTADO DEL PAGO" else "ESTADO DE RECARGA", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Text(if (showPayment) "Saldo móvil" else "Ref. ${payment.id.take(8).uppercase(Locale.ROOT)}", color = TextMuted, fontSize = 9.sp)
                 }
-                StatusPill(if (showPayment) payment.paymentStatus else payment.providerStatus)
+                StatusPill(if (showPayment) payment.paymentStatus else payment.deliveryStatus)
             }
             if (payment.playerId.isNotBlank()) Text("ID de jugador: ${payment.playerId}", color = TextMuted, fontSize = 9.sp)
             if (payment.transferReference.isNotBlank()) Text("Folio: ${payment.transferReference}", color = TextMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -933,10 +933,10 @@ private fun StatusPill(status: String) {
     val (label, color) = when (normalized) {
         "COMPLETED" -> "Completado" to Green
         "REFUNDED" -> "Reembolsado" to Color(0xFFFFA46C)
-        "REJECTED", "FAILED", "PROVIDER_ERROR" -> "Revisar" to Color(0xFFFF8888)
+        "REJECTED", "FAILED", "PROVIDER_ERROR", "NEEDS_SUPPORT" -> "Revisar" to Color(0xFFFF8888)
         "APPROVED" -> "Aprobado" to Green
         "PROCESSING" -> "Procesando" to Cyan
-        "PENDING_REVIEW" -> "Pendiente" to Color(0xFFFFC46B)
+        "PENDING_REVIEW", "PENDING" -> "Pendiente" to Color(0xFFFFC46B)
         "NOT_CREATED" -> "Sin enviar" to TextMuted
         "SALDO" -> "SALDO" to Cyan
         else -> status.take(15) to Cyan
