@@ -327,7 +327,7 @@ app.get('/api/admin/payments', requireAdmin, async (req, res, next) => {
       `SELECT p.*, u.email AS customer_email FROM payments p JOIN users u ON u.id=p.user_id
        WHERE p.payment_status=$1 ORDER BY p.created_at ASC LIMIT 200`, [status]
     );
-    res.json({ payments: result.rows.map(safeAdminPayment) });
+    res.json({ payments: result.rows.map(toAdminPayment) });
   } catch (error) { next(error); }
 });
 
