@@ -130,7 +130,7 @@ private fun NextLevelApp(session: SessionStore) {
                                 Icon(when (tab) {
                                     MainTab.HOME -> Icons.Outlined.Storefront
                                     MainTab.ORDERS -> Icons.Outlined.ReceiptLong
-                                    MainTab.SUPPORT -> Icons.Outlined.HelpCircle
+                                    MainTab.SUPPORT -> Icons.Outlined.Help
                                     MainTab.PROFILE -> Icons.Outlined.AccountCircle
                                 }, contentDescription = tab.label)
                             },
