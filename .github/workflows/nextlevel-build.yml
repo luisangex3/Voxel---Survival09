@@ -58,6 +58,7 @@ jobs:
           test -f NextLevel/android/gradle/wrapper/gradle-wrapper.jar
           chmod +x NextLevel/android/gradlew
 
+      # Rebuild the APK after customer-facing Android UI changes.
       - name: Build debug APK
         working-directory: NextLevel/android
         shell: bash
