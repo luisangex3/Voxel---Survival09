@@ -60,6 +60,8 @@ jobs:
           source += '\n\nkotlin {\n    compilerOptions {\n        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget("17")\n    }\n}\n'
           path.write_text(source)
           PY
+          # Keep Compose artifacts compatible with AGP 8.13.2 and compileSdk 36.
+          sed -i 's/composeBom = "2026.12.00"/composeBom = "2026.03.00"/' NextLevel/android/gradle/libs.versions.toml
 
       - name: Build debug APK
         working-directory: NextLevel/android
