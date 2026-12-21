@@ -49,12 +49,28 @@ function normalizeProduct(p) {
     game: { id: game.id || 'other', name: game.name || 'Otros servicios' },
     region: p.region || '',
     faceValue: p.faceValue ?? null,
+    // Supplier cost and reseller margin stay server-side.
     providerPrice,
     sellPrice: sale.amount,
     sellPriceUsd: customerPrice(providerPrice, markup),
     currency: sale.currency,
     available: Boolean(p.available),
     capabilities: p.capabilities || {},
+  };
+}
+
+function customerProduct(product) {
+  return {
+    productId: product.productId,
+    type: product.type,
+    name: product.name,
+    game: product.game,
+    region: product.region,
+    faceValue: product.faceValue,
+    sellPrice: product.sellPrice,
+    currency: product.currency,
+    available: product.available,
+    capabilities: product.capabilities,
   };
 }
 
@@ -81,7 +97,13 @@ function safeUser(user) {
   return { id: user.id, email: user.email, referralCode: user.referral_code, createdAt: user.created_at };
 }
 
-function safePayment(row, includeCodes = false) {
+function customerDeliveryStatus(status) {
+  const normalized = String(status || '').toUpperCase();
+  if (normalized === 'NOT_CREATED' || normalized === 'PROVIDER_ERROR') return 'PENDING';
+  return normalized;
+}
+
+function safePayment(row, includeCodes = false, includeInternal = false) {
   return {
     id: row.id,
     productId: row.product_id,
@@ -96,11 +118,10 @@ function safePayment(row, includeCodes = false) {
     salePrice: Number(row.sale_price),
     currency: row.currency,
     paymentStatus: row.payment_status,
-    providerStatus: row.provider_status,
-    providerOrderId: row.provider_order_id,
+    providerStatus: includeInternal ? row.provider_status : customerDeliveryStatus(row.provider_status),
+    ...(includeInternal ? { providerOrderId: row.provider_order_id, reviewNote: row.review_note } : {}),
     giftCardCodes: includeCodes ? (row.gift_card_codes || []) : undefined,
     failureMessage: row.failure_message ? 'Estamos revisando el estado de esta recarga.' : null,
-    reviewNote: row.review_note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
@@ -122,7 +143,16 @@ function requireAdmin(req, _res, next) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nextlevel-api', time: new Date().toISOString() }));
 app.get('/api/config', (_req, res) => {
   const payment = getCustomerPaymentConfig();
-  res.json({ brand: 'NextLevel', payment, markupPercent: markup, currency: payment.conversionRateConfigured ? 'CUP' : 'USD' });
+  res.json({
+    brand: 'NextLevel',
+    payment: {
+      method: payment.method,
+      label: payment.label,
+      receiverNumber: payment.receiverNumber,
+      automaticVerification: payment.automaticVerification,
+      supportWhatsApp: payment.supportWhatsApp,
+    },
+  });
 });
 
 app.post('/api/auth/register', async (req, res, next) => {
@@ -198,7 +228,7 @@ app.get('/api/products', async (req, res, next) => {
     if (type) products = products.filter(p => p.type === type);
     if (search) products = products.filter(p => `${p.name} ${p.game.name} ${p.region}`.toLowerCase().includes(search));
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ products, markupPercent: markup, currency: 'USD', fetchedAt: new Date().toISOString() });
+    res.json({ products: products.map(customerProduct), fetchedAt: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
@@ -329,7 +359,7 @@ app.get('/api/admin/payments', requireAdmin, async (req, res, next) => {
       `SELECT p.*, u.email AS customer_email FROM payments p JOIN users u ON u.id=p.user_id
        WHERE p.payment_status=$1 ORDER BY p.created_at ASC LIMIT 200`, [status]
     );
-    res.json({ payments: result.rows.map(row => ({ ...safePayment(row), customerEmail: row.customer_email })) });
+    res.json({ payments: result.rows.map(row => ({ ...safePayment(row, false, true), customerEmail: row.customer_email })) });
   } catch (error) { next(error); }
 });
 
@@ -339,7 +369,7 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
     const payment = result.rows[0];
     if (!payment) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'No se encontró ese pago.');
     if (payment.payment_status === 'REJECTED') throw new AppError(409, 'PAYMENT_ALREADY_REJECTED', 'El pago ya fue rechazado.');
-    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safePayment(payment) });
+    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safePayment(payment, false, true) });
 
     await query(
       `UPDATE payments SET payment_status='APPROVED', review_note=$1, updated_at=NOW() WHERE id=$2`,
@@ -359,13 +389,13 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
          WHERE id=$4 RETURNING *`,
         [order.id || null, order.status || 'PROCESSING', order.giftCard?.codes ? JSON.stringify(order.giftCard.codes) : null, payment.id]
       );
-      res.json({ payment: safePayment(updated.rows[0]) });
+      res.json({ payment: safePayment(updated.rows[0], false, true) });
     } catch (providerError) {
       const updated = await query(
         `UPDATE payments SET provider_status='PROVIDER_ERROR', failure_message=$1, updated_at=NOW() WHERE id=$2 RETURNING *`,
         [providerError.message, payment.id]
       );
-      res.status(502).json({ payment: safePayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
+      res.status(502).json({ payment: safePayment(updated.rows[0], false, true), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
     }
   } catch (error) { next(error); }
 });

@@ -58,16 +58,16 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val Navy = Color(0xFF061326)
-private val Panel = Color(0xFF0D2038)
-private val Panel2 = Color(0xFF142D4A)
-private val Blue = Color(0xFF287EFF)
-private val BlueLight = Color(0xFF54A5FF)
-private val Cyan = Color(0xFF43D9F2)
-private val TextMain = Color(0xFFF4F8FF)
-private val TextMuted = Color(0xFF9DB3CB)
-private val Green = Color(0xFF40D9A1)
-private val BorderBlue = Color(0xFF1E3D60)
+private val Navy = Color(0xFF0B1220)
+private val Panel = Color(0xFF111C2E)
+private val Panel2 = Color(0xFF1A2940)
+private val Blue = Color(0xFF4F83F6)
+private val BlueLight = Color(0xFF76A7FF)
+private val Cyan = Color(0xFF63C5D2)
+private val TextMain = Color(0xFFF4F7FB)
+private val TextMuted = Color(0xFF9AA9BD)
+private val Green = Color(0xFF43C998)
+private val BorderBlue = Color(0xFF26364B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Historial"), REFERRALS("Referidos"), PROFILE("Perfil") }
+private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Pedidos"), SUPPORT("Ayuda"), PROFILE("Cuenta") }
 
 @Composable
 private fun NextLevelApp(session: SessionStore) {
@@ -99,8 +99,8 @@ private fun NextLevelApp(session: SessionStore) {
             try {
                 products = ApiClient.getProducts()
                 catalogueError = if (products.isEmpty()) "Tu cuenta de proveedor no tiene productos disponibles ahora." else null
-            } catch (e: Exception) {
-                catalogueError = e.message ?: "No se pudo cargar el catálogo oficial."
+            } catch (_: Exception) {
+                catalogueError = "No pudimos cargar el catálogo en este momento. Inténtalo de nuevo o contacta con soporte."
             } finally { loadingProducts = false }
         }
     }
@@ -130,7 +130,7 @@ private fun NextLevelApp(session: SessionStore) {
                                 Icon(when (tab) {
                                     MainTab.HOME -> Icons.Outlined.Storefront
                                     MainTab.ORDERS -> Icons.Outlined.ReceiptLong
-                                    MainTab.REFERRALS -> Icons.Outlined.CardGiftcard
+                                    MainTab.SUPPORT -> Icons.Outlined.HelpCircle
                                     MainTab.PROFILE -> Icons.Outlined.AccountCircle
                                 }, contentDescription = tab.label)
                             },
@@ -155,7 +155,7 @@ private fun NextLevelApp(session: SessionStore) {
                         ProductDetailScreen(
                             product = product, token = session.token(), paymentConfig = paymentConfig,
                             onBack = { selectedProduct = null },
-                            onSupport = { openSupport(context) { toastMessage = it } },
+                            onSupport = { openSupport(context, paymentConfig.supportWhatsApp) { toastMessage = it } },
                             onPaymentCreated = { selectedProduct = null; selectedTab = MainTab.ORDERS; toastMessage = "Solicitud guardada. El pago está pendiente de revisión." },
                             onMessage = { toastMessage = it }
                         )
@@ -163,11 +163,11 @@ private fun NextLevelApp(session: SessionStore) {
                         MainTab.HOME -> HomeScreen(
                             products = products, loading = loadingProducts, error = catalogueError,
                             onProduct = { selectedProduct = it }, onRefresh = { refreshCatalog() },
-                            onSupport = { openSupport(context) { toastMessage = it } },
+                            onSupport = { openSupport(context, paymentConfig.supportWhatsApp) { toastMessage = it } },
                             onMessage = { toastMessage = it }
                         )
                         MainTab.ORDERS -> OrdersScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE })
-                        MainTab.REFERRALS -> ReferralsScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE }, onMessage = { toastMessage = it })
+                        MainTab.SUPPORT -> SupportScreen(paymentConfig = paymentConfig, onSupport = { openSupport(context, paymentConfig.supportWhatsApp) { toastMessage = it } })
                         MainTab.PROFILE -> ProfileScreen(
                             session = session, signedIn = signedIn,
                             onSignedIn = { signedIn = true; toastMessage = "Sesión iniciada correctamente." },
@@ -219,16 +219,6 @@ private fun HomeScreen(
             }
         }
         item {
-            val heroTransition = rememberInfiniteTransition(label = "nextlevel-hero")
-            val glowScale by heroTransition.animateFloat(
-                initialValue = 0.92f,
-                targetValue = 1.08f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1900, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "hero-glow"
-            )
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF1769C8), Color(0xFF123D78), Color(0xFF091D39))))
@@ -236,7 +226,7 @@ private fun HomeScreen(
             ) {
                 Box(
                     Modifier.align(Alignment.CenterEnd).offset(x = 17.dp, y = 8.dp)
-                        .size(122.dp).scale(glowScale).clip(CircleShape)
+                        .size(122.dp).clip(CircleShape)
                         .background(Brush.radialGradient(listOf(Color(0x553DE5FF), Color(0x001D70D2))))
                 )
                 Box(
@@ -259,7 +249,7 @@ private fun HomeScreen(
                     Text("Recargas, monedas y tarjetas digitales para tus juegos favoritos.", color = Color(0xFFD5E9FF), fontSize = 10.sp, lineHeight = 15.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Outlined.Verified, null, tint = Green, modifier = Modifier.size(14.dp))
-                        Text("Catálogo oficial actualizado", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Catálogo actualizado", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -268,7 +258,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 MiniStat("${products.map { it.gameId }.distinct().size}", "Juegos", Icons.Outlined.SportsEsports, Modifier.weight(1f))
                 MiniStat("${products.size}", "Productos", Icons.Outlined.Inventory2, Modifier.weight(1f))
-                MiniStat("+10%", "Margen", Icons.Outlined.TrendingUp, Modifier.weight(1f))
+                MiniStat("Chat", "Soporte", Icons.Outlined.SupportAgent, Modifier.weight(1f))
             }
         }
         item {
@@ -301,7 +291,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Productos disponibles", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Precios con tu margen del 10% incluido", color = TextMuted, fontSize = 10.sp)
+                    Text("Precios finales en la moneda indicada", color = TextMuted, fontSize = 10.sp)
                 }
                 TextButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Actualizar", fontSize = 10.sp) }
             }
@@ -312,9 +302,7 @@ private fun HomeScreen(
             item { EmptyState("No encontramos productos", error ?: "Prueba otra búsqueda o actualiza el catálogo.", Icons.Outlined.Search, "Actualizar catálogo", onRefresh) }
         } else {
             items(filtered, key = { it.productId }) { product ->
-                androidx.compose.animation.AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) {
-                    ProductCard(product) { onProduct(product) }
-                }
+                ProductCard(product) { onProduct(product) }
             }
         }
         item {
@@ -329,49 +317,42 @@ private fun HomeScreen(
                 }
             }
         }
-        item { Text("Los productos, disponibilidad y precio base proceden del catálogo oficial del proveedor. La compra se confirma después de revisar el pago.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp) }
+        item { Text("La disponibilidad se actualiza periódicamente. Tu solicitud se procesa después de confirmar el pago.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp) }
     }
 }
 
 @Composable
 private fun ProductCard(product: GameProduct, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scaleValue by animateFloatAsState(
-        targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = tween(130, easing = FastOutSlowInEasing),
-        label = "product-card-press"
-    )
     Surface(
         color = Panel,
-        shape = RoundedCornerShape(21.dp),
-        border = BorderStroke(1.dp, if (pressed) Color(0xFF3988D8) else BorderBlue),
-        modifier = Modifier.fillMaxWidth().scale(scaleValue)
-            .shadow(if (pressed) 2.dp else 7.dp, RoundedCornerShape(21.dp), ambientColor = Color(0x33000000), spotColor = Color(0x33000000))
-            .clickable(interactionSource = interaction, indication = null, enabled = product.available, onClick = onClick)
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderBlue),
+        modifier = Modifier.fillMaxWidth()
+            .clickable(enabled = product.available, onClick = onClick)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(55.dp).clip(RoundedCornerShape(17.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF277DD7), Color(0xFF112F59))))
-                    .border(1.dp, Color(0x553C9BEE), RoundedCornerShape(17.dp)),
+                Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF294D7C), Color(0xFF1A2C45)))),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(productIcon(product), null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Icon(productIcon(product), null, tint = Color.White, modifier = Modifier.size(26.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(product.name, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(product.gameName + if (product.region.isNotBlank()) "  •  ${product.region}" else "", color = TextMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (product.available) Green else Color(0xFFFF7777)))
-                    Text(if (product.type == "GIFT_CARD") "GIFT CARD DIGITAL" else if (product.available) "DISPONIBLE" else "AGOTADO", color = if (product.available) Green else Color(0xFFFF8888), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (product.available) Green else Color(0xFFE07878)))
+                    Text(
+                        if (product.type == "GIFT_CARD") "TARJETA DIGITAL" else if (product.available) "DISPONIBLE" else "AGOTADO",
+                        color = if (product.available) Green else Color(0xFFE07878),
+                        fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp
+                    )
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(formatPrice(product.sellPrice, product.currency), color = Cyan, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                Surface(color = Color(0xFF1B5792), shape = CircleShape) {
-                    Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.padding(5.dp).size(14.dp))
-                }
+                Text(formatPrice(product.sellPrice, product.currency), color = Cyan, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Icon(Icons.Outlined.ArrowForward, null, tint = BlueLight, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -397,7 +378,7 @@ private fun ProductDetailScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Volver", tint = TextMain) }
             Column {
-                Text("Confirmar producto", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Detalles de tu recarga", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(product.gameName, color = TextMuted, fontSize = 10.sp)
             }
         }
@@ -414,7 +395,7 @@ private fun ProductDetailScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("PRECIO FINAL", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("Incluye 10% de margen", color = TextMuted, fontSize = 9.sp)
+                        Text("Precio final antes de confirmar", color = TextMuted, fontSize = 9.sp)
                     }
                     Text(formatPrice(product.sellPrice, product.currency), color = Cyan, fontWeight = FontWeight.Black, fontSize = 23.sp)
                 }
@@ -475,7 +456,7 @@ private fun ProductDetailScreen(
             }
         }
 
-        SectionHeading("Paga con saldo", "Único método de pago disponible", Icons.Outlined.AccountBalanceWallet)
+        SectionHeading("Realiza tu pago", "Transferencia de saldo móvil", Icons.Outlined.AccountBalanceWallet)
         Surface(color = Panel, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, BorderBlue)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -528,8 +509,62 @@ private fun ProductDetailScreen(
                 }
             }
         )
-        Text("La solicitud no envía diamantes automáticamente. El equipo verifica la transferencia y entonces autoriza la compra al proveedor. Nunca pediremos tu contraseña del juego.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
+        Text("Tu solicitud quedará en revisión hasta confirmar la transferencia. Después procesaremos la recarga. Nunca compartas la contraseña de tu juego.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SupportScreen(paymentConfig: PaymentConfig, onSupport: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        SectionHeading("Centro de ayuda", "Estamos aquí para ayudarte con tu pedido", Icons.Outlined.SupportAgent)
+        Surface(
+            color = Panel,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, BorderBlue),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(13.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Chat, null, tint = Cyan, modifier = Modifier.size(22.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Atención por WhatsApp", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            paymentConfig.supportWhatsApp.takeIf { it.isNotBlank() }?.let(::formatCubaPhone) ?: "Contacto de soporte",
+                            color = TextMuted, fontSize = 10.sp
+                        )
+                    }
+                }
+                Text("Escríbenos si tienes dudas sobre el pago, el ID del jugador o el estado de una recarga.", color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                GradientActionButton("Contactar soporte", Icons.Outlined.OpenInNew, onClick = onSupport)
+            }
+        }
+        Text("Preguntas frecuentes", color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        SupportFaqItem("¿Cuándo recibiré mi recarga?", "Primero revisamos la transferencia. Cuando se confirme, procesamos el pedido. El tiempo puede variar según el producto y la disponibilidad.")
+        SupportFaqItem("¿Qué significa “En revisión”?", "Tu solicitud quedó registrada y estamos comprobando el pago. No vuelvas a enviar el saldo mientras el estado siga en revisión.")
+        SupportFaqItem("¿Qué datos necesito para recargar?", "Introduce el ID del jugador y la zona o servidor solo cuando el producto los solicite. Comprueba los datos antes de pagar.")
+        SupportFaqItem("¿Debo compartir mi contraseña del juego?", "No. NextLevel nunca necesita la contraseña de tu cuenta de juego. No la compartas con nadie.")
+        Text("También puedes consultar el estado y los detalles de tus solicitudes en la sección Pedidos.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun SupportFaqItem(question: String, answer: String) {
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, BorderBlue),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(question, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(answer, color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        }
     }
 }
 
@@ -733,29 +768,18 @@ private fun GradientActionButton(
     loading: Boolean = false,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scaleValue by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.985f else 1f,
-        animationSpec = tween(120, easing = FastOutSlowInEasing),
-        label = "gradient-button-press"
-    )
     Row(
-        modifier = Modifier.fillMaxWidth().height(54.dp).scale(scaleValue)
-            .shadow(if (enabled) 8.dp else 0.dp, RoundedCornerShape(17.dp), ambientColor = Color(0x443B8FFF), spotColor = Color(0x443B8FFF))
-            .clip(RoundedCornerShape(17.dp))
-            .background(
-                if (enabled) Brush.horizontalGradient(listOf(Color(0xFF277EFA), Color(0xFF1763C7), Color(0xFF174B9D)))
-                else Brush.horizontalGradient(listOf(Color(0xFF344B68), Color(0xFF263A53)))
-            )
-            .border(1.dp, if (enabled) Color(0x664EA8FF) else BorderBlue, RoundedCornerShape(17.dp))
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (enabled) Brush.horizontalGradient(listOf(Color(0xFF477DE0), Color(0xFF315FB4))) else Brush.horizontalGradient(listOf(Color(0xFF3A4A61), Color(0xFF2A394E))))
+            .border(1.dp, if (enabled) Color(0x664F83F6) else BorderBlue, RoundedCornerShape(15.dp))
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (loading) CircularProgressIndicator(Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
-        else Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+        if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+        else Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(9.dp))
         Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = .1.sp)
     }
@@ -804,7 +828,8 @@ private fun StatusPill(status: String) {
         "REJECTED", "FAILED", "PROVIDER_ERROR" -> "Revisar" to Color(0xFFFF8888)
         "APPROVED" -> "Aprobado" to Green
         "PROCESSING" -> "Procesando" to Cyan
-        "PENDING_REVIEW" -> "Pendiente" to Color(0xFFFFC46B)
+        "PENDING" -> "Pendiente" to Color(0xFFFFC46B)
+        "PENDING_REVIEW" -> "En revisión" to Color(0xFFFFC46B)
         "NOT_CREATED" -> "Sin enviar" to TextMuted
         "SALDO" -> "SALDO" to Cyan
         else -> status.take(15) to Cyan
@@ -855,8 +880,8 @@ private fun formatPrice(amount: Double, currency: String): String {
     }
 }
 
-private fun openSupport(context: android.content.Context, onMessage: (String) -> Unit) {
-    val number = BuildConfig.WHATSAPP_NUMBER.filter(Char::isDigit)
+private fun openSupport(context: android.content.Context, supportNumber: String = BuildConfig.WHATSAPP_NUMBER, onMessage: (String) -> Unit) {
+    val number = supportNumber.filter(Char::isDigit)
     if (number.isBlank()) { onMessage("El WhatsApp de soporte aún no está configurado."); return }
     val uri = Uri.parse("https://wa.me/$number?text=Hola%2C%20necesito%20ayuda%20con%20NextLevel")
     try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
