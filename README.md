@@ -6,9 +6,9 @@ Aplicación Android nativa de recargas y productos digitales, con backend propio
 
 - **Android:** Kotlin, Jetpack Compose y Android SDK 36.
 - **Backend:** Node.js + PostgreSQL.
-- **Catálogo:** juegos, recargas y Gift Cards que la cuenta revendedora tenga disponibles en Next Level.
-- **Precio de venta:** precio del proveedor + 10%, calculado en el backend.
-- **Cuenta:** registro, inicio de sesión, perfil, historial de pagos/recargas y referencias.
+- **Catálogo:** juegos, recargas y Gift Cards disponibles en la tienda.
+- **Precios:** calculados y validados exclusivamente en el backend; la app muestra el importe final al cliente.
+- **Cuenta:** registro, inicio de sesión, perfil, historial de pagos/recargas y referencias. La integración con Firebase está preparada documentalmente, pero pendiente de configurar.
 - **Soporte y recepción de saldo Cubacel:** +53 51110279.
 
 ## Estructura del repositorio
@@ -37,6 +37,10 @@ El APK se genera en:
 También se compila automáticamente con GitHub Actions: [NextLevel Android APK](https://github.com/luisangex3/Voxel---Survival09/actions/workflows/nextlevel-build.yml). En una ejecución exitosa, descarga el artefacto `NextLevel-debug-apk` y extrae `app-debug.apk`.
 
 La compilación verificada del 21 de diciembre de 2026 produjo un APK Debug instalable de 19 MB. Es una compilación de pruebas, no una versión Release firmada para distribución pública.
+
+## Firebase
+
+Consulta [NextLevel/FIREBASE_SETUP.md](NextLevel/FIREBASE_SETUP.md) para registrar el paquete Android `com.nextlevel.app`, añadir `google-services.json` y planificar Authentication, Firestore, FCM y Crashlytics. Firebase todavía no se ha conectado a la compilación actual; el inicio de sesión continúa usando la API propia.
 
 ## Configurar el backend
 
