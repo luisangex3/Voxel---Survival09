@@ -33,9 +33,8 @@ jobs:
           test -d /tmp/NextLevel/backend
           cp -a /tmp/NextLevel/. .
           rm -rf .nextlevel-package /tmp/NextLevel /tmp/nextlevel-source.tar.gz /tmp/nextlevel-archive.txt
-          # The source archive has a separate convenience workflow. The active
+          # The source archive contains a duplicate convenience workflow. The active
           # publish-and-build workflow is already installed through the GitHub API.
-          # Do not ask GITHUB_TOKEN to create another workflow (it lacks workflows scope).
           rm -f .github/workflows/android-build.yml
           chmod +x android/gradlew
           git config user.name "github-actions[bot]"
@@ -43,6 +42,8 @@ jobs:
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "Add complete NextLevel Android and backend sources [skip ci]"
+            # A concurrent documentation/trigger commit may have landed since checkout.
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
