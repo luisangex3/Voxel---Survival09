@@ -1,0 +1,59 @@
+name: NextLevel Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.nextlevel-source/**'
+      - '.github/workflows/nextlevel-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Restore NextLevel source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .nextlevel-source/part-*.b64 | base64 --decode > /tmp/nextlevel-src.tar.xz
+          tar -tJf /tmp/nextlevel-src.tar.xz >/dev/null
+          tar -xJf /tmp/nextlevel-src.tar.xz
+          test -f NextLevel/android/app/build.gradle.kts
+          test -f NextLevel/android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x NextLevel/android/gradlew
+
+      - name: Build debug APK
+        working-directory: NextLevel/android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextLevel-debug-apk
+          path: NextLevel/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
