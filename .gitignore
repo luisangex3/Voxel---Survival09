@@ -1,10 +1,16 @@
+# Android / Gradle
 .gradle/
+build/
 **/build/
 local.properties
 *.iml
 .idea/
+
+# Node
 node_modules/
-.env
-**/.env
+backend/.env
+backend/coverage/
+
+# OS
 .DS_Store
 Thumbs.db
