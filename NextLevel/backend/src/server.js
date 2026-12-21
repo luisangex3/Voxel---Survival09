@@ -268,7 +268,21 @@ app.post('/api/player/validate', requireAuth, async (req, res, next) => {
     if (!productNeedsPlayer(product)) throw new AppError(400, 'PLAYER_ID_NOT_REQUIRED', 'Este producto no necesita ID de jugador.');
     if (productNeedsZone(product) && !input.zoneId) throw new AppError(422, 'ZONE_ID_REQUIRED', 'Este producto necesita zona o servidor.');
     const result = await validatePlayer(input);
-    res.json({ valid: result.verification?.status === 'VALID', verification: result.verification, player: result.player || null });
+    const rawStatus = String(result.verification?.status || '').toUpperCase();
+    const status = ['VALID', 'INVALID'].includes(rawStatus) ? rawStatus : 'UNAVAILABLE';
+    const message = status === 'VALID'
+      ? 'El ID del jugador fue verificado.'
+      : status === 'INVALID'
+        ? 'No encontramos ese jugador. Revisa el ID y la zona.'
+        : 'No pudimos verificarlo ahora. Comprueba los datos o inténtalo más tarde.';
+    const nickname = typeof result.player?.nickname === 'string'
+      ? result.player.nickname.slice(0, 80)
+      : null;
+    res.json({
+      valid: status === 'VALID',
+      verification: { status, message },
+      player: nickname ? { nickname } : null,
+    });
   } catch (error) { next(error); }
 });
 
