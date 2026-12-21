@@ -25,6 +25,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install backend dependencies
+        working-directory: NextLevel/backend
+        run: npm install --no-audit --no-fund
+
       - name: Verify backend syntax and customer data boundaries
         shell: bash
         run: |
@@ -32,7 +36,7 @@ jobs:
           node --check NextLevel/backend/src/server.js
           node --check NextLevel/backend/src/customer-views.js
           node --check NextLevel/backend/src/nextlevel.js
-          node --test NextLevel/backend/test/*.test.js
+          npm --prefix NextLevel/backend test
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
