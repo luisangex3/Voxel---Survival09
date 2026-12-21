@@ -23,13 +23,21 @@ app.use('/api', express.json({ limit: '32kb' }));
 app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }));
 
 let productCache = { expiresAt: 0, products: [] };
-const markup = Number(process.env.SELL_MARKUP_PERCENT ?? 10);
+const markupRaw = process.env.SELL_MARKUP_PERCENT;
+const markup = Number(markupRaw);
+const markupConfigured = typeof markupRaw === 'string'
+  && markupRaw.trim() !== ''
+  && Number.isFinite(markup)
+  && markup >= 0;
 
 function makeReferralCode() {
   return crypto.randomBytes(5).toString('hex').toUpperCase();
 }
 
 function saleAmount(providerPrice) {
+  if (!markupConfigured) {
+    throw new AppError(503, 'STORE_NOT_CONFIGURED', 'No podemos mostrar precios ni recibir pedidos ahora. Contacta con soporte.');
+  }
   const usd = customerPrice(providerPrice, markup);
   const rate = Number(process.env.NXC_TO_CUP_RATE || 0);
   if (Number.isFinite(rate) && rate > 0) {
@@ -231,7 +239,7 @@ app.post('/api/payments', requireAuth, async (req, res, next) => {
     }).parse(req.body);
     const paymentConfig = getCustomerPaymentConfig();
     if (!paymentConfig.receiverNumber) throw new AppError(503, 'PAYMENT_DESTINATION_NOT_CONFIGURED', 'El número receptor de saldo todavía no está configurado. Contacta con soporte.');
-    if (!paymentConfig.conversionRateConfigured) throw new AppError(503, 'PRICE_CONVERSION_NOT_CONFIGURED', 'Todavía falta configurar la conversión del precio Nxc a saldo Cubacel. Contacta con soporte.');
+    if (!paymentConfig.conversionRateConfigured) throw new AppError(503, 'PAYMENT_METHOD_UNAVAILABLE', 'No podemos aceptar pagos con este método ahora. Contacta con soporte.');
 
     const products = await getCachedProducts();
     const product = products.find(p => p.productId === input.productId && p.available);
