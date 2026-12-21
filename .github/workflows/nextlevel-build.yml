@@ -10,6 +10,10 @@ on:
       - '.github/workflows/nextlevel-build.yml'
   workflow_dispatch:
 
+concurrency:
+  group: nextlevel-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
