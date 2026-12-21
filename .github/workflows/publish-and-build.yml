@@ -20,27 +20,19 @@ jobs:
         with:
           persist-credentials: true
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Restore full NextLevel source tree
         shell: bash
         run: |
           set -euo pipefail
           cat .nextlevel-package/part-*.b64 | base64 --decode > /tmp/nextlevel-source.tar.gz
-          tar -tzf /tmp/nextlevel-source.tar.gz | head -n 5
+          tar -tzf /tmp/nextlevel-source.tar.gz > /tmp/nextlevel-archive.txt
+          grep -q '^NextLevel/android/' /tmp/nextlevel-archive.txt
+          grep -q '^NextLevel/backend/' /tmp/nextlevel-archive.txt
           tar -xzf /tmp/nextlevel-source.tar.gz -C /tmp
           test -d /tmp/NextLevel/android
           test -d /tmp/NextLevel/backend
           cp -a /tmp/NextLevel/. .
-          rm -rf .nextlevel-package /tmp/NextLevel /tmp/nextlevel-source.tar.gz
+          rm -rf .nextlevel-package /tmp/NextLevel /tmp/nextlevel-source.tar.gz /tmp/nextlevel-archive.txt
           chmod +x android/gradlew
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,18 +42,33 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/gradle/wrapper/gradle-wrapper.properties
+            android/gradle/libs.versions.toml
+            android/build.gradle.kts
+            android/app/build.gradle.kts
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Run backend syntax checks
+      - name: Run backend syntax checks and tests
         working-directory: backend
         run: |
           node --check src/server.js
           node --check src/nextlevel.js
           node --check src/payment-adapter.js
           node --check src/pricing.js
-          npm ci
+          npm install --no-package-lock
           npm test
 
       - name: Upload installable APK
