@@ -325,20 +325,6 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BrandMark(44)
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("NEXTLEVEL", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 1.7.sp)
-                        Text("GAME TOP UP  •  DIGITAL STORE", color = Cyan, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    }
-                }
-                Surface(shape = CircleShape, color = Panel2, modifier = Modifier.size(44.dp).clickable(onClick = onSupport)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.SupportAgent, null, tint = Cyan) }
-                }
-            }
-        }
-        item {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF1769C8), Color(0xFF123D78), Color(0xFF091D39))))
