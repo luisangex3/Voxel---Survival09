@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Historial"), REFERRALS("Referidos"), HELP("Ayuda"), PROFILE("Perfil") }
+private enum class MainTab(val label: String) { HOME("Tienda"), FAVORITES("Favoritos"), ORDERS("Historial"), REFERRALS("Referidos"), HELP("Ayuda"), PROFILE("Perfil") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +85,9 @@ private fun NextLevelApp(session: SessionStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val favoritesStore = remember(context) { FavoritesStore(context) }
+    var favoriteIds by remember { mutableStateOf(favoritesStore.load()) }
+    var repeatPurchase by remember { mutableStateOf<PaymentItem?>(null) }
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var products by remember { mutableStateOf<List<GameProduct>>(emptyList()) }
     var paymentConfig by remember { mutableStateOf(PaymentConfig(BuildConfig.CUBACEL_RECEIVER_NUMBER, "Saldo móvil Cubacel", false, BuildConfig.WHATSAPP_NUMBER)) }
@@ -94,6 +97,10 @@ private fun NextLevelApp(session: SessionStore) {
     var signedIn by remember { mutableStateOf(!session.token().isNullOrBlank()) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun toggleFavorite(productId: String) {
+        favoriteIds = favoritesStore.toggle(productId)
+    }
 
     fun refreshCatalog() {
         scope.launch {
@@ -180,6 +187,7 @@ private fun NextLevelApp(session: SessionStore) {
                                 Icon(
                                     when (tab) {
                                         MainTab.HOME -> Icons.Outlined.Storefront
+                                        MainTab.FAVORITES -> Icons.Outlined.FavoriteBorder
                                         MainTab.ORDERS -> Icons.Outlined.ReceiptLong
                                         MainTab.REFERRALS -> Icons.Outlined.CardGiftcard
                                         MainTab.HELP -> Icons.Outlined.HelpOutline
@@ -274,19 +282,43 @@ private fun NextLevelApp(session: SessionStore) {
                         if (product != null) {
                             ProductDetailScreen(
                                 product = product, token = session.token(), paymentConfig = paymentConfig,
-                                onBack = { selectedProduct = null },
+                                initialPlayerId = repeatPurchase?.playerId.orEmpty(),
+                                initialZoneId = repeatPurchase?.zoneId.orEmpty(),
+                                onBack = { selectedProduct = null; repeatPurchase = null },
                                 onSupport = { openSupport(context) { toastMessage = it } },
-                                onPaymentCreated = { selectedProduct = null; selectedTab = MainTab.ORDERS; toastMessage = "Solicitud guardada. El pago está pendiente de revisión." },
+                                onPaymentCreated = { selectedProduct = null; repeatPurchase = null; selectedTab = MainTab.ORDERS; toastMessage = "Solicitud guardada. El pago está pendiente de revisión." },
                                 onMessage = { toastMessage = it }
                             )
                         } else when (selectedTab) {
                             MainTab.HOME -> HomeScreen(
                                 products = products, loading = loadingProducts, error = catalogueError,
-                                onProduct = { selectedProduct = it }, onRefresh = { refreshCatalog() },
+                                favoriteIds = favoriteIds,
+                                onToggleFavorite = { toggleFavorite(it.productId) },
+                                onProduct = { repeatPurchase = null; selectedProduct = it }, onRefresh = { refreshCatalog() },
                                 onSupport = { openSupport(context) { toastMessage = it } },
                                 onMessage = { toastMessage = it }
                             )
-                            MainTab.ORDERS -> OrdersScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE })
+                            MainTab.FAVORITES -> FavoritesScreen(
+                                products = products.filter { it.productId in favoriteIds },
+                                favoriteIds = favoriteIds,
+                                onToggleFavorite = { toggleFavorite(it.productId) },
+                                onProduct = { repeatPurchase = null; selectedProduct = it }
+                            )
+                            MainTab.ORDERS -> OrdersScreen(
+                                token = session.token(),
+                                signedIn = signedIn,
+                                products = products,
+                                onLogin = { selectedTab = MainTab.PROFILE },
+                                onRepeat = { payment ->
+                                    val product = products.firstOrNull { it.productId == payment.productId && it.available }
+                                    if (product == null) {
+                                        toastMessage = "Este producto ya no está disponible. Actualiza la tienda."
+                                    } else {
+                                        repeatPurchase = payment
+                                        selectedProduct = product
+                                    }
+                                }
+                            )
                             MainTab.REFERRALS -> ReferralsScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE }, onMessage = { toastMessage = it })
                             MainTab.HELP -> HelpScreen(onSupport = { openSupport(context) { toastMessage = it } })
                             MainTab.PROFILE -> ProfileScreen(
@@ -305,6 +337,7 @@ private fun NextLevelApp(session: SessionStore) {
 @Composable
 private fun HomeScreen(
     products: List<GameProduct>, loading: Boolean, error: String?,
+    favoriteIds: Set<String>, onToggleFavorite: (GameProduct) -> Unit,
     onProduct: (GameProduct) -> Unit, onRefresh: () -> Unit, onSupport: () -> Unit, onMessage: (String) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -410,7 +443,12 @@ private fun HomeScreen(
             item { EmptyState("No encontramos productos", error ?: "Prueba otra búsqueda o actualiza el catálogo.", Icons.Outlined.Search, "Actualizar catálogo", onRefresh) }
         } else {
             items(filtered, key = { it.productId }, contentType = { "product" }) { product ->
-                ProductCard(product) { onProduct(product) }
+                ProductCard(
+                    product = product,
+                    isFavorite = product.productId in favoriteIds,
+                    onFavoriteClick = { onToggleFavorite(product) },
+                    onClick = { onProduct(product) }
+                )
             }
         }
         item {
