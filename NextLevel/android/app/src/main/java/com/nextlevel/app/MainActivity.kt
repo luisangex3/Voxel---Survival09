@@ -79,10 +79,12 @@ class MainActivity : ComponentActivity() {
 
 private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Historial"), REFERRALS("Referidos"), PROFILE("Perfil") }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NextLevelApp(session: SessionStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var products by remember { mutableStateOf<List<GameProduct>>(emptyList()) }
     var paymentConfig by remember { mutableStateOf(PaymentConfig(BuildConfig.CUBACEL_RECEIVER_NUMBER, "Saldo móvil Cubacel", false, BuildConfig.WHATSAPP_NUMBER)) }
@@ -117,62 +119,180 @@ private fun NextLevelApp(session: SessionStore) {
         primary = Blue, secondary = Cyan, background = Navy, surface = Panel,
         onPrimary = Color.White, onBackground = TextMain, onSurface = TextMain
     )) {
-        Scaffold(
-            containerColor = Navy,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                NavigationBar(containerColor = Color(0xFF08182B), contentColor = TextMuted, tonalElevation = 10.dp) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = selectedProduct == null,
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = Panel,
+                    drawerContentColor = TextMain,
+                    drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            BrandMark(48)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("NEXTLEVEL", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                                Text("TIENDA DIGITAL", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Surface(color = Panel2, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    if (signedIn) Icons.Outlined.VerifiedUser else Icons.Outlined.AccountCircle,
+                                    contentDescription = null,
+                                    tint = Cyan,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        if (signedIn) "Cuenta conectada" else "Bienvenido",
+                                        color = TextMain,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        if (signedIn) "Tus pedidos están sincronizados" else "Inicia sesión para guardar tus pedidos",
+                                        color = TextMuted,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = BorderBlue)
+                    Spacer(Modifier.height(8.dp))
                     MainTab.entries.forEach { tab ->
-                        NavigationBarItem(
+                        NavigationDrawerItem(
+                            label = { Text(tab.label, fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Medium) },
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab; selectedProduct = null },
-                            icon = {
-                                Icon(when (tab) {
-                                    MainTab.HOME -> Icons.Outlined.Storefront
-                                    MainTab.ORDERS -> Icons.Outlined.ReceiptLong
-                                    MainTab.REFERRALS -> Icons.Outlined.CardGiftcard
-                                    MainTab.PROFILE -> Icons.Outlined.AccountCircle
-                                }, contentDescription = tab.label)
+                            onClick = {
+                                selectedTab = tab
+                                selectedProduct = null
+                                scope.launch { drawerState.close() }
                             },
-                            label = { Text(tab.label, fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.White, selectedTextColor = TextMain,
-                                indicatorColor = Color(0xFF1B5792),
-                                unselectedIconColor = TextMuted, unselectedTextColor = TextMuted
-                            )
+                            icon = {
+                                Icon(
+                                    when (tab) {
+                                        MainTab.HOME -> Icons.Outlined.Storefront
+                                        MainTab.ORDERS -> Icons.Outlined.ReceiptLong
+                                        MainTab.REFERRALS -> Icons.Outlined.CardGiftcard
+                                        MainTab.PROFILE -> Icons.Outlined.AccountCircle
+                                    },
+                                    contentDescription = tab.label
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = Color(0xFF243D5C),
+                                selectedIconColor = Cyan,
+                                selectedTextColor = TextMain,
+                                unselectedIconColor = TextMuted,
+                                unselectedTextColor = TextMuted
+                            ),
+                            shape = RoundedCornerShape(14.dp)
                         )
                     }
+                    Spacer(Modifier.weight(1f))
+                    HorizontalDivider(color = BorderBlue)
+                    NavigationDrawerItem(
+                        label = { Text("Ayuda y soporte") },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            openSupport(context) { toastMessage = it }
+                        },
+                        icon = { Icon(Icons.Outlined.SupportAgent, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMain
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    Text(
+                        "NextLevel • Tienda digital",
+                        color = TextMuted,
+                        fontSize = 9.sp,
+                        modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 20.dp)
+                    )
                 }
             }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                AnimatedContent(
-                    targetState = selectedProduct,
-                    transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith (fadeOut(tween(140)) + scaleOut(targetScale = 0.985f, animationSpec = tween(140))) },
-                    label = "nextlevel-navigation"
-                ) { product ->
-                    if (product != null) {
-                        ProductDetailScreen(
-                            product = product, token = session.token(), paymentConfig = paymentConfig,
-                            onBack = { selectedProduct = null },
-                            onSupport = { openSupport(context) { toastMessage = it } },
-                            onPaymentCreated = { selectedProduct = null; selectedTab = MainTab.ORDERS; toastMessage = "Solicitud guardada. El pago está pendiente de revisión." },
-                            onMessage = { toastMessage = it }
+        ) {
+            Scaffold(
+                containerColor = Navy,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    if (selectedProduct != null) "Detalle del producto" else "NEXTLEVEL",
+                                    color = TextMain,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    letterSpacing = .8.sp
+                                )
+                                Text(
+                                    if (selectedProduct != null) "Revisa los detalles de tu recarga" else selectedTab.label,
+                                    color = TextMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Outlined.Menu, contentDescription = "Abrir menú", tint = TextMain)
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { openSupport(context) { toastMessage = it } }) {
+                                Icon(Icons.Outlined.SupportAgent, contentDescription = "Ayuda y soporte", tint = Cyan)
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Navy,
+                            titleContentColor = TextMain,
+                            navigationIconContentColor = TextMain,
+                            actionIconContentColor = Cyan
                         )
-                    } else when (selectedTab) {
-                        MainTab.HOME -> HomeScreen(
-                            products = products, loading = loadingProducts, error = catalogueError,
-                            onProduct = { selectedProduct = it }, onRefresh = { refreshCatalog() },
-                            onSupport = { openSupport(context) { toastMessage = it } },
-                            onMessage = { toastMessage = it }
-                        )
-                        MainTab.ORDERS -> OrdersScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE })
-                        MainTab.REFERRALS -> ReferralsScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE }, onMessage = { toastMessage = it })
-                        MainTab.PROFILE -> ProfileScreen(
-                            session = session, signedIn = signedIn,
-                            onSignedIn = { signedIn = true; toastMessage = "Sesión iniciada correctamente." },
-                            onLogout = { session.clear(); signedIn = false; toastMessage = "Sesión cerrada." }
-                        )
+                    )
+                }
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    AnimatedContent(
+                        targetState = selectedProduct,
+                        transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith (fadeOut(tween(140)) + scaleOut(targetScale = 0.985f, animationSpec = tween(140))) },
+                        label = "nextlevel-navigation"
+                    ) { product ->
+                        if (product != null) {
+                            ProductDetailScreen(
+                                product = product, token = session.token(), paymentConfig = paymentConfig,
+                                onBack = { selectedProduct = null },
+                                onSupport = { openSupport(context) { toastMessage = it } },
+                                onPaymentCreated = { selectedProduct = null; selectedTab = MainTab.ORDERS; toastMessage = "Solicitud guardada. El pago está pendiente de revisión." },
+                                onMessage = { toastMessage = it }
+                            )
+                        } else when (selectedTab) {
+                            MainTab.HOME -> HomeScreen(
+                                products = products, loading = loadingProducts, error = catalogueError,
+                                onProduct = { selectedProduct = it }, onRefresh = { refreshCatalog() },
+                                onSupport = { openSupport(context) { toastMessage = it } },
+                                onMessage = { toastMessage = it }
+                            )
+                            MainTab.ORDERS -> OrdersScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE })
+                            MainTab.REFERRALS -> ReferralsScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE }, onMessage = { toastMessage = it })
+                            MainTab.PROFILE -> ProfileScreen(
+                                session = session, signedIn = signedIn,
+                                onSignedIn = { signedIn = true; toastMessage = "Sesión iniciada correctamente." },
+                                onLogout = { session.clear(); signedIn = false; toastMessage = "Sesión cerrada." }
+                            )
+                        }
                     }
                 }
             }
