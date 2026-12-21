@@ -58,16 +58,16 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val Navy = Color(0xFF061326)
-private val Panel = Color(0xFF0D2038)
-private val Panel2 = Color(0xFF142D4A)
-private val Blue = Color(0xFF287EFF)
-private val BlueLight = Color(0xFF54A5FF)
-private val Cyan = Color(0xFF43D9F2)
+private val Navy = Color(0xFF0B1220)
+private val Panel = Color(0xFF151F2E)
+private val Panel2 = Color(0xFF1C2A3B)
+private val Blue = Color(0xFF3978F6)
+private val BlueLight = Color(0xFF75A0FF)
+private val Cyan = Color(0xFF58D6C5)
 private val TextMain = Color(0xFFF4F8FF)
-private val TextMuted = Color(0xFF9DB3CB)
+private val TextMuted = Color(0xFFA7B4C5)
 private val Green = Color(0xFF40D9A1)
-private val BorderBlue = Color(0xFF1E3D60)
+private val BorderBlue = Color(0xFF29384B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -219,16 +219,6 @@ private fun HomeScreen(
             }
         }
         item {
-            val heroTransition = rememberInfiniteTransition(label = "nextlevel-hero")
-            val glowScale by heroTransition.animateFloat(
-                initialValue = 0.92f,
-                targetValue = 1.08f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1900, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "hero-glow"
-            )
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF1769C8), Color(0xFF123D78), Color(0xFF091D39))))
@@ -236,7 +226,7 @@ private fun HomeScreen(
             ) {
                 Box(
                     Modifier.align(Alignment.CenterEnd).offset(x = 17.dp, y = 8.dp)
-                        .size(122.dp).scale(glowScale).clip(CircleShape)
+                        .size(122.dp).clip(CircleShape)
                         .background(Brush.radialGradient(listOf(Color(0x553DE5FF), Color(0x001D70D2))))
                 )
                 Box(
@@ -312,9 +302,7 @@ private fun HomeScreen(
             item { EmptyState("No encontramos productos", error ?: "Prueba otra búsqueda o actualiza el catálogo.", Icons.Outlined.Search, "Actualizar catálogo", onRefresh) }
         } else {
             items(filtered, key = { it.productId }) { product ->
-                androidx.compose.animation.AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 5 }) {
-                    ProductCard(product) { onProduct(product) }
-                }
+                ProductCard(product) { onProduct(product) }
             }
         }
         item {
