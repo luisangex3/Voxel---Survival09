@@ -468,7 +468,52 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ProductCard(product: GameProduct, onClick: () -> Unit) {
+private fun FavoritesScreen(
+    products: List<GameProduct>,
+    favoriteIds: Set<String>,
+    onToggleFavorite: (GameProduct) -> Unit,
+    onProduct: (GameProduct) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeading("Mis favoritos", "Tus recargas guardadas para encontrarlas rápido", Icons.Outlined.FavoriteBorder)
+        if (products.isEmpty()) {
+            EmptyState(
+                "Todavía no guardaste productos",
+                "Pulsa el corazón de cualquier producto en la tienda. Lo encontrarás aquí la próxima vez.",
+                Icons.Outlined.FavoriteBorder
+            )
+        } else {
+            Text(
+                "${products.size} producto(s) guardado(s) en este dispositivo",
+                color = TextMuted,
+                fontSize = 10.sp
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(products, key = { it.productId }, contentType = { "favorite-product" }) { product ->
+                    ProductCard(
+                        product = product,
+                        isFavorite = product.productId in favoriteIds,
+                        onFavoriteClick = { onToggleFavorite(product) },
+                        onClick = { onProduct(product) }
+                    )
+                }
+            }
+        }
+        Text(
+            "Los favoritos se guardan en este teléfono. La sincronización entre dispositivos estará disponible al conectar tu cuenta con Firebase.",
+            color = TextMuted,
+            fontSize = 9.sp,
+            lineHeight = 14.sp
+        )
+    }
+}
+
+@Composable
+private fun ProductCard(product: GameProduct, isFavorite: Boolean, onFavoriteClick: () -> Unit, onClick: () -> Unit) {
     Surface(
         color = Panel,
         shape = RoundedCornerShape(18.dp),
@@ -492,10 +537,20 @@ private fun ProductCard(product: GameProduct, onClick: () -> Unit) {
                     Text(if (product.type == "GIFT_CARD") "TARJETA DIGITAL" else if (product.available) "DISPONIBLE" else "AGOTADO", color = if (product.available) Green else Color(0xFFFF8888), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
                 }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(formatPrice(product.sellPrice, product.currency), color = Cyan, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                Surface(color = Color(0xFF1B5792), shape = CircleShape) {
-                    Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.padding(5.dp).size(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(onClick = onFavoriteClick, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            if (isFavorite) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Quitar de favoritos" else "Guardar en favoritos",
+                            tint = if (isFavorite) Color(0xFFFF7B8A) else TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Surface(color = Color(0xFF1B5792), shape = CircleShape) {
+                        Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.padding(5.dp).size(14.dp))
+                    }
                 }
             }
         }
