@@ -6,10 +6,10 @@ local.properties
 *.iml
 .idea/
 
-# Node
-node_modules/
-backend/.env
-backend/coverage/
+# Node.js
+**/node_modules/
+**/.env
+**/coverage/
 
 # OS
 .DS_Store
