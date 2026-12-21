@@ -52,7 +52,7 @@ data class PaymentItem(
     val salePrice: Double,
     val currency: String,
     val paymentStatus: String,
-    val providerStatus: String,
+    val deliveryStatus: String,
     val createdAt: String,
     val giftCardCodes: List<String>
 )
@@ -153,7 +153,7 @@ object ApiClient {
                     salePrice = p.optDouble("salePrice", 0.0),
                     currency = p.optString("currency", "USD"),
                     paymentStatus = p.optString("paymentStatus", "PENDING_REVIEW"),
-                    providerStatus = p.optString("providerStatus", "NOT_CREATED"),
+                    deliveryStatus = p.optString("deliveryStatus", "PENDING"),
                     createdAt = p.optString("createdAt", ""),
                     giftCardCodes = buildList {
                         val codes = p.optJSONArray("giftCardCodes")
