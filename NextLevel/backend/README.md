@@ -17,7 +17,7 @@ API privada para la app Android. Requiere Node.js 20+, PostgreSQL y credenciales
 
 ## Pago por saldo
 
-El cliente presenta el folio de transferencia Cubacel. El registro queda `paymentStatus=PENDING_REVIEW` y `providerStatus=NOT_CREATED`. La tienda no afirma que el pago esté verificado. Un operador comprueba el saldo recibido y usa el endpoint administrativo de aprobación. Entonces se compra el producto usando el saldo Nxc de la cuenta revendedora.
+El cliente presenta el folio de transferencia Cubacel solo cuando se haya configurado un destinatario de pago confirmado. El registro queda `paymentStatus=PENDING_REVIEW` y `providerStatus=NOT_CREATED`. La tienda no afirma que el pago esté verificado. Un operador comprueba el saldo recibido y usa el endpoint administrativo de aprobación. Entonces se compra el producto usando el saldo Nxc de la cuenta revendedora.
 
 No existe aquí una integración automática con ETECSA. Para incorporarla se necesita una API/webhook documentado y acceso autorizado del proveedor que pueda confirmar el movimiento, el importe, el destinatario, la referencia y que no se haya usado antes.
 
@@ -47,6 +47,6 @@ npm test
 
 ### Número receptor y tarifa de saldo
 
-`CUBACEL_RECEIVER_NUMBER` y `WHATSAPP_NUMBER` están configurados inicialmente con el mismo número `5351110279` (+53 51110279). `CUBACEL_RECEIVER_NUMBER` cae por defecto a `WHATSAPP_NUMBER` si no está definido.
+`CUBACEL_RECEIVER_NUMBER` y `WHATSAPP_NUMBER` están configurados inicialmente con el mismo número `5351110279` (+53 51110279). `CUBACEL_RECEIVER_NUMBER` no tiene valor predeterminado y no utiliza el WhatsApp como destino. Déjalo vacío hasta confirmar el número que realmente recibe saldo Cubacel. Si está vacío, la app no mostrará un número receptor ni permitirá enviar solicitudes de pago.
 
 Configura `NXC_TO_CUP_RATE` con la tasa real acordada antes de aceptar pagos. Si está vacía, el sistema devuelve `PRICE_CONVERSION_NOT_CONFIGURED` en lugar de inventar cuánto saldo debe transferir el cliente.

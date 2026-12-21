@@ -17,7 +17,7 @@ android {
 
         buildConfigField("String", "API_BASE_URL", "\"https://TU-DOMINIO/\"")
         buildConfigField("String", "WHATSAPP_NUMBER", "\"5351110279\"")
-        buildConfigField("String", "CUBACEL_RECEIVER_NUMBER", "\"5351110279\"")
+        buildConfigField("String", "CUBACEL_RECEIVER_NUMBER", "\"\"")
     }
 
     buildFeatures {

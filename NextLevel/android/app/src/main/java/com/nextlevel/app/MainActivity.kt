@@ -85,7 +85,7 @@ private fun NextLevelApp(session: SessionStore) {
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var products by remember { mutableStateOf<List<GameProduct>>(emptyList()) }
-    var paymentConfig by remember { mutableStateOf(PaymentConfig(BuildConfig.CUBACEL_RECEIVER_NUMBER, "Saldo móvil Cubacel", false, BuildConfig.WHATSAPP_NUMBER)) }
+    var paymentConfig by remember { mutableStateOf(PaymentConfig("", "Saldo móvil Cubacel", false, BuildConfig.WHATSAPP_NUMBER)) }
     var loadingProducts by remember { mutableStateOf(true) }
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var selectedProduct by remember { mutableStateOf<GameProduct?>(null) }
@@ -469,28 +469,37 @@ private fun ProductDetailScreen(
                 }
                 HorizontalDivider(color = BorderBlue)
                 Text("Número receptor", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                val receiver = paymentConfig.receiverNumber.ifBlank { BuildConfig.CUBACEL_RECEIVER_NUMBER }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatCubaPhone(receiver), color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .5.sp)
-                    val clipboard = LocalClipboardManager.current
-                    IconButton(onClick = { clipboard.setText(AnnotatedString(receiver)); onMessage("Número de saldo copiado.") }) {
-                        Icon(Icons.Outlined.ContentCopy, "Copiar número", tint = Cyan)
+                val receiver = paymentConfig.receiverNumber
+                if (receiver.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatCubaPhone(receiver), color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .5.sp)
+                        val clipboard = LocalClipboardManager.current
+                        IconButton(onClick = { clipboard.setText(AnnotatedString(receiver)); onMessage("Número de saldo copiado.") }) {
+                            Icon(Icons.Outlined.ContentCopy, "Copiar número", tint = Cyan)
+                        }
                     }
+                } else {
+                    Text("El pago por saldo no está disponible por el momento. Contacta con soporte para recibir instrucciones.", color = Color(0xFFFFCB83), fontSize = 10.sp, lineHeight = 15.sp)
                 }
                 OutlinedButton(onClick = onSupport, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                     Icon(Icons.Outlined.Chat, null); Spacer(Modifier.width(7.dp)); Text("Confirmar envío por WhatsApp")
                 }
-                Text("Envía el saldo al número indicado. Después registra el folio de la transferencia; el pago aparecerá como pendiente hasta que comprobemos la recepción.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
-                OutlinedTextField(value = payerPhone, onValueChange = { payerPhone = it.filter { c -> c.isDigit() || c == '+' }.take(18) }, modifier = Modifier.fillMaxWidth(), label = { Text("Tu número Cubacel (opcional)") }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, null) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors())
-                OutlinedTextField(value = transferReference, onValueChange = { transferReference = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("Código o detalle del SMS de confirmación") }, leadingIcon = { Icon(Icons.Outlined.Receipt, null) }, singleLine = true, colors = fieldColors())
+                if (receiver.isNotBlank()) {
+                    Text("Envía el saldo al número indicado. Después registra el folio de la transferencia; el pago aparecerá en revisión hasta que comprobemos la recepción.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                    OutlinedTextField(value = payerPhone, onValueChange = { payerPhone = it.filter { c -> c.isDigit() || c == '+' }.take(18) }, modifier = Modifier.fillMaxWidth(), label = { Text("Tu número Cubacel (opcional)") }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, null) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors())
+                    OutlinedTextField(value = transferReference, onValueChange = { transferReference = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("Código o detalle del SMS de confirmación") }, leadingIcon = { Icon(Icons.Outlined.Receipt, null) }, singleLine = true, colors = fieldColors())
+                } else {
+                    Text("No envíes saldo ni registres una transferencia hasta que soporte confirme el método y el destinatario.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
             }
         }
         GradientActionButton(
             text = if (submitting) "Enviando solicitud…" else "Enviar solicitud de pago",
             icon = Icons.Outlined.ArrowForward,
-            enabled = canContinue && !submitting,
+            enabled = canContinue && !submitting && paymentConfig.receiverNumber.isNotBlank(),
             loading = submitting,
             onClick = {
+                if (paymentConfig.receiverNumber.isBlank()) { onMessage("El pago por saldo no está disponible. Contacta con soporte."); return@GradientActionButton }
                 if (token.isNullOrBlank()) { onMessage("Inicia sesión desde Perfil para solicitar una recarga."); return@GradientActionButton }
                 if (!canContinue) { onMessage("Primero verifica el ID del jugador."); return@GradientActionButton }
                 if (transferReference.trim().length < 4) { onMessage("Introduce el folio de la transferencia de saldo."); return@GradientActionButton }
