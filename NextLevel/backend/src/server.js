@@ -81,6 +81,27 @@ function safeUser(user) {
   return { id: user.id, email: user.email, referralCode: user.referral_code, createdAt: user.created_at };
 }
 
+function customerPaymentStatus(row) {
+  const status = String(row.payment_status || '').toUpperCase();
+  if (status === 'PENDING_REVIEW') return 'PENDING';
+  if (status === 'APPROVED') return 'APPROVED';
+  if (status === 'REJECTED') return 'REJECTED';
+  return 'PENDING';
+}
+
+function customerDeliveryStatus(row) {
+  if (String(row.payment_status || '').toUpperCase() === 'REJECTED') return 'REJECTED';
+  switch (String(row.provider_status || '').toUpperCase()) {
+    case 'COMPLETED': return 'COMPLETED';
+    case 'REFUNDED': return 'REFUNDED';
+    case 'PROCESSING': return 'PROCESSING';
+    case 'FAILED':
+    case 'PROVIDER_ERROR': return 'NEEDS_SUPPORT';
+    default: return 'PENDING';
+  }
+}
+
+// Public customer DTO: never return supplier IDs, provider prices or internal review notes.
 function safePayment(row, includeCodes = false) {
   return {
     id: row.id,
@@ -92,18 +113,28 @@ function safePayment(row, includeCodes = false) {
     zoneId: row.zone_id,
     paymentMethod: row.payment_method,
     transferReference: row.transfer_reference,
-    payerPhone: row.payer_phone,
     salePrice: Number(row.sale_price),
     currency: row.currency,
-    paymentStatus: row.payment_status,
-    providerStatus: row.provider_status,
-    providerOrderId: row.provider_order_id,
+    paymentStatus: customerPaymentStatus(row),
+    deliveryStatus: customerDeliveryStatus(row),
     giftCardCodes: includeCodes ? (row.gift_card_codes || []) : undefined,
-    failureMessage: row.failure_message ? 'Estamos revisando el estado de esta recarga.' : null,
-    reviewNote: row.review_note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
+  };
+}
+
+// Internal fields are exposed only by endpoints protected with requireAdmin.
+function safeAdminPayment(row) {
+  return {
+    ...safePayment(row),
+    customerEmail: row.customer_email,
+    providerPrice: Number(row.provider_price),
+    providerStatus: row.provider_status,
+    providerOrderId: row.provider_order_id,
+    failureMessage: row.failure_message,
+    reviewNote: row.review_note,
+    clientReference: row.client_reference,
   };
 }
 
@@ -121,8 +152,15 @@ function requireAdmin(req, _res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nextlevel-api', time: new Date().toISOString() }));
 app.get('/api/config', (_req, res) => {
-  const payment = getCustomerPaymentConfig();
-  res.json({ brand: 'NextLevel', payment, markupPercent: markup, currency: payment.conversionRateConfigured ? 'CUP' : 'USD' });
+  const config = getCustomerPaymentConfig();
+  const payment = {
+    method: config.method,
+    label: config.label,
+    receiverNumber: config.receiverNumber,
+    automaticVerification: config.automaticVerification,
+    supportWhatsApp: config.supportWhatsApp,
+  };
+  res.json({ brand: 'NextLevel', payment, currency: config.currency });
 });
 
 app.post('/api/auth/register', async (req, res, next) => {
@@ -197,8 +235,23 @@ app.get('/api/products', async (req, res, next) => {
     if (game) products = products.filter(p => p.game.id.toLowerCase() === game || p.game.name.toLowerCase() === game);
     if (type) products = products.filter(p => p.type === type);
     if (search) products = products.filter(p => `${p.name} ${p.game.name} ${p.region}`.toLowerCase().includes(search));
+    const customerProducts = products.map(product => ({
+      productId: product.productId,
+      type: product.type,
+      name: product.name,
+      game: product.game,
+      region: product.region,
+      faceValue: product.faceValue,
+      sellPrice: product.sellPrice,
+      currency: product.currency,
+      available: product.available,
+      capabilities: {
+        requiresPlayerId: productNeedsPlayer(product),
+        requiresZoneId: productNeedsZone(product),
+      },
+    }));
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ products, markupPercent: markup, currency: 'USD', fetchedAt: new Date().toISOString() });
+    res.json({ products: customerProducts, fetchedAt: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
@@ -329,7 +382,7 @@ app.get('/api/admin/payments', requireAdmin, async (req, res, next) => {
       `SELECT p.*, u.email AS customer_email FROM payments p JOIN users u ON u.id=p.user_id
        WHERE p.payment_status=$1 ORDER BY p.created_at ASC LIMIT 200`, [status]
     );
-    res.json({ payments: result.rows.map(row => ({ ...safePayment(row), customerEmail: row.customer_email })) });
+    res.json({ payments: result.rows.map(safeAdminPayment) });
   } catch (error) { next(error); }
 });
 
@@ -339,7 +392,7 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
     const payment = result.rows[0];
     if (!payment) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'No se encontró ese pago.');
     if (payment.payment_status === 'REJECTED') throw new AppError(409, 'PAYMENT_ALREADY_REJECTED', 'El pago ya fue rechazado.');
-    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safePayment(payment) });
+    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safeAdminPayment(payment) });
 
     await query(
       `UPDATE payments SET payment_status='APPROVED', review_note=$1, updated_at=NOW() WHERE id=$2`,
@@ -359,13 +412,13 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
          WHERE id=$4 RETURNING *`,
         [order.id || null, order.status || 'PROCESSING', order.giftCard?.codes ? JSON.stringify(order.giftCard.codes) : null, payment.id]
       );
-      res.json({ payment: safePayment(updated.rows[0]) });
+      res.json({ payment: safeAdminPayment(updated.rows[0]) });
     } catch (providerError) {
       const updated = await query(
         `UPDATE payments SET provider_status='PROVIDER_ERROR', failure_message=$1, updated_at=NOW() WHERE id=$2 RETURNING *`,
         [providerError.message, payment.id]
       );
-      res.status(502).json({ payment: safePayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
+      res.status(502).json({ payment: safeAdminPayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
     }
   } catch (error) { next(error); }
 });
@@ -378,15 +431,25 @@ app.post('/api/admin/payments/:id/reject', requireAdmin, async (req, res, next) 
        WHERE id=$2 AND payment_status='PENDING_REVIEW' RETURNING *`, [reason, req.params.id]
     );
     if (!result.rows[0]) throw new AppError(409, 'PAYMENT_NOT_REVIEWABLE', 'El pago no existe o ya fue revisado.');
-    res.json({ payment: safePayment(result.rows[0]) });
+    res.json({ payment: safeAdminPayment(result.rows[0]) });
   } catch (error) { next(error); }
 });
 
 app.get('/api/orders', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
-      `SELECT id, product_name AS "productName", player_id AS "playerId", provider_status AS status,
-       sale_price AS "salePrice", currency, payment_status AS "paymentStatus", created_at AS "createdAt"
+      `SELECT id, product_name AS "productName", player_id AS "playerId",
+       CASE
+         WHEN payment_status='REJECTED' THEN 'REJECTED'
+         WHEN provider_status='COMPLETED' THEN 'COMPLETED'
+         WHEN provider_status='REFUNDED' THEN 'REFUNDED'
+         WHEN provider_status IN ('FAILED','PROVIDER_ERROR') THEN 'NEEDS_SUPPORT'
+         WHEN provider_status='PROCESSING' THEN 'PROCESSING'
+         ELSE 'PENDING'
+       END AS status,
+       sale_price AS "salePrice", currency,
+       CASE WHEN payment_status='PENDING_REVIEW' THEN 'PENDING' ELSE payment_status END AS "paymentStatus",
+       created_at AS "createdAt"
        FROM payments WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [req.user.id]
     );
     res.json({ orders: result.rows });
