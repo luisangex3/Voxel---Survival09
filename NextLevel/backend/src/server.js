@@ -13,6 +13,7 @@ import { signToken, requireAuth } from './auth.js';
 import { getProducts, validatePlayer, createProviderOrder, getProviderOrder } from './nextlevel.js';
 import { customerPrice } from './pricing.js';
 import { getCustomerPaymentConfig } from './payment-adapter.js';
+import { toCustomerProduct, toCustomerPayment, toAdminPayment } from './customer-views.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -81,62 +82,6 @@ function safeUser(user) {
   return { id: user.id, email: user.email, referralCode: user.referral_code, createdAt: user.created_at };
 }
 
-function customerPaymentStatus(row) {
-  const status = String(row.payment_status || '').toUpperCase();
-  if (status === 'PENDING_REVIEW') return 'PENDING';
-  if (status === 'APPROVED') return 'APPROVED';
-  if (status === 'REJECTED') return 'REJECTED';
-  return 'PENDING';
-}
-
-function customerDeliveryStatus(row) {
-  if (String(row.payment_status || '').toUpperCase() === 'REJECTED') return 'REJECTED';
-  switch (String(row.provider_status || '').toUpperCase()) {
-    case 'COMPLETED': return 'COMPLETED';
-    case 'REFUNDED': return 'REFUNDED';
-    case 'PROCESSING': return 'PROCESSING';
-    case 'FAILED':
-    case 'PROVIDER_ERROR': return 'NEEDS_SUPPORT';
-    default: return 'PENDING';
-  }
-}
-
-// Public customer DTO: never return supplier IDs, provider prices or internal review notes.
-function safePayment(row, includeCodes = false) {
-  return {
-    id: row.id,
-    productId: row.product_id,
-    productName: row.product_name,
-    productType: row.product_type,
-    gameName: row.game_name,
-    playerId: row.player_id,
-    zoneId: row.zone_id,
-    paymentMethod: row.payment_method,
-    transferReference: row.transfer_reference,
-    salePrice: Number(row.sale_price),
-    currency: row.currency,
-    paymentStatus: customerPaymentStatus(row),
-    deliveryStatus: customerDeliveryStatus(row),
-    giftCardCodes: includeCodes ? (row.gift_card_codes || []) : undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    completedAt: row.completed_at,
-  };
-}
-
-// Internal fields are exposed only by endpoints protected with requireAdmin.
-function safeAdminPayment(row) {
-  return {
-    ...safePayment(row),
-    customerEmail: row.customer_email,
-    providerPrice: Number(row.provider_price),
-    providerStatus: row.provider_status,
-    providerOrderId: row.provider_order_id,
-    failureMessage: row.failure_message,
-    reviewNote: row.review_note,
-    clientReference: row.client_reference,
-  };
-}
 
 function requireAdmin(req, _res, next) {
   const configured = process.env.ADMIN_API_KEY;
@@ -235,21 +180,7 @@ app.get('/api/products', async (req, res, next) => {
     if (game) products = products.filter(p => p.game.id.toLowerCase() === game || p.game.name.toLowerCase() === game);
     if (type) products = products.filter(p => p.type === type);
     if (search) products = products.filter(p => `${p.name} ${p.game.name} ${p.region}`.toLowerCase().includes(search));
-    const customerProducts = products.map(product => ({
-      productId: product.productId,
-      type: product.type,
-      name: product.name,
-      game: product.game,
-      region: product.region,
-      faceValue: product.faceValue,
-      sellPrice: product.sellPrice,
-      currency: product.currency,
-      available: product.available,
-      capabilities: {
-        requiresPlayerId: productNeedsPlayer(product),
-        requiresZoneId: productNeedsZone(product),
-      },
-    }));
+    const customerProducts = products.map(toCustomerProduct);
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ products: customerProducts, fetchedAt: new Date().toISOString() });
   } catch (error) { next(error); }
@@ -334,7 +265,7 @@ app.post('/api/payments', requireAuth, async (req, res, next) => {
        salePrice.amount, salePrice.currency, clientReference]
     );
     res.status(201).json({
-      payment: safePayment(created.rows[0]),
+      payment: toCustomerPayment(created.rows[0]),
       instructions: {
         method: paymentConfig.label,
         receiverNumber: paymentConfig.receiverNumber,
@@ -406,7 +337,7 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
     const payment = result.rows[0];
     if (!payment) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'No se encontró ese pago.');
     if (payment.payment_status === 'REJECTED') throw new AppError(409, 'PAYMENT_ALREADY_REJECTED', 'El pago ya fue rechazado.');
-    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safeAdminPayment(payment) });
+    if (payment.provider_status === 'COMPLETED') return res.json({ payment: toAdminPayment(payment) });
 
     await query(
       `UPDATE payments SET payment_status='APPROVED', review_note=$1, updated_at=NOW() WHERE id=$2`,
