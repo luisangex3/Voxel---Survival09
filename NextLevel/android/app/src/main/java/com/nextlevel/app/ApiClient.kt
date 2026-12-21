@@ -44,10 +44,12 @@ data class PlayerValidation(val status: String, val nickname: String?, val messa
 
 data class PaymentItem(
     val id: String,
+    val productId: String,
     val productName: String,
     val productType: String,
     val gameName: String,
     val playerId: String,
+    val zoneId: String,
     val transferReference: String,
     val salePrice: Double,
     val currency: String,
@@ -145,10 +147,12 @@ object ApiClient {
                 val p = array.getJSONObject(i)
                 add(PaymentItem(
                     id = p.optString("id"),
+                    productId = p.optString("productId", ""),
                     productName = p.optString("productName", "Producto"),
                     productType = p.optString("productType", "TOPUP"),
                     gameName = p.optString("gameName", ""),
                     playerId = p.optString("playerId", ""),
+                    zoneId = p.optString("zoneId", ""),
                     transferReference = p.optString("transferReference", ""),
                     salePrice = p.optDouble("salePrice", 0.0),
                     currency = p.optString("currency", "USD"),
