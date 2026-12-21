@@ -1,33 +1,27 @@
-# Voxel Survival09 — Aethermoor Android RPG
+# NextLevel — tienda de recargas
 
-Este repositorio contiene el código fuente completo de **Aethermoor 0.0.1**, importado como base editable para Android.
+Este repositorio reemplaza el proyecto anterior Voxel Survival. El nuevo producto es **NextLevel**, una app Android para comprar recargas y servicios digitales disponibles en el catálogo del proveedor Next Level API.
 
-- Motor: LibGDX
-- Lógica y cliente Android: Kotlin
-- Android mínimo: 11 (API 30)
-- Compilación: JDK 17 + Gradle 8.10.2 + Android SDK 35
-- Módulos: `android/app`, `android/game` y `android/core`
+## Funciones del proyecto
+- Catálogo dinámico: juegos, TOPUP y Gift Cards expuestos por la API.
+- Precios calculados en servidor: coste del proveedor + 10%.
+- Validación de Player ID cuando el producto la requiere.
+- Cuenta, perfil, historial de pagos, historial de entregas y referidos.
+- Soporte WhatsApp: +53 51110279.
+- Pago previsto: saldo móvil Cubacel.
+- Backend Node.js + PostgreSQL; las claves del proveedor no se guardan en la APK.
 
-## Abrir en Android Studio
+## Pagos Cubacel
+Los pagos se registran como pendientes de revisión manual. La API de revendedor Next Level descuenta Nxc del saldo del vendedor al crear una orden; no verifica por sí misma el saldo Cubacel que envía cada cliente. No activar ventas reales sin un mecanismo autorizado de verificación.
 
-Abre la carpeta `android/` como proyecto Gradle.
+## Configuración pendiente
+- `NEXTLEVEL_API_KEY` aprobada.
+- `NEXTLEVEL_WEBHOOK_SECRET`.
+- `CUBACEL_RECEIVER_NUMBER` (número receptor, separado del WhatsApp de soporte).
+- `NXC_TO_CUP_RATE` (conversión real definida para mostrar precios CUP).
+- `ADMIN_API_KEY`, base de datos y backend HTTPS.
 
-## Compilar
+El proyecto Android + backend completo se adjunta como `NextLevel_Proyecto.zip` en esta conversación. Descomprímelo en la raíz del repositorio para restaurar la estructura de fuentes `NextLevel/android` y `NextLevel/backend`.
 
-```bash
-cd android
-./gradlew :core:test
-./gradlew :app:assembleDebug
-```
-
-APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
-
-## APK desde GitHub
-
-El workflow Android CI de este repositorio compila el APK y lo publica como artefacto descargable desde **Actions**.
-
-## Procedencia y licencias
-
-Código fuente importado desde [pro gliodario/aethermoor](https://github.com/progliodario/aethermoor), commit `4b85dc4abfde4587976d5697cb1d90e91dcb849c`.
-
-El código se distribuye bajo GPL-3.0-or-later. La licencia CC BY-SA 4.0 del contenido figura en el repositorio original como propuesta pendiente de confirmación. Revisa `LICENSE-CONTENT.md` y `THIRD_PARTY_NOTICES.md` antes de redistribuir.
+## Compilación
+Tras colocar la carpeta `NextLevel` en la raíz, compila desde `NextLevel/android` con `./gradlew :app:assembleDebug` usando Java 17 y Android SDK 36.
