@@ -350,7 +350,7 @@ private fun HomeScreen(
                     Surface(color = Color(0x332FE0F6), shape = CircleShape) {
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Outlined.Bolt, null, tint = Cyan, modifier = Modifier.size(14.dp))
-                            Text("NEXTLEVEL STORE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                            Text("TIENDA NEXTLEVEL", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                         }
                     }
                     Text("Tu próxima\nvictoria empieza aquí.", color = TextMain, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold)
@@ -451,7 +451,7 @@ private fun ProductCard(product: GameProduct, onClick: () -> Unit) {
                 Text(product.gameName + if (product.region.isNotBlank()) "  •  ${product.region}" else "", color = TextMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (product.available) Green else Color(0xFFFF7777)))
-                    Text(if (product.type == "GIFT_CARD") "GIFT CARD DIGITAL" else if (product.available) "DISPONIBLE" else "AGOTADO", color = if (product.available) Green else Color(0xFFFF8888), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
+                    Text(if (product.type == "GIFT_CARD") "TARJETA DIGITAL" else if (product.available) "DISPONIBLE" else "AGOTADO", color = if (product.available) Green else Color(0xFFFF8888), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -933,7 +933,8 @@ private fun StatusPill(status: String) {
     val (label, color) = when (normalized) {
         "COMPLETED" -> "Completado" to Green
         "REFUNDED" -> "Reembolsado" to Color(0xFFFFA46C)
-        "REJECTED", "FAILED", "PROVIDER_ERROR", "NEEDS_SUPPORT" -> "Revisar" to Color(0xFFFF8888)
+        "REJECTED" -> "Rechazado" to Color(0xFFFF8888)
+        "FAILED", "PROVIDER_ERROR", "NEEDS_SUPPORT" -> "Contacta soporte" to Color(0xFFFF8888)
         "APPROVED" -> "Aprobado" to Green
         "PROCESSING" -> "Procesando" to Cyan
         "PENDING_REVIEW", "PENDING" -> "Pendiente" to Color(0xFFFFC46B)
