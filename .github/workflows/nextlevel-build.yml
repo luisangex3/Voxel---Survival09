@@ -5,6 +5,8 @@ on:
     branches: [main, nextlevel/ui-performance-firebase-foundation]
     paths:
       - 'NextLevel/android/**'
+      - 'NextLevel/backend/**'
+      - 'NextLevel/firestore.rules'
       - '.github/workflows/nextlevel-build.yml'
   workflow_dispatch:
 
