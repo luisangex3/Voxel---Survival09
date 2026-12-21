@@ -258,7 +258,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 MiniStat("${products.map { it.gameId }.distinct().size}", "Juegos", Icons.Outlined.SportsEsports, Modifier.weight(1f))
                 MiniStat("${products.size}", "Productos", Icons.Outlined.Inventory2, Modifier.weight(1f))
-                MiniStat("+10%", "Margen", Icons.Outlined.TrendingUp, Modifier.weight(1f))
+                MiniStat("Seguro", "Pago protegido", Icons.Outlined.Shield, Modifier.weight(1f))
             }
         }
         item {
@@ -291,7 +291,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Productos disponibles", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Precios con tu margen del 10% incluido", color = TextMuted, fontSize = 10.sp)
+                    Text("Consulta el precio final antes de solicitar tu recarga.", color = TextMuted, fontSize = 10.sp)
                 }
                 TextButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Actualizar", fontSize = 10.sp) }
             }
