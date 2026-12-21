@@ -33,6 +33,10 @@ jobs:
           test -d /tmp/NextLevel/backend
           cp -a /tmp/NextLevel/. .
           rm -rf .nextlevel-package /tmp/NextLevel /tmp/nextlevel-source.tar.gz /tmp/nextlevel-archive.txt
+          # The source archive has a separate convenience workflow. The active
+          # publish-and-build workflow is already installed through the GitHub API.
+          # Do not ask GITHUB_TOKEN to create another workflow (it lacks workflows scope).
+          rm -f .github/workflows/android-build.yml
           chmod +x android/gradlew
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
