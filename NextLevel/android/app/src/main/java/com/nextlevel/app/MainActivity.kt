@@ -560,10 +560,11 @@ private fun ProductCard(product: GameProduct, isFavorite: Boolean, onFavoriteCli
 @Composable
 private fun ProductDetailScreen(
     product: GameProduct, token: String?, paymentConfig: PaymentConfig,
+    initialPlayerId: String = "", initialZoneId: String = "",
     onBack: () -> Unit, onSupport: () -> Unit, onPaymentCreated: () -> Unit, onMessage: (String) -> Unit
 ) {
-    var playerId by remember { mutableStateOf("") }
-    var zoneId by remember { mutableStateOf("") }
+    var playerId by remember(product.productId, initialPlayerId) { mutableStateOf(initialPlayerId) }
+    var zoneId by remember(product.productId, initialZoneId) { mutableStateOf(initialZoneId) }
     var payerPhone by remember { mutableStateOf("") }
     var transferReference by remember { mutableStateOf("") }
     var validating by remember { mutableStateOf(false) }
@@ -603,6 +604,14 @@ private fun ProductDetailScreen(
 
         if (product.requiresPlayerId) {
             SectionHeading("Datos del jugador", "Comprueba la cuenta antes de pagar", Icons.Outlined.PersonSearch)
+            if (initialPlayerId.isNotBlank()) {
+                Surface(color = Panel2, shape = RoundedCornerShape(12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.History, null, tint = Cyan)
+                        Text("Recuperamos el ID de una compra anterior. Comprueba que sigue siendo correcto.", color = TextMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                    }
+                }
+            }
             OutlinedTextField(
                 value = playerId, onValueChange = { playerId = it.filter(Char::isDigit); validation = null; acceptUnverified = false },
                 modifier = Modifier.fillMaxWidth(), label = { Text("ID de jugador") }, placeholder = { Text("Introduce tu Player ID") },
@@ -759,7 +768,13 @@ private fun HelpScreen(onSupport: () -> Unit) {
 }
 
 @Composable
-private fun OrdersScreen(token: String?, signedIn: Boolean, onLogin: () -> Unit) {
+private fun OrdersScreen(
+    token: String?,
+    signedIn: Boolean,
+    products: List<GameProduct>,
+    onLogin: () -> Unit,
+    onRepeat: (PaymentItem) -> Unit
+) {
     var payments by remember { mutableStateOf<List<PaymentItem>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -787,7 +802,13 @@ private fun OrdersScreen(token: String?, signedIn: Boolean, onLogin: () -> Unit)
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val shown = if (selectedHistory == 0) payments else payments.filter { it.deliveryStatus != "PENDING" }
                     items(shown, key = { it.id }) { payment ->
-                        PaymentHistoryCard(payment, showPayment = selectedHistory == 0)
+                        val canRepeat = products.any { it.productId == payment.productId && it.available }
+                        PaymentHistoryCard(
+                            payment = payment,
+                            showPayment = selectedHistory == 0,
+                            canRepeat = canRepeat,
+                            onRepeat = { onRepeat(payment) }
+                        )
                     }
                 }
             }
@@ -797,7 +818,12 @@ private fun OrdersScreen(token: String?, signedIn: Boolean, onLogin: () -> Unit)
 }
 
 @Composable
-private fun PaymentHistoryCard(payment: PaymentItem, showPayment: Boolean) {
+private fun PaymentHistoryCard(
+    payment: PaymentItem,
+    showPayment: Boolean,
+    canRepeat: Boolean,
+    onRepeat: () -> Unit
+) {
     Surface(color = Panel, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, BorderBlue), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -830,6 +856,17 @@ private fun PaymentHistoryCard(payment: PaymentItem, showPayment: Boolean) {
                 }
             }
             Text(payment.createdAt.take(10).ifBlank { "Fecha pendiente" }, color = TextMuted, fontSize = 8.sp)
+            OutlinedButton(
+                onClick = onRepeat,
+                enabled = canRepeat,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan, disabledContentColor = TextMuted)
+            ) {
+                Icon(Icons.Outlined.Replay, null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(if (canRepeat) "Repetir compra" else "Producto no disponible")
+            }
         }
     }
 }
