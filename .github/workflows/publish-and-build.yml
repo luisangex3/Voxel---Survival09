@@ -5,47 +5,23 @@ on:
   push:
     branches: [main]
     paths:
-      - '.nextlevel-package/**'
+      - 'android/**'
+      - 'backend/**'
       - '.github/workflows/publish-and-build.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  reconstruct-and-build:
+  build:
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout source package
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: true
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
-      - name: Restore full NextLevel source tree
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat .nextlevel-package/part-*.b64 | base64 --decode > /tmp/nextlevel-source.tar.gz
-          tar -tzf /tmp/nextlevel-source.tar.gz > /tmp/nextlevel-archive.txt
-          grep -q '^NextLevel/android/' /tmp/nextlevel-archive.txt
-          grep -q '^NextLevel/backend/' /tmp/nextlevel-archive.txt
-          tar -xzf /tmp/nextlevel-source.tar.gz -C /tmp
-          test -d /tmp/NextLevel/android
-          test -d /tmp/NextLevel/backend
-          cp -a /tmp/NextLevel/. .
-          rm -rf .nextlevel-package /tmp/NextLevel /tmp/nextlevel-source.tar.gz /tmp/nextlevel-archive.txt
-          # The source archive contains a duplicate convenience workflow. The active
-          # publish-and-build workflow is already installed through the GitHub API.
-          rm -f .github/workflows/android-build.yml
-          chmod +x android/gradlew
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Add complete NextLevel Android and backend sources [skip ci]"
-            # A concurrent documentation/trigger commit may have landed since checkout.
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
+    steps:
+      - name: Checkout NextLevel
+        uses: actions/checkout@v4
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -59,8 +35,14 @@ jobs:
             android/build.gradle.kts
             android/app/build.gradle.kts
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --licenses < <(printf 'y\n%.0s' {1..50})
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build debug APK
         working-directory: android
