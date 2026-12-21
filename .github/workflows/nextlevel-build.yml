@@ -45,6 +45,15 @@ jobs:
           test -f NextLevel/android/app/build.gradle.kts
           test -f NextLevel/android/gradle/wrapper/gradle-wrapper.jar
           chmod +x NextLevel/android/gradlew
+          # Kotlin Gradle Plugin 2.5 rejects the legacy android.kotlinOptions DSL.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("NextLevel/android/app/build.gradle.kts")
+          source = path.read_text()
+          source = source.replace('    kotlinOptions { jvmTarget = "17" }', '')
+          source += '\n\nkotlin {\n    compilerOptions {\n        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget("17")\n    }\n}\n'
+          path.write_text(source)
+          PY
 
       - name: Build debug APK
         working-directory: NextLevel/android
