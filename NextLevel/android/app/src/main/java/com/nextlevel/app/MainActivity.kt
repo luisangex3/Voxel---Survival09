@@ -489,7 +489,7 @@ private fun FavoritesScreen(
                 fontSize = 10.sp
             )
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
@@ -731,7 +731,9 @@ private fun HelpScreen(onSupport: () -> Unit) {
         "¿Qué datos del juego debo compartir?" to "Solo los datos que la pantalla del producto solicite, como el ID de jugador o la zona. Nunca compartas tu contraseña.",
         "¿Qué significa «Pendiente»?" to "Hemos recibido tu solicitud, pero el pago todavía no está confirmado. Consulta Historial para revisar los cambios.",
         "¿Dónde encuentro mi código digital?" to "Cuando una Gift Card esté entregada, su código aparecerá en los detalles disponibles de tu historial.",
-        "¿Qué hago si me equivoqué en el ID?" to "Contacta con soporte cuanto antes y comparte la referencia de tu pedido. No envíes otra transferencia hasta recibir ayuda."
+        "¿Qué hago si me equivoqué en el ID?" to "Contacta con soporte cuanto antes y comparte la referencia de tu pedido. No envíes otra transferencia hasta recibir ayuda.",
+        "¿Cómo guardo mis productos favoritos?" to "Pulsa el corazón que aparece en una tarjeta de producto. Luego podrás encontrarlos en Favoritos desde el menú.",
+        "¿Puedo repetir una compra anterior?" to "Abre Historial y pulsa Repetir compra. Recuperaremos el ID y la zona de tu pedido anterior para que los compruebes antes de solicitar otra recarga."
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeading("Centro de ayuda", "Respuestas claras para comprar con tranquilidad", Icons.Outlined.HelpOutline)
