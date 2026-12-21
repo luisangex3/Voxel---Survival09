@@ -44,15 +44,17 @@ data class PlayerValidation(val status: String, val nickname: String?, val messa
 
 data class PaymentItem(
     val id: String,
+    val productId: String,
     val productName: String,
     val productType: String,
     val gameName: String,
     val playerId: String,
+    val zoneId: String,
     val transferReference: String,
     val salePrice: Double,
     val currency: String,
     val paymentStatus: String,
-    val providerStatus: String,
+    val deliveryStatus: String,
     val createdAt: String,
     val giftCardCodes: List<String>
 )
@@ -145,15 +147,17 @@ object ApiClient {
                 val p = array.getJSONObject(i)
                 add(PaymentItem(
                     id = p.optString("id"),
+                    productId = p.optString("productId", ""),
                     productName = p.optString("productName", "Producto"),
                     productType = p.optString("productType", "TOPUP"),
                     gameName = p.optString("gameName", ""),
                     playerId = p.optString("playerId", ""),
+                    zoneId = p.optString("zoneId", ""),
                     transferReference = p.optString("transferReference", ""),
                     salePrice = p.optDouble("salePrice", 0.0),
                     currency = p.optString("currency", "USD"),
                     paymentStatus = p.optString("paymentStatus", "PENDING_REVIEW"),
-                    providerStatus = p.optString("providerStatus", "NOT_CREATED"),
+                    deliveryStatus = p.optString("deliveryStatus", "PENDING"),
                     createdAt = p.optString("createdAt", ""),
                     giftCardCodes = buildList {
                         val codes = p.optJSONArray("giftCardCodes")
@@ -183,7 +187,7 @@ object ApiClient {
     }
 
     private fun request(method: String, path: String, body: JSONObject? = null, token: String? = null): JSONObject {
-        if (baseUrl.contains("TU-DOMINIO")) error("Configura API_BASE_URL en app/build.gradle.kts")
+        if (baseUrl.contains("TU-DOMINIO")) error("La tienda todavía no está disponible. Contacta con soporte.")
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000

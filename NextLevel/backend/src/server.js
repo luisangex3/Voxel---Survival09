@@ -13,6 +13,7 @@ import { signToken, requireAuth } from './auth.js';
 import { getProducts, validatePlayer, createProviderOrder, getProviderOrder } from './nextlevel.js';
 import { customerPrice } from './pricing.js';
 import { getCustomerPaymentConfig } from './payment-adapter.js';
+import { toCustomerProduct, toCustomerPayment, toAdminPayment } from './customer-views.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -22,13 +23,21 @@ app.use('/api', express.json({ limit: '32kb' }));
 app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }));
 
 let productCache = { expiresAt: 0, products: [] };
-const markup = Number(process.env.SELL_MARKUP_PERCENT ?? 10);
+const markupRaw = process.env.SELL_MARKUP_PERCENT;
+const markup = Number(markupRaw);
+const markupConfigured = typeof markupRaw === 'string'
+  && markupRaw.trim() !== ''
+  && Number.isFinite(markup)
+  && markup >= 0;
 
 function makeReferralCode() {
   return crypto.randomBytes(5).toString('hex').toUpperCase();
 }
 
 function saleAmount(providerPrice) {
+  if (!markupConfigured) {
+    throw new AppError(503, 'STORE_NOT_CONFIGURED', 'No podemos mostrar precios ni recibir pedidos ahora. Contacta con soporte.');
+  }
   const usd = customerPrice(providerPrice, markup);
   const rate = Number(process.env.NXC_TO_CUP_RATE || 0);
   if (Number.isFinite(rate) && rate > 0) {
@@ -81,31 +90,6 @@ function safeUser(user) {
   return { id: user.id, email: user.email, referralCode: user.referral_code, createdAt: user.created_at };
 }
 
-function safePayment(row, includeCodes = false) {
-  return {
-    id: row.id,
-    productId: row.product_id,
-    productName: row.product_name,
-    productType: row.product_type,
-    gameName: row.game_name,
-    playerId: row.player_id,
-    zoneId: row.zone_id,
-    paymentMethod: row.payment_method,
-    transferReference: row.transfer_reference,
-    payerPhone: row.payer_phone,
-    salePrice: Number(row.sale_price),
-    currency: row.currency,
-    paymentStatus: row.payment_status,
-    providerStatus: row.provider_status,
-    providerOrderId: row.provider_order_id,
-    giftCardCodes: includeCodes ? (row.gift_card_codes || []) : undefined,
-    failureMessage: row.failure_message ? 'Estamos revisando el estado de esta recarga.' : null,
-    reviewNote: row.review_note,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    completedAt: row.completed_at,
-  };
-}
 
 function requireAdmin(req, _res, next) {
   const configured = process.env.ADMIN_API_KEY;
@@ -121,8 +105,15 @@ function requireAdmin(req, _res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nextlevel-api', time: new Date().toISOString() }));
 app.get('/api/config', (_req, res) => {
-  const payment = getCustomerPaymentConfig();
-  res.json({ brand: 'NextLevel', payment, markupPercent: markup, currency: payment.conversionRateConfigured ? 'CUP' : 'USD' });
+  const config = getCustomerPaymentConfig();
+  const payment = {
+    method: config.method,
+    label: config.label,
+    receiverNumber: config.receiverNumber,
+    automaticVerification: config.automaticVerification,
+    supportWhatsApp: config.supportWhatsApp,
+  };
+  res.json({ brand: 'NextLevel', payment, currency: config.currency });
 });
 
 app.post('/api/auth/register', async (req, res, next) => {
@@ -197,8 +188,9 @@ app.get('/api/products', async (req, res, next) => {
     if (game) products = products.filter(p => p.game.id.toLowerCase() === game || p.game.name.toLowerCase() === game);
     if (type) products = products.filter(p => p.type === type);
     if (search) products = products.filter(p => `${p.name} ${p.game.name} ${p.region}`.toLowerCase().includes(search));
+    const customerProducts = products.map(toCustomerProduct);
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ products, markupPercent: markup, currency: 'USD', fetchedAt: new Date().toISOString() });
+    res.json({ products: customerProducts, fetchedAt: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
@@ -215,7 +207,21 @@ app.post('/api/player/validate', requireAuth, async (req, res, next) => {
     if (!productNeedsPlayer(product)) throw new AppError(400, 'PLAYER_ID_NOT_REQUIRED', 'Este producto no necesita ID de jugador.');
     if (productNeedsZone(product) && !input.zoneId) throw new AppError(422, 'ZONE_ID_REQUIRED', 'Este producto necesita zona o servidor.');
     const result = await validatePlayer(input);
-    res.json({ valid: result.verification?.status === 'VALID', verification: result.verification, player: result.player || null });
+    const rawStatus = String(result.verification?.status || '').toUpperCase();
+    const status = ['VALID', 'INVALID'].includes(rawStatus) ? rawStatus : 'UNAVAILABLE';
+    const message = status === 'VALID'
+      ? 'El ID del jugador fue verificado.'
+      : status === 'INVALID'
+        ? 'No encontramos ese jugador. Revisa el ID y la zona.'
+        : 'No pudimos verificarlo ahora. Comprueba los datos o inténtalo más tarde.';
+    const nickname = typeof result.player?.nickname === 'string'
+      ? result.player.nickname.slice(0, 80)
+      : null;
+    res.json({
+      valid: status === 'VALID',
+      verification: { status, message },
+      player: nickname ? { nickname } : null,
+    });
   } catch (error) { next(error); }
 });
 
@@ -233,7 +239,7 @@ app.post('/api/payments', requireAuth, async (req, res, next) => {
     }).parse(req.body);
     const paymentConfig = getCustomerPaymentConfig();
     if (!paymentConfig.receiverNumber) throw new AppError(503, 'PAYMENT_DESTINATION_NOT_CONFIGURED', 'El número receptor de saldo todavía no está configurado. Contacta con soporte.');
-    if (!paymentConfig.conversionRateConfigured) throw new AppError(503, 'PRICE_CONVERSION_NOT_CONFIGURED', 'Todavía falta configurar la conversión del precio Nxc a saldo Cubacel. Contacta con soporte.');
+    if (!paymentConfig.conversionRateConfigured) throw new AppError(503, 'PAYMENT_METHOD_UNAVAILABLE', 'No podemos aceptar pagos con este método ahora. Contacta con soporte.');
 
     const products = await getCachedProducts();
     const product = products.find(p => p.productId === input.productId && p.available);
@@ -267,7 +273,7 @@ app.post('/api/payments', requireAuth, async (req, res, next) => {
        salePrice.amount, salePrice.currency, clientReference]
     );
     res.status(201).json({
-      payment: safePayment(created.rows[0]),
+      payment: toCustomerPayment(created.rows[0]),
       instructions: {
         method: paymentConfig.label,
         receiverNumber: paymentConfig.receiverNumber,
@@ -297,7 +303,7 @@ app.get('/api/payments', requireAuth, async (req, res, next) => {
           console.warn('[NextLevel] No se pudieron recuperar los códigos de Gift Card:', error.message);
         }
       }
-      rows.push(safePayment(row, true));
+      rows.push(toCustomerPayment(row, true));
     }
     res.json({ payments: rows });
   } catch (error) { next(error); }
@@ -316,7 +322,7 @@ app.get('/api/payments/:id', requireAuth, async (req, res, next) => {
       result = await query('SELECT * FROM payments WHERE id=$1 AND user_id=$2', [row.id, req.user.id]);
       row = result.rows[0];
     }
-    res.json({ payment: safePayment(row, true) });
+    res.json({ payment: toCustomerPayment(row, true) });
   } catch (error) { next(error); }
 });
 
@@ -329,7 +335,7 @@ app.get('/api/admin/payments', requireAdmin, async (req, res, next) => {
       `SELECT p.*, u.email AS customer_email FROM payments p JOIN users u ON u.id=p.user_id
        WHERE p.payment_status=$1 ORDER BY p.created_at ASC LIMIT 200`, [status]
     );
-    res.json({ payments: result.rows.map(row => ({ ...safePayment(row), customerEmail: row.customer_email })) });
+    res.json({ payments: result.rows.map(toAdminPayment) });
   } catch (error) { next(error); }
 });
 
@@ -339,7 +345,7 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
     const payment = result.rows[0];
     if (!payment) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'No se encontró ese pago.');
     if (payment.payment_status === 'REJECTED') throw new AppError(409, 'PAYMENT_ALREADY_REJECTED', 'El pago ya fue rechazado.');
-    if (payment.provider_status === 'COMPLETED') return res.json({ payment: safePayment(payment) });
+    if (payment.provider_status === 'COMPLETED') return res.json({ payment: toAdminPayment(payment) });
 
     await query(
       `UPDATE payments SET payment_status='APPROVED', review_note=$1, updated_at=NOW() WHERE id=$2`,
@@ -359,13 +365,13 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
          WHERE id=$4 RETURNING *`,
         [order.id || null, order.status || 'PROCESSING', order.giftCard?.codes ? JSON.stringify(order.giftCard.codes) : null, payment.id]
       );
-      res.json({ payment: safePayment(updated.rows[0]) });
+      res.json({ payment: toAdminPayment(updated.rows[0]) });
     } catch (providerError) {
       const updated = await query(
         `UPDATE payments SET provider_status='PROVIDER_ERROR', failure_message=$1, updated_at=NOW() WHERE id=$2 RETURNING *`,
         [providerError.message, payment.id]
       );
-      res.status(502).json({ payment: safePayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
+      res.status(502).json({ payment: toAdminPayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
     }
   } catch (error) { next(error); }
 });
@@ -378,15 +384,25 @@ app.post('/api/admin/payments/:id/reject', requireAdmin, async (req, res, next) 
        WHERE id=$2 AND payment_status='PENDING_REVIEW' RETURNING *`, [reason, req.params.id]
     );
     if (!result.rows[0]) throw new AppError(409, 'PAYMENT_NOT_REVIEWABLE', 'El pago no existe o ya fue revisado.');
-    res.json({ payment: safePayment(result.rows[0]) });
+    res.json({ payment: toAdminPayment(result.rows[0]) });
   } catch (error) { next(error); }
 });
 
 app.get('/api/orders', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
-      `SELECT id, product_name AS "productName", player_id AS "playerId", provider_status AS status,
-       sale_price AS "salePrice", currency, payment_status AS "paymentStatus", created_at AS "createdAt"
+      `SELECT id, product_name AS "productName", player_id AS "playerId",
+       CASE
+         WHEN payment_status='REJECTED' THEN 'REJECTED'
+         WHEN provider_status='COMPLETED' THEN 'COMPLETED'
+         WHEN provider_status='REFUNDED' THEN 'REFUNDED'
+         WHEN provider_status IN ('FAILED','PROVIDER_ERROR') THEN 'NEEDS_SUPPORT'
+         WHEN provider_status='PROCESSING' THEN 'PROCESSING'
+         ELSE 'PENDING'
+       END AS status,
+       sale_price AS "salePrice", currency,
+       CASE WHEN payment_status='PENDING_REVIEW' THEN 'PENDING' ELSE payment_status END AS "paymentStatus",
+       created_at AS "createdAt"
        FROM payments WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [req.user.id]
     );
     res.json({ orders: result.rows });

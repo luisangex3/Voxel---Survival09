@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 
-export function customerPrice(providerPrice, markupPercent = 10) {
+export function customerPrice(providerPrice, markupPercent) {
   if (!Number.isFinite(Number(providerPrice)) || Number(providerPrice) < 0) {
     throw new TypeError('El precio del proveedor debe ser un número no negativo.');
   }
