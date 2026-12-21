@@ -2,7 +2,7 @@ name: NextLevel Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, nextlevel/ui-performance-firebase-foundation]
     paths:
       - 'NextLevel/android/**'
       - '.github/workflows/nextlevel-build.yml'
