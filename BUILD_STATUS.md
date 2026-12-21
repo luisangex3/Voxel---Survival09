@@ -1,7 +1,5 @@
 # Estado de NextLevel
 
-<summary></summary>
-
 ## Android APK
 
 - Resultado: **BUILD SUCCESSFUL** en GitHub Actions.
