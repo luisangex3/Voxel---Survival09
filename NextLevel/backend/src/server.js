@@ -295,7 +295,7 @@ app.get('/api/payments', requireAuth, async (req, res, next) => {
           console.warn('[NextLevel] No se pudieron recuperar los códigos de Gift Card:', error.message);
         }
       }
-      rows.push(safePayment(row, true));
+      rows.push(toCustomerPayment(row, true));
     }
     res.json({ payments: rows });
   } catch (error) { next(error); }
@@ -314,7 +314,7 @@ app.get('/api/payments/:id', requireAuth, async (req, res, next) => {
       result = await query('SELECT * FROM payments WHERE id=$1 AND user_id=$2', [row.id, req.user.id]);
       row = result.rows[0];
     }
-    res.json({ payment: safePayment(row, true) });
+    res.json({ payment: toCustomerPayment(row, true) });
   } catch (error) { next(error); }
 });
 
@@ -357,13 +357,13 @@ app.post('/api/admin/payments/:id/approve', requireAdmin, async (req, res, next)
          WHERE id=$4 RETURNING *`,
         [order.id || null, order.status || 'PROCESSING', order.giftCard?.codes ? JSON.stringify(order.giftCard.codes) : null, payment.id]
       );
-      res.json({ payment: safeAdminPayment(updated.rows[0]) });
+      res.json({ payment: toAdminPayment(updated.rows[0]) });
     } catch (providerError) {
       const updated = await query(
         `UPDATE payments SET provider_status='PROVIDER_ERROR', failure_message=$1, updated_at=NOW() WHERE id=$2 RETURNING *`,
         [providerError.message, payment.id]
       );
-      res.status(502).json({ payment: safeAdminPayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
+      res.status(502).json({ payment: toAdminPayment(updated.rows[0]), error: { code: 'PROVIDER_ERROR', message: 'Pago aprobado; la recarga necesita reintento técnico. Repite la aprobación con la misma referencia.' } });
     }
   } catch (error) { next(error); }
 });
@@ -376,7 +376,7 @@ app.post('/api/admin/payments/:id/reject', requireAdmin, async (req, res, next) 
        WHERE id=$2 AND payment_status='PENDING_REVIEW' RETURNING *`, [reason, req.params.id]
     );
     if (!result.rows[0]) throw new AppError(409, 'PAYMENT_NOT_REVIEWABLE', 'El pago no existe o ya fue revisado.');
-    res.json({ payment: safeAdminPayment(result.rows[0]) });
+    res.json({ payment: toAdminPayment(result.rows[0]) });
   } catch (error) { next(error); }
 });
 
