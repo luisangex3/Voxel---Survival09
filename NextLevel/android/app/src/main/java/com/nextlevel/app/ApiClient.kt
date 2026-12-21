@@ -183,7 +183,7 @@ object ApiClient {
     }
 
     private fun request(method: String, path: String, body: JSONObject? = null, token: String? = null): JSONObject {
-        if (baseUrl.contains("TU-DOMINIO")) error("Configura API_BASE_URL en app/build.gradle.kts")
+        if (baseUrl.contains("TU-DOMINIO")) error("La tienda todavía no está disponible. Contacta con soporte.")
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000
