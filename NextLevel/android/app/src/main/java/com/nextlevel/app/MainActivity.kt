@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Historial"), REFERRALS("Referidos"), PROFILE("Perfil") }
+private enum class MainTab(val label: String) { HOME("Tienda"), ORDERS("Historial"), REFERRALS("Referidos"), HELP("Ayuda"), PROFILE("Perfil") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,9 +100,9 @@ private fun NextLevelApp(session: SessionStore) {
             loadingProducts = true
             try {
                 products = ApiClient.getProducts()
-                catalogueError = if (products.isEmpty()) "Tu cuenta de proveedor no tiene productos disponibles ahora." else null
+                catalogueError = if (products.isEmpty()) "La tienda no tiene productos disponibles ahora." else null
             } catch (e: Exception) {
-                catalogueError = e.message ?: "No se pudo cargar el catálogo oficial."
+                catalogueError = "No pudimos actualizar los productos. Comprueba tu conexión e inténtalo de nuevo."
             } finally { loadingProducts = false }
         }
     }
@@ -182,6 +182,7 @@ private fun NextLevelApp(session: SessionStore) {
                                         MainTab.HOME -> Icons.Outlined.Storefront
                                         MainTab.ORDERS -> Icons.Outlined.ReceiptLong
                                         MainTab.REFERRALS -> Icons.Outlined.CardGiftcard
+                                        MainTab.HELP -> Icons.Outlined.HelpOutline
                                         MainTab.PROFILE -> Icons.Outlined.AccountCircle
                                     },
                                     contentDescription = tab.label
@@ -287,6 +288,7 @@ private fun NextLevelApp(session: SessionStore) {
                             )
                             MainTab.ORDERS -> OrdersScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE })
                             MainTab.REFERRALS -> ReferralsScreen(session.token(), signedIn, onLogin = { selectedTab = MainTab.PROFILE }, onMessage = { toastMessage = it })
+                            MainTab.HELP -> HelpScreen(onSupport = { openSupport(context) { toastMessage = it } })
                             MainTab.PROFILE -> ProfileScreen(
                                 session = session, signedIn = signedIn,
                                 onSignedIn = { signedIn = true; toastMessage = "Sesión iniciada correctamente." },
@@ -355,7 +357,7 @@ private fun HomeScreen(
                     Text("Recargas, monedas y tarjetas digitales para tus juegos favoritos.", color = Color(0xFFD5E9FF), fontSize = 10.sp, lineHeight = 15.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Outlined.Verified, null, tint = Green, modifier = Modifier.size(14.dp))
-                        Text("Catálogo oficial actualizado", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Atención para tus juegos favoritos", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -364,7 +366,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 MiniStat("${products.map { it.gameId }.distinct().size}", "Juegos", Icons.Outlined.SportsEsports, Modifier.weight(1f))
                 MiniStat("${products.size}", "Productos", Icons.Outlined.Inventory2, Modifier.weight(1f))
-                MiniStat("Seguro", "Pago protegido", Icons.Outlined.Shield, Modifier.weight(1f))
+                MiniStat("Ayuda", "Soporte", Icons.Outlined.SupportAgent, Modifier.weight(1f))
             }
         }
         item {
@@ -407,7 +409,7 @@ private fun HomeScreen(
         } else if (filtered.isEmpty()) {
             item { EmptyState("No encontramos productos", error ?: "Prueba otra búsqueda o actualiza el catálogo.", Icons.Outlined.Search, "Actualizar catálogo", onRefresh) }
         } else {
-            items(filtered, key = { it.productId }) { product ->
+            items(filtered, key = { it.productId }, contentType = { "product" }) { product ->
                 ProductCard(product) { onProduct(product) }
             }
         }
@@ -423,26 +425,17 @@ private fun HomeScreen(
                 }
             }
         }
-        item { Text("Los productos, disponibilidad y precio base proceden del catálogo oficial del proveedor. La compra se confirma después de revisar el pago.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp) }
+        item { Text("La disponibilidad puede cambiar. Revisa el ID del jugador y el importe antes de enviar tu solicitud. La entrega comienza cuando se confirma el pago.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp) }
     }
 }
 
 @Composable
 private fun ProductCard(product: GameProduct, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scaleValue by animateFloatAsState(
-        targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = tween(130, easing = FastOutSlowInEasing),
-        label = "product-card-press"
-    )
     Surface(
         color = Panel,
-        shape = RoundedCornerShape(21.dp),
-        border = BorderStroke(1.dp, if (pressed) Color(0xFF3988D8) else BorderBlue),
-        modifier = Modifier.fillMaxWidth().scale(scaleValue)
-            .shadow(if (pressed) 2.dp else 7.dp, RoundedCornerShape(21.dp), ambientColor = Color(0x33000000), spotColor = Color(0x33000000))
-            .clickable(interactionSource = interaction, indication = null, enabled = product.available, onClick = onClick)
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderBlue),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = product.available, onClick = onClick)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
@@ -508,7 +501,7 @@ private fun ProductDetailScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("PRECIO FINAL", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("Incluye 10% de margen", color = TextMuted, fontSize = 9.sp)
+                        Text("El importe que ves es el total de tu compra.", color = TextMuted, fontSize = 9.sp)
                     }
                     Text(formatPrice(product.sellPrice, product.currency), color = Cyan, fontWeight = FontWeight.Black, fontSize = 23.sp)
                 }
@@ -622,8 +615,53 @@ private fun ProductDetailScreen(
                 }
             }
         )
-        Text("La solicitud no envía diamantes automáticamente. El equipo verifica la transferencia y entonces autoriza la compra al proveedor. Nunca pediremos tu contraseña del juego.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
+        Text("Tu recarga se procesa después de confirmar el pago. Nunca compartas la contraseña de tu juego; solo solicitamos los datos necesarios para entregar el producto.", color = TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun HelpScreen(onSupport: () -> Unit) {
+    var expanded by remember { mutableIntStateOf(0) }
+    val questions = listOf(
+        "¿Cómo solicito una recarga?" to "Elige el juego y el producto, introduce el ID solicitado, revisa el precio final y sigue las instrucciones de pago.",
+        "¿Cuándo se entrega mi compra?" to "Primero verificamos el pago. Después podrás seguir el estado desde Historial. El tiempo puede variar según el producto y la disponibilidad.",
+        "¿Qué datos del juego debo compartir?" to "Solo los datos que la pantalla del producto solicite, como el ID de jugador o la zona. Nunca compartas tu contraseña.",
+        "¿Qué significa «Pendiente»?" to "Hemos recibido tu solicitud, pero el pago todavía no está confirmado. Consulta Historial para revisar los cambios.",
+        "¿Dónde encuentro mi código digital?" to "Cuando una Gift Card esté entregada, su código aparecerá en los detalles disponibles de tu historial.",
+        "¿Qué hago si me equivoqué en el ID?" to "Contacta con soporte cuanto antes y comparte la referencia de tu pedido. No envíes otra transferencia hasta recibir ayuda."
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeading("Centro de ayuda", "Respuestas claras para comprar con tranquilidad", Icons.Outlined.HelpOutline)
+        Surface(color = Panel2, shape = RoundedCornerShape(17.dp)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Info, null, tint = Cyan, modifier = Modifier.size(23.dp))
+                Text("Las solicitudes se procesan después de confirmar el pago. Revisa siempre el precio y los datos antes de continuar.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+        Text("PREGUNTAS FRECUENTES", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        questions.forEachIndexed { index, pair ->
+            Surface(color = Panel, shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, BorderBlue),
+                modifier = Modifier.fillMaxWidth().clickable { expanded = if (expanded == index) -1 else index }) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(pair.first, color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(if (expanded == index) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = Cyan)
+                    }
+                    if (expanded == index) Text(pair.second, color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+            }
+        }
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, BorderBlue)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.SupportAgent, null, tint = Cyan)
+                    Text("¿Necesitas ayuda personal?", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Nuestro equipo puede ayudarte con una solicitud o un pago.", color = TextMuted, fontSize = 10.sp)
+                GradientActionButton("Contactar soporte", Icons.Outlined.Chat, onClick = onSupport)
+            }
+        }
     }
 }
 
@@ -743,7 +781,7 @@ private fun ReferralsScreen(token: String?, signedIn: Boolean, onLogin: () -> Un
             Surface(color = Panel2, shape = RoundedCornerShape(15.dp)) {
                 Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Info, null, tint = Cyan)
-                    Text("El programa registra tus referidos. Las recompensas se activarán cuando se defina una comisión sostenible y sus condiciones antifraude.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                    Text("Comparte tu código de invitación. Cuando haya beneficios disponibles, encontrarás aquí sus condiciones.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
             error?.let { Text(it, color = Color(0xFFFFA0A0), fontSize = 10.sp) }
