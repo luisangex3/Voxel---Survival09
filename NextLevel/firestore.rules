@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A signed-in customer can access only their own non-sensitive profile.
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'locale',
+          'preferences',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == userId;
+
+      // Account deletion and sensitive changes must go through a trusted flow.
+      allow delete: if false;
+    }
+
+    // Payments, orders, supplier records and admin data stay server-owned.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
