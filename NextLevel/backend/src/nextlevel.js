@@ -4,7 +4,7 @@ const API_BASE = (process.env.NEXTLEVEL_API_BASE || 'https://oficialnextlevel.co
 
 export async function nextLevelRequest(path, { method = 'GET', body } = {}) {
   const key = process.env.NEXTLEVEL_API_KEY;
-  if (!key) throw new AppError(503, 'NEXTLEVEL_API_NOT_CONFIGURED', 'La API de Next Level aún no está configurada en el servidor.');
+  if (!key) throw new AppError(503, 'SERVICE_UNAVAILABLE', 'El servicio no está disponible ahora. Contacta con soporte.');
 
   const response = await fetch(`${API_BASE}${path}`, {
     method,
@@ -19,10 +19,10 @@ export async function nextLevelRequest(path, { method = 'GET', body } = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const code = data?.error?.code || 'NEXTLEVEL_REQUEST_FAILED';
-    const message = data?.error?.message || `El proveedor respondió HTTP ${response.status}.`;
+    // Keep supplier response codes and diagnostics inside server logs only.
+    console.error('[NextLevel upstream]', response.status, data?.error?.code || 'UPSTREAM_ERROR');
     const status = response.status >= 500 ? 502 : response.status;
-    throw new AppError(status, code, message);
+    throw new AppError(status, 'UPSTREAM_REQUEST_FAILED', 'No pudimos completar la solicitud. Revisa los datos o contacta con soporte.');
   }
   return data;
 }

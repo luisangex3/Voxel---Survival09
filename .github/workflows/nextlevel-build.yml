@@ -2,9 +2,11 @@ name: NextLevel Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, nextlevel/ui-performance-firebase-foundation]
     paths:
       - 'NextLevel/android/**'
+      - 'NextLevel/backend/**'
+      - 'NextLevel/firestore.rules'
       - '.github/workflows/nextlevel-build.yml'
   workflow_dispatch:
 
@@ -19,6 +21,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        working-directory: NextLevel/backend
+        run: npm install --no-audit --no-fund
+
+      - name: Verify backend syntax and customer data boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check NextLevel/backend/src/server.js
+          node --check NextLevel/backend/src/customer-views.js
+          node --check NextLevel/backend/src/nextlevel.js
+          npm --prefix NextLevel/backend test
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -58,6 +78,7 @@ jobs:
           test -f NextLevel/android/gradle/wrapper/gradle-wrapper.jar
           chmod +x NextLevel/android/gradlew
 
+      # Rebuild the APK after customer-facing Android UI changes.
       - name: Build debug APK
         working-directory: NextLevel/android
         shell: bash

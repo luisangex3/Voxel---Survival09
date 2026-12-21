@@ -12,8 +12,8 @@ android {
         applicationId = "com.nextlevel.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "API_BASE_URL", "\"https://TU-DOMINIO/\"")
         buildConfigField("String", "WHATSAPP_NUMBER", "\"5351110279\"")
