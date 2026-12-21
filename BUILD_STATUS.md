@@ -1,30 +1,33 @@
-# Build status — NextLevel
+# Estado de NextLevel
 
-- Android: Kotlin + Jetpack Compose, catálogo dinámico de juegos/recargas/Gift Cards, búsqueda y filtros.
-- Identidad visual: azul marino, azul eléctrico y cian; navegación Tienda / Historial / Referidos / Perfil.
-- Número Cubacel receptor y WhatsApp de soporte (el mismo): +53 51110279.
-- Backend: Node.js + PostgreSQL, API Key Next Level solo del lado servidor.
-- Pricing: 10% sobre el precio del proveedor; se convierte a CUP únicamente cuando se define `NXC_TO_CUP_RATE`.
-- Pago: solicitudes por saldo Cubacel, pendientes de revisión manual; la compra Next Level se realiza tras aprobación administrativa.
-- Historial: historial del pago y estado separado de la recarga; códigos de Gift Cards disponibles al completarse.
+<summary></summary>
 
-## Pendiente para producción
+## Android APK
 
-1. Configurar `API_BASE_URL` con backend HTTPS.
-2. Configurar clave API, saldo Nxc, webhook secret y acceso revendedor aprobado.
-3. Definir una tasa real `NXC_TO_CUP_RATE` para convertir el precio Nxc/USD a saldo CUP.
-4. Configurar `ADMIN_API_KEY` y operar la revisión de transferencias.
-5. Sustituir revisión manual por integración ETECSA/partner autorizada si se obtiene un API de verificación.
-6. Incorporar el proyecto fuente al repositorio y ejecutar Android Build en GitHub Actions; probar en dispositivo físico.
+- Resultado: **BUILD SUCCESSFUL** en GitHub Actions.
+- Ejecución: [#50704803169](https://github.com/luisangex3/Voxel---Survival09/actions/runs/50704803169).
+- Commit compilado: `15faf24c3485470accd724552fb15fd2ab481c82`.
+- Artefacto: `NextLevel-debug-apk` (contiene `app-debug.apk`).
+- Tamaño del APK: 19,795,439 bytes (aprox. 19 MB).
+- SHA-256 del APK: `d1e961c6fdde78b561f6d264f6f19ecac5da879e85cc754d2c357f6d46a4cbc9`.
+- La salida se verificó como paquete Android y superó la comprobación de integridad ZIP.
 
-No se ha generado un APK firmado de producción ni se han configurado claves reales.
+## Configuración incluida
 
+- Kotlin + Jetpack Compose, Android SDK 36 y JDK 17.
+- Catálogo dinámico de juegos, recargas y Gift Cards que la API habilite para la cuenta revendedora.
+- Margen de venta del 10% sobre el precio del proveedor.
+- Registro/inicio de sesión, perfil, historial y referencias.
+- Número de recepción Cubacel y soporte WhatsApp: +53 51110279.
+- Backend Node.js + PostgreSQL; API Key del proveedor solo en servidor.
+- Dependencias Maven resueltas mediante espejo de Maven Central.
 
-## Revisión 2026-12-20
+## Pendiente antes de producción
 
-- Número receptor Cubacel y WhatsApp configurados al mismo +53 51110279.
-- UI refinada: hero animado, transiciones, tarjetas con escala al pulsar, botones principales degradados, iconos Material profesionales y número receptor copiable.
-- Mensaje del comprobante actualizado: código/detalle del SMS de confirmación.
-- Pruebas de sintaxis `node --check` completadas para los archivos JS del backend.
-- Intento de compilación `./gradlew :app:assembleDebug`: bloqueado porque el entorno no resuelve `services.gradle.org` y no tiene Android SDK/Build Tools. No se generó APK en esta sesión.
-- El precio en saldo Cubacel necesita la tasa `NXC_TO_CUP_RATE` real definida por el propietario; no se inventó una conversión.
+1. Configurar una URL HTTPS real en `API_BASE_URL`.
+2. Configurar secretos reales del backend y la API Key de Next Level.
+3. Definir la tasa real `NXC_TO_CUP_RATE`; no usar una conversión supuesta.
+4. Verificar manualmente los pagos Cubacel hasta disponer de una integración autorizada de confirmación.
+5. Crear una compilación Release firmada con una clave propia y probarla en dispositivos reales.
+
+La APK disponible es **Debug para pruebas**, no una versión Release lista para publicar en tiendas.
