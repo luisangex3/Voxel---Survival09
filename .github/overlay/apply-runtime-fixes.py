@@ -143,6 +143,55 @@ replace_once(
     "    val icon: AutumnResource? = null,",
 )
 
+# Keep asynchronous group-creation failures inside the screen state so they
+# are shown to the user instead of escaping the ViewModel coroutine.
+group_file = "shared/src/commonMain/kotlin/chat/stoat/screens/create/CreateGroupScreen.kt"
+replace_once(
+    group_file,
+    "import kotlinx.coroutines.launch\n",
+    "import kotlinx.coroutines.launch\n"
+    "import kotlin.coroutines.cancellation.CancellationException\n",
+)
+old_create_group = """    fun createGroup(popBackStack: () -> Unit) {
+        if (groupMembers.size > MAX_ADDABLE_PEOPLE_IN_GROUP) {
+            error = "Too many members, maximum is $MAX_ADDABLE_PEOPLE_IN_GROUP"
+            return
+        }
+
+        try {
+            error = null
+            viewModelScope.launch {
+                val channel = createGroupDM(groupName, groupMembers)
+                popBackStack()
+                channel.id?.let { ActionChannel.send(Action.SwitchChannel(it)) }
+            }
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+"""
+new_create_group = """    fun createGroup(popBackStack: () -> Unit) {
+        if (groupMembers.size > MAX_ADDABLE_PEOPLE_IN_GROUP) {
+            error = "Too many members, maximum is $MAX_ADDABLE_PEOPLE_IN_GROUP"
+            return
+        }
+
+        error = null
+        viewModelScope.launch {
+            try {
+                val channel = createGroupDM(groupName, groupMembers)
+                popBackStack()
+                channel.id?.let { ActionChannel.send(Action.SwitchChannel(it)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "No se pudo crear el grupo. Inténtalo de nuevo."
+            }
+        }
+    }
+"""
+replace_once(group_file, old_create_group, new_create_group)
+
 user_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/User.kt"
 replace_once(
     user_file,
