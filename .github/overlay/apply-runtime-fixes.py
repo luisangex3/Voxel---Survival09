@@ -63,7 +63,6 @@ import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.content
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 
@@ -74,7 +73,7 @@ import kotlinx.serialization.json.encodeToJsonElement
  */
 internal object FlexibleAutumnResourceSerializer : KSerializer<AutumnResource?> {
     override val descriptor: SerialDescriptor =
-        AutumnResource.serializer().descriptor.nullable
+        AutumnResource.serializer().nullable.descriptor
 
     override fun deserialize(decoder: Decoder): AutumnResource? {
         val jsonDecoder = decoder as? JsonDecoder
@@ -86,7 +85,7 @@ internal object FlexibleAutumnResourceSerializer : KSerializer<AutumnResource?> 
                 if (!element.isString) {
                     throw SerializationException("An Autumn resource ID must be a string.")
                 }
-                element.content.takeIf(String::isNotBlank)?.let { AutumnResource(id = it) }
+                element.toString().drop(1).dropLast(1).takeIf(String::isNotBlank)?.let { AutumnResource(id = it) }
             }
             is JsonObject -> jsonDecoder.json.decodeFromJsonElement(
                 AutumnResource.serializer(),
@@ -128,6 +127,20 @@ replace_once(
     "    val rank: Double? = null,\n"
     "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
     "    val icon: AutumnResource? = null",
+)
+
+channel_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Channel.kt"
+replace_once(
+    channel_file,
+    "    val avatar: AutumnResource? = null,",
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val avatar: AutumnResource? = null,",
+)
+replace_once(
+    channel_file,
+    "    val icon: AutumnResource? = null,",
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val icon: AutumnResource? = null,",
 )
 
 user_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/User.kt"
@@ -349,7 +362,7 @@ new_subscribe = """    fun onPermissionResult(granted: Boolean) {
             notificationError = null
             subscribeIfNeeded()
         } else {
-            notificationError = "No se concedió el permiso de notificaciones. Puedes activarlo en los ajustes que se abrieron."
+            notificationError = "No se concedió el permiso de notificaciones. Puedes volver a intentarlo o activarlo desde los ajustes del sistema."
         }
     }
 
@@ -441,8 +454,7 @@ replace_once(
 """,
 )
 
-# If Android refuses the runtime permission, send the user directly to this
-# app's notification settings and re-check the permission when they return.
+# Keep permission requests in the app and return a clear denied state to the UI.
 push_file = "shared/src/androidMain/kotlin/chat/stoat/platform/PushNotifications.android.kt"
 replace_once(
     push_file,
@@ -477,31 +489,15 @@ actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) ->
 new_permission = """@Composable
 actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
-    val settingsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val runtimePermissionGranted =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-        onResult(runtimePermissionGranted && NotificationManagerCompat.from(context).areNotificationsEnabled())
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
+    val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            onResult(NotificationManagerCompat.from(context).areNotificationsEnabled())
-        } else {
-            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
-            settingsLauncher.launch(intent)
-        }
+        onResult(
+            granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        )
     }
 
-    return remember(context, permissionLauncher, settingsLauncher) {
+    return remember(context, launcher) {
         {
             val runtimePermissionGranted =
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -510,21 +506,14 @@ actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) ->
                         Manifest.permission.POST_NOTIFICATIONS,
                     ) == PackageManager.PERMISSION_GRANTED
 
-            when {
-                !runtimePermissionGranted ->
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
-                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    }
-                    settingsLauncher.launch(intent)
-                }
-                else -> onResult(true)
+            if (runtimePermissionGranted) {
+                onResult(NotificationManagerCompat.from(context).areNotificationsEnabled())
+            } else {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
-}
-"""
+}""""""
 replace_block(push_file, "@Composable\nactual fun rememberNotificationPermissionRequest(", "\n@Composable\nactual fun isTouchExplorationEnabled()", new_permission)
 
 # Hide the Chucker notification visible in the status shade and reduce its
