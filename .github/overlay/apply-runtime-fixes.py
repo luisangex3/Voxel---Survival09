@@ -270,6 +270,12 @@ replace_once(profile_file, profile_upload_error_ui, profile_with_load_error_ui)
 notifications_file = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/NotificationsSettingsScreen.kt"
 replace_once(
     notifications_file,
+    "import kotlinx.coroutines.launch\n",
+    "import kotlinx.coroutines.launch\n"
+    "import kotlin.coroutines.cancellation.CancellationException\n",
+)
+replace_once(
+    notifications_file,
     "import androidx.compose.material3.Icon\n",
     "import androidx.compose.material3.CircularProgressIndicator\n"
     "import androidx.compose.material3.Icon\n"
