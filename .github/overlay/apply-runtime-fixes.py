@@ -455,6 +455,112 @@ replace_once(
 )
 
 # Keep permission requests in the app and return a clear denied state to the UI.
+# Check the HTTP result of FCM registration so a failed backend write never
+# appears as an enabled notification switch.
+push_api_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/push/Push.kt"
+replace_once(
+    push_api_file,
+    "import chat.stoat.api.StoatHttp\n",
+    "import chat.stoat.api.StoatAPIError\n"
+    "import chat.stoat.api.StoatHttp\n"
+    "import chat.stoat.api.StoatJson\n",
+)
+replace_once(
+    push_api_file,
+    "import io.ktor.client.request.setBody\n",
+    "import io.ktor.client.request.setBody\n"
+    "import io.ktor.client.statement.HttpResponse\n"
+    "import io.ktor.client.statement.bodyAsText\n",
+)
+replace_once(
+    push_api_file,
+    "import io.ktor.http.contentType\n",
+    "import io.ktor.http.contentType\n"
+    "import io.ktor.http.isSuccess\n",
+)
+replace_once(
+    push_api_file,
+    "import io.ktor.http.isSuccess\n",
+    """import io.ktor.http.isSuccess
+
+private suspend fun HttpResponse.ensurePushSuccess(action: String) {
+    if (status.isSuccess()) return
+    val body = bodyAsText()
+    val apiError = runCatching {
+        StoatJson.decodeFromString(StoatAPIError.serializer(), body)
+    }.getOrNull()
+    throw Exception(
+        apiError?.type ?: ("No se pudo " + action + " (HTTP " + status.value + ").")
+    )
+}
+""",
+)
+old_push_subscribe = """    StoatHttp.post("/push/subscribe".api()) {
+        setBody(data)
+        contentType(ContentType.Application.Json)
+    }
+"""
+new_push_subscribe = """    val response = StoatHttp.post("/push/subscribe".api()) {
+        setBody(data)
+        contentType(ContentType.Application.Json)
+    }
+    response.ensurePushSuccess("registrar las notificaciones")
+"""
+replace_once(push_api_file, old_push_subscribe, new_push_subscribe)
+replace_once(
+    push_api_file,
+    """    StoatHttp.post("/push/unsubscribe".api())
+""",
+    """    StoatHttp.post("/push/unsubscribe".api())
+        .ensurePushSuccess("quitar la suscripción de notificaciones")
+""",
+)
+
+# Keep the local notification state unchanged if server-side unsubscription fails.
+old_disable_push = """    fun disablePush() {
+        if (isUpdating) return
+        isUpdating = true
+        viewModelScope.launch {
+            try {
+                val token = kvStorage.get("fcmToken")
+                if (token != null) {
+                    runCatching { unsubscribePush() }
+                    kvStorage.remove("fcmToken")
+                }
+                kvStorage.set("pushNotificationsRejected", true)
+                isPushEnabled = false
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+"""
+new_disable_push = """    fun disablePush() {
+        if (isUpdating) return
+        isUpdating = true
+        notificationError = null
+        viewModelScope.launch {
+            try {
+                val token = kvStorage.get("fcmToken")
+                if (token != null) {
+                    unsubscribePush()
+                    kvStorage.remove("fcmToken")
+                }
+                kvStorage.set("pushNotificationsRejected", true)
+                isPushEnabled = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notificationError = e.message
+                    ?: "No se pudo desactivar el registro de notificaciones."
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+"""
+replace_once(notifications_file, old_disable_push, new_disable_push)
+
 push_file = "shared/src/androidMain/kotlin/chat/stoat/platform/PushNotifications.android.kt"
 replace_once(
     push_file,
