@@ -466,8 +466,7 @@ replace_once(
     push_file,
     "import androidx.activity.result.contract.ActivityResultContracts\n",
     "import androidx.activity.result.contract.ActivityResultContracts\n"
-    "import androidx.core.app.NotificationManagerCompat\n"
-    "import androidx.core.content.ContextCompat\n",
+    "import androidx.core.app.NotificationManagerCompat\n",
 )
 old_permission = """@Composable
 actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {
