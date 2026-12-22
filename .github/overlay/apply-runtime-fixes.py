@@ -1,0 +1,575 @@
+from pathlib import Path
+
+ROOT = Path("for-android")
+
+def replace_once(relative_path: str, old: str, new: str) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"Expected one patch point in {relative_path}, found {count}. "
+            "The Android source changed; refusing a partial patch."
+        )
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+
+def replace_all(relative_path: str, old: str, new: str, expected_count: int) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if new in source and old not in source:
+        return
+    count = source.count(old)
+    if count != expected_count:
+        raise SystemExit(
+            f"Expected {expected_count} patch points in {relative_path}, found {count}. "
+            "The Android source changed; refusing a partial patch."
+        )
+    path.write_text(source.replace(old, new), encoding="utf-8")
+
+
+def replace_block(relative_path: str, start_marker: str, end_marker: str, replacement: str) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if replacement.rstrip() in source:
+        return
+    start = source.find(start_marker)
+    if start < 0:
+        raise SystemExit(f"Could not find block start in {relative_path}: {start_marker!r}")
+    if source.find(start_marker, start + len(start_marker)) >= 0:
+        raise SystemExit(f"Found multiple block starts in {relative_path}: {start_marker!r}")
+    end = source.find(end_marker, start + len(start_marker))
+    if end < 0:
+        raise SystemExit(f"Could not find block end in {relative_path}: {end_marker!r}")
+    source = source[:start] + replacement.rstrip() + source[end:]
+    path.write_text(source, encoding="utf-8")
+
+
+# Accept Autumn image references in both the normal object form and the
+# string-ID form returned by the Duper API.
+serializer_path = ROOT / "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/FlexibleAutumnResourceSerializer.kt"
+serializer_source = """package chat.stoat.core.model.schemas
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.content
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+
+/**
+ * The public API normally returns Autumn resources as objects, while some
+ * compatible API responses return only the resource ID string.
+ * Accept both forms so a successful upload does not fail during decoding.
+ */
+internal object FlexibleAutumnResourceSerializer : KSerializer<AutumnResource?> {
+    override val descriptor: SerialDescriptor =
+        AutumnResource.serializer().descriptor.nullable
+
+    override fun deserialize(decoder: Decoder): AutumnResource? {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: throw SerializationException("Autumn resources must be decoded from JSON.")
+
+        return when (val element = jsonDecoder.decodeJsonElement()) {
+            JsonNull -> null
+            is JsonPrimitive -> {
+                if (!element.isString) {
+                    throw SerializationException("An Autumn resource ID must be a string.")
+                }
+                element.content.takeIf(String::isNotBlank)?.let { AutumnResource(id = it) }
+            }
+            is JsonObject -> jsonDecoder.json.decodeFromJsonElement(
+                AutumnResource.serializer(),
+                element,
+            )
+            else -> throw SerializationException("Unsupported Autumn resource value.")
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: AutumnResource?) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: throw SerializationException("Autumn resources must be encoded as JSON.")
+        val element = value?.let {
+            jsonEncoder.json.encodeToJsonElement(AutumnResource.serializer(), it)
+        } ?: JsonNull
+        jsonEncoder.encodeJsonElement(element)
+    }
+}
+"""
+if serializer_path.exists():
+    if serializer_path.read_text(encoding="utf-8") != serializer_source:
+        raise SystemExit("Flexible Autumn serializer already exists with different content.")
+else:
+    serializer_path.write_text(serializer_source, encoding="utf-8")
+
+server_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Server.kt"
+replace_all(
+    server_file,
+    "    val icon: AutumnResource? = null,\n    val banner: AutumnResource? = null,",
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val icon: AutumnResource? = null,\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val banner: AutumnResource? = null,",
+    expected_count=2,
+)
+replace_once(
+    server_file,
+    "    val rank: Double? = null,\n    val icon: AutumnResource? = null",
+    "    val rank: Double? = null,\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val icon: AutumnResource? = null",
+)
+
+channel_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Channel.kt"
+replace_once(
+    channel_file,
+    "    val avatar: AutumnResource? = null,",
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\\n"
+    "    val avatar: AutumnResource? = null,",
+)
+replace_once(
+    channel_file,
+    "    val icon: AutumnResource? = null,",
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\\n"
+    "    val icon: AutumnResource? = null,",
+)
+
+user_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/User.kt"
+replace_once(
+    user_file,
+    "    val pronouns: String? = null,\n    val avatar: AutumnResource? = null,",
+    "    val pronouns: String? = null,\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val avatar: AutumnResource? = null,",
+)
+replace_once(
+    user_file,
+    "data class Profile(\n    val content: String? = null,\n    val background: AutumnResource? = null",
+    "data class Profile(\n"
+    "    val content: String? = null,\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
+    "    val background: AutumnResource? = null",
+)
+
+# Do not let a temporary profile/network failure crash the settings screen.
+profile_file = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/ProfileSettingsScreen.kt"
+replace_once(
+    profile_file,
+    "import io.github.vinceglb.filekit.PlatformFile\n",
+    "import io.github.vinceglb.filekit.PlatformFile\n"
+    "import kotlin.coroutines.cancellation.CancellationException\n",
+)
+replace_once(
+    profile_file,
+    "    var uploadError by mutableStateOf<String?>(null)\n",
+    "    var uploadError by mutableStateOf<String?>(null)\n"
+    "    var profileLoadError by mutableStateOf<String?>(null)\n",
+)
+old_init = """    init {
+        StoatAPI.selfId?.let { self ->
+            StoatAPI.userCache[self]?.let { user ->
+                user.avatar?.id?.let {
+                    pfpModel = "$STOAT_FILES/avatars/${it}"
+                }
+                currentDisplayName = user.displayName
+                pendingDisplayName = user.displayName.orEmpty()
+                currentPronouns = user.pronouns
+                pendingPronouns = user.pronouns.orEmpty()
+            }
+            viewModelScope.launch {
+                currentProfile = fetchUserProfile(self)
+                currentProfile!!.background?.id?.let {
+                    backgroundModel = "$STOAT_FILES/backgrounds/${it}"
+                }
+
+                pendingProfile = currentProfile!!.copy()
+
+                isLoading = false
+            }
+        }
+
+    }
+"""
+new_init = """    init {
+        val self = StoatAPI.selfId
+        if (self == null) {
+            profileLoadError = "No se pudo identificar la cuenta."
+            isLoading = false
+        } else {
+            StoatAPI.userCache[self]?.let { user ->
+                user.avatar?.id?.let {
+                    pfpModel = "$STOAT_FILES/avatars/${it}"
+                }
+                currentDisplayName = user.displayName
+                pendingDisplayName = user.displayName.orEmpty()
+                currentPronouns = user.pronouns
+                pendingPronouns = user.pronouns.orEmpty()
+            }
+            loadProfile(self)
+        }
+    }
+
+    fun retryLoadProfile() {
+        val self = StoatAPI.selfId ?: return
+        loadProfile(self)
+    }
+
+    private fun loadProfile(self: String) {
+        isLoading = true
+        profileLoadError = null
+        viewModelScope.launch {
+            try {
+                val profile = fetchUserProfile(self)
+                currentProfile = profile
+                pendingProfile = profile.copy()
+                backgroundModel = profile.background?.id?.let {
+                    "$STOAT_FILES/backgrounds/${it}"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                profileLoadError = e.message ?: "No se pudo cargar el perfil."
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+"""
+replace_block(profile_file, "    init {\n", "\n    fun saveNewPfp()", new_init)
+
+replace_once(
+    profile_file,
+    "                patchSelf(avatar = id)\n",
+    "                patchSelf(avatar = id)\n"
+    "                pfpModel = \"$STOAT_FILES/avatars/$id\"\n",
+)
+replace_once(
+    profile_file,
+    """            pfpModel = StoatAPI.userCache[StoatAPI.selfId]?.avatar?.id?.let {
+                "$STOAT_FILES/avatars/${it}"
+            }
+
+""",
+    "",
+)
+replace_once(
+    profile_file,
+    "                patchSelf(background = id)\n",
+    "                patchSelf(background = id)\n"
+    "                backgroundModel = \"$STOAT_FILES/backgrounds/$id\"\n",
+)
+replace_once(
+    profile_file,
+    """            backgroundModel = StoatAPI.selfId?.let {
+                val profile = fetchUserProfile(it)
+                currentProfile = profile
+                pendingProfile = profile
+
+                profile.background?.id?.let {
+                    "$STOAT_FILES/backgrounds/${it}"
+                }
+            }
+
+""",
+    "",
+)
+
+profile_upload_error_ui = """                    AnimatedVisibility(visible = viewModel.uploadError != null) {
+                        Text(
+                            text = viewModel.uploadError ?: "",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier
+                                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 0.dp)
+                        )
+                    }
+"""
+profile_with_load_error_ui = profile_upload_error_ui + """                    AnimatedVisibility(visible = viewModel.profileLoadError != null) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = viewModel.profileLoadError ?: "",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = viewModel::retryLoadProfile) {
+                                Text("Reintentar")
+                            }
+                        }
+                    }
+"""
+replace_once(profile_file, profile_upload_error_ui, profile_with_load_error_ui)
+
+# Show real notification subscription failures instead of silently leaving the
+# switch off. A denied Android permission is handled by the platform launcher.
+notifications_file = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/NotificationsSettingsScreen.kt"
+replace_once(
+    notifications_file,
+    "import kotlinx.coroutines.launch\n",
+    "import kotlinx.coroutines.launch\n"
+    "import kotlin.coroutines.cancellation.CancellationException\n",
+)
+replace_once(
+    notifications_file,
+    "import androidx.compose.material3.Icon\n",
+    "import androidx.compose.material3.CircularProgressIndicator\n"
+    "import androidx.compose.material3.Icon\n"
+    "import androidx.compose.material3.MaterialTheme\n",
+)
+replace_once(
+    notifications_file,
+    "    var isUpdating by mutableStateOf(false)\n        private set\n",
+    "    var isUpdating by mutableStateOf(false)\n        private set\n"
+    "    var notificationError by mutableStateOf<String?>(null)\n        private set\n",
+)
+old_subscribe = """    fun subscribeIfNeeded() {
+        if (isUpdating) return
+        isUpdating = true
+        viewModelScope.launch {
+            val newToken = pushNotifications.fetchToken()
+            if (newToken == null) {
+                isUpdating = false
+                return@launch
+            }
+            try {
+                val existingToken = kvStorage.get("fcmToken")
+                if (existingToken != newToken) {
+                    subscribePush(auth = newToken)
+                    kvStorage.set("fcmToken", newToken)
+                }
+                kvStorage.remove("pushNotificationsRejected")
+                isPushEnabled = checkPushEnabled()
+            } catch (e: Exception) {
+                // subscribe failed, leave state unchanged
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+"""
+new_subscribe = """    fun onPermissionResult(granted: Boolean) {
+        if (granted) {
+            notificationError = null
+            subscribeIfNeeded()
+        } else {
+            notificationError = "No se concedió el permiso de notificaciones. Puedes volver a intentarlo o activarlo desde los ajustes del sistema."
+        }
+    }
+
+    fun subscribeIfNeeded() {
+        if (isUpdating) return
+        isUpdating = true
+        notificationError = null
+        viewModelScope.launch {
+            try {
+                val newToken = pushNotifications.fetchToken()
+                if (newToken == null) {
+                    notificationError = "Firebase no pudo obtener el token de este dispositivo. Comprueba Google Play Services e inténtalo otra vez."
+                    return@launch
+                }
+
+                val existingToken = kvStorage.get("fcmToken")
+                if (existingToken != newToken) {
+                    subscribePush(auth = newToken)
+                    kvStorage.set("fcmToken", newToken)
+                }
+                kvStorage.remove("pushNotificationsRejected")
+                isPushEnabled = checkPushEnabled()
+                if (!isPushEnabled) {
+                    notificationError = "El dispositivo todavía tiene bloqueadas las notificaciones para esta aplicación."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notificationError = e.message ?: "No se pudieron activar las notificaciones. Inténtalo de nuevo."
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+"""
+replace_once(notifications_file, old_subscribe, new_subscribe)
+replace_once(
+    notifications_file,
+    """    val askNotificationsPermission = rememberNotificationPermissionRequest { isGranted ->
+        if (isGranted) viewModel.subscribeIfNeeded()
+    }
+""",
+    """    val askNotificationsPermission = rememberNotificationPermissionRequest { isGranted ->
+        viewModel.onPermissionResult(isGranted)
+    }
+""",
+)
+replace_once(
+    notifications_file,
+    """            trailingContent = {
+                Switch(
+                    checked = viewModel.isPushEnabled,
+                    onCheckedChange = null,
+                    enabled = !viewModel.isUpdating
+                )
+            },
+""",
+    """            trailingContent = {
+                if (viewModel.isUpdating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Switch(
+                        checked = viewModel.isPushEnabled,
+                        onCheckedChange = null,
+                    )
+                }
+            },
+""",
+)
+replace_once(
+    notifications_file,
+    """        )
+        CenteredListItem(
+            headlineContent = { Text(stringResource(Res.string.settings_notifications_system)) },
+""",
+    """        )
+        viewModel.notificationError?.let { error ->
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        CenteredListItem(
+            headlineContent = { Text(stringResource(Res.string.settings_notifications_system)) },
+""",
+)
+
+# Keep permission requests in the app and return a clear denied state to the UI.
+push_file = "shared/src/androidMain/kotlin/chat/stoat/platform/PushNotifications.android.kt"
+replace_once(
+    push_file,
+    "import android.content.Context\n",
+    "import android.content.Context\n"
+    "import android.content.pm.PackageManager\n",
+)
+replace_once(
+    push_file,
+    "import androidx.activity.result.contract.ActivityResultContracts\n",
+    "import androidx.activity.result.contract.ActivityResultContracts\n"
+    "import androidx.core.app.NotificationManagerCompat\n"
+    "import androidx.core.content.ContextCompat\n",
+)
+old_permission = """@Composable
+actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+        onResult
+    )
+    return remember(launcher) {
+        {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                onResult(true)
+            }
+        }
+    }
+}
+"""
+new_permission = """@Composable
+actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onResult(
+            granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        )
+    }
+
+    return remember(context, launcher) {
+        {
+            val runtimePermissionGranted =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED
+
+            if (runtimePermissionGranted) {
+                onResult(NotificationManagerCompat.from(context).areNotificationsEnabled())
+            } else {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}"""
+replace_block(push_file, "@Composable\nactual fun rememberNotificationPermissionRequest(", "\n@Composable\nactual fun isTouchExplorationEnabled()", new_permission)
+
+# Hide the Chucker notification visible in the status shade and reduce its
+# response-body overhead in debug APKs.
+app_api_file = "app/src/main/java/chat/stoat/AppAPIHost.kt"
+replace_once(
+    app_api_file,
+    "            showNotification = true,\n            retentionPeriod = RetentionManager.Period.ONE_DAY",
+    "            showNotification = false,\n            retentionPeriod = RetentionManager.Period.ONE_DAY",
+)
+replace_once(
+    app_api_file,
+    "                    .maxContentLength(250_000L)\n",
+    "                    .maxContentLength(64_000L)\n",
+)
+replace_once(
+    app_api_file,
+    "                    .alwaysReadResponseBody(true)\n",
+    "                    .alwaysReadResponseBody(false)\n",
+)
+
+# Remove the red debug-only explanation from the notification prompt.
+dialog_file = "shared/src/commonMain/kotlin/chat/stoat/dialogs/NotificationRationaleDialog.kt"
+replace_once(
+    dialog_file,
+    "import androidx.compose.material3.MaterialTheme\n",
+    "",
+)
+replace_once(
+    dialog_file,
+    "import androidx.compose.ui.text.SpanStyle\n"
+    "import androidx.compose.ui.text.buildAnnotatedString\n"
+    "import androidx.compose.ui.text.font.FontWeight\n",
+    "",
+)
+replace_once(
+    dialog_file,
+    "import chat.stoat.api.StoatAPIHost\n",
+    "",
+)
+debug_notice = """                if (StoatAPIHost.config.isDebug) {
+                    Text(
+                        text = buildAnnotatedString {
+                            pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                            append("Debug build:")
+                            pop()
+                            append(" Required to open Chucker for network debugging. ")
+                            append("You can show this dialogue again from Settings -> Debug.")
+                        },
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+"""
+replace_once(dialog_file, debug_notice, "")
+
+# Leave the Duper-specific upload transport untouched; its 502 comes from the remote API.
+
+print("Runtime fixes applied successfully.")
