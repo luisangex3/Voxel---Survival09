@@ -46,9 +46,11 @@ jobs:
           source = path.read_text()
           old = "        if (response.error != null) {\n            _error = response.error.type\n"
           new = "        val apiError = response.error\n        if (apiError != null) {\n            _error = apiError.type\n"
-          if old not in source:
-              raise SystemExit("Expected Google OAuth error block was not found; refusing to patch the wrong source.")
-          path.write_text(source.replace(old, new, 1))
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif new not in source:
+              raise SystemExit("Google OAuth compatibility fix is missing; refusing to build.")
+          path.write_text(source)
           PY
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
