@@ -30,6 +30,23 @@ def replace_all(relative_path: str, old: str, new: str, expected_count: int) -> 
     path.write_text(source.replace(old, new), encoding="utf-8")
 
 
+def replace_block(relative_path: str, start_marker: str, end_marker: str, replacement: str) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if replacement.rstrip() in source:
+        return
+    start = source.find(start_marker)
+    if start < 0:
+        raise SystemExit(f"Could not find block start in {relative_path}: {start_marker!r}")
+    if source.find(start_marker, start + len(start_marker)) >= 0:
+        raise SystemExit(f"Found multiple block starts in {relative_path}: {start_marker!r}")
+    end = source.find(end_marker, start + len(start_marker))
+    if end < 0:
+        raise SystemExit(f"Could not find block end in {relative_path}: {end_marker!r}")
+    source = source[:start] + replacement.rstrip() + source[end:]
+    path.write_text(source, encoding="utf-8")
+
+
 # Accept Autumn image references in both the normal object form and the
 # string-ID form returned by the Duper API.
 serializer_path = ROOT / "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/FlexibleAutumnResourceSerializer.kt"
@@ -214,7 +231,7 @@ new_init = """    init {
         }
     }
 """
-replace_once(profile_file, old_init, new_init)
+replace_block(profile_file, "    init {\n", "\n    fun retryLoadProfile()", new_init)
 
 replace_once(
     profile_file,
@@ -508,7 +525,7 @@ actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) ->
     }
 }
 """
-replace_once(push_file, old_permission, new_permission)
+replace_block(push_file, "@Composable\nactual fun rememberNotificationPermissionRequest(", "\n@Composable\nactual fun isTouchExplorationEnabled()", new_permission)
 
 # Hide the Chucker notification visible in the status shade and reduce its
 # response-body overhead in debug APKs.
