@@ -57,6 +57,14 @@ jobs:
               raise SystemExit("OAuth error smart-cast site was not found; refusing to build.")
           path.write_text(source)
           PY
+          python3 -m py_compile .github/overlay/apply-runtime-fixes.py
+          python3 .github/overlay/apply-runtime-fixes.py
+          if [ -f google-services.json ]; then
+            install -D google-services.json for-android/app/google-services.json
+            echo "Firebase Android configuration installed."
+          else
+            echo "::warning::google-services.json is absent; push notifications will be disabled."
+          fi
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
       - name: Check optional Firebase configuration
