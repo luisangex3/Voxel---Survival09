@@ -57,6 +57,7 @@ jobs:
               raise SystemExit("OAuth error smart-cast site was not found; refusing to build.")
           path.write_text(source)
           PY
+          python3 .github/overlay/apply-runtime-fixes.py
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
       - name: Check optional Firebase configuration
