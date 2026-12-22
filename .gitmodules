@@ -1,0 +1,4 @@
+[submodule "for-android"]
+	path = for-android
+	url = https://github.com/stoatchat/for-android.git
+	branch = dev
