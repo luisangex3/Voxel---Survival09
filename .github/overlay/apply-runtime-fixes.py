@@ -140,7 +140,7 @@ replace_once(
 replace_once(
     channel_file,
     "    val icon: AutumnResource? = null,",
-    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
     "    val icon: AutumnResource? = null,",
 )
 
