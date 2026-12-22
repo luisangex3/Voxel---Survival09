@@ -231,7 +231,7 @@ new_init = """    init {
         }
     }
 """
-replace_block(profile_file, "    init {\n", "\n    fun retryLoadProfile()", new_init)
+replace_block(profile_file, "    init {\n", "\n    fun saveNewPfp()", new_init)
 
 replace_once(
     profile_file,
