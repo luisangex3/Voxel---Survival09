@@ -36,3 +36,6 @@ La estructura real de la base de datos y las políticas RLS son configuración d
 ## Notas de la revisión
 
 Se eliminó la integración opcional de Firebase Messaging porque el ZIP no incluía google-services.json ni una configuración funcional de notificaciones. El cliente mantiene Supabase Auth/REST y el flujo de retorno OAuth duper://login. Los mensajes de error HTTP se convierten en avisos genéricos para no mostrar respuestas internas del backend al usuario.
+
+
+El workflow instala únicamente `platform-tools` y Android SDK 35; no depende del paquete obsoleto `tools`.
