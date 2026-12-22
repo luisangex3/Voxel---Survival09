@@ -513,7 +513,7 @@ actual fun rememberNotificationPermissionRequest(onResult: (granted: Boolean) ->
             }
         }
     }
-}""""""
+}"""
 replace_block(push_file, "@Composable\nactual fun rememberNotificationPermissionRequest(", "\n@Composable\nactual fun isTouchExplorationEnabled()", new_permission)
 
 # Hide the Chucker notification visible in the status shade and reduce its
