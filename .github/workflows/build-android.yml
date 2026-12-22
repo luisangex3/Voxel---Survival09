@@ -44,7 +44,7 @@ jobs:
           from pathlib import Path
           path = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt")
           source = path.read_text()
-          old = "        if (response.error != null):\n            _error = response.error.type\n"
+          old = "        if (response.error != null) {\n            _error = response.error.type\n"
           new = "        val apiError = response.error\n        if (apiError != null) {\n            _error = apiError.type\n"
           if old not in source:
               raise SystemExit("Expected Google OAuth error block was not found; refusing to patch the wrong source.")
