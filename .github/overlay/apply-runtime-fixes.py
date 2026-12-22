@@ -16,6 +16,20 @@ def replace_once(relative_path: str, old: str, new: str) -> None:
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 
+def replace_all(relative_path: str, old: str, new: str, expected_count: int) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if new in source and old not in source:
+        return
+    count = source.count(old)
+    if count != expected_count:
+        raise SystemExit(
+            f"Expected {expected_count} patch points in {relative_path}, found {count}. "
+            "The Android source changed; refusing a partial patch."
+        )
+    path.write_text(source.replace(old, new), encoding="utf-8")
+
+
 # Accept Autumn image references in both the normal object form and the
 # string-ID form returned by the Duper API.
 serializer_path = ROOT / "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/FlexibleAutumnResourceSerializer.kt"
@@ -82,13 +96,14 @@ else:
     serializer_path.write_text(serializer_source, encoding="utf-8")
 
 server_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Server.kt"
-replace_once(
+replace_all(
     server_file,
     "    val icon: AutumnResource? = null,\n    val banner: AutumnResource? = null,",
     "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
     "    val icon: AutumnResource? = null,\n"
     "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
     "    val banner: AutumnResource? = null,",
+    expected_count=2,
 )
 replace_once(
     server_file,
