@@ -43,6 +43,20 @@ jobs:
           base64 --decode "$RUNNER_TEMP/duper-update.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-update.patch"
           cat "$RUNNER_TEMP/duper-base.patch" "$RUNNER_TEMP/duper-update.patch" > "$RUNNER_TEMP/duper.patch"
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt")
+          source = path.read_text()
+          old = "        if (response.error != null):\n            _error = response.error.type\n"
+          new = "        val apiError = response.error\n        if (apiError != null) {\n            _error = apiError.type\n"
+          # The source uses Kotlin braces, not Python syntax; preserve exact source text.
+          old = "        if (response.error != null) {\n            _error = response.error.type\n"
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif new not in source:
+              raise SystemExit("OAuth error smart-cast site was not found; refusing to build.")
+          path.write_text(source)
+          PY
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
       - name: Check optional Firebase configuration
