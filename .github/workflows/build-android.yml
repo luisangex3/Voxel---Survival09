@@ -37,8 +37,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat .github/overlay/duper-update-*.b64 > "$RUNNER_TEMP/duper.patch.xz.b64"
-          base64 --decode "$RUNNER_TEMP/duper.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper.patch"
+          cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper-base.patch.xz.b64"
+          base64 --decode "$RUNNER_TEMP/duper-base.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-base.patch"
+          cat .github/overlay/duper-update-*.b64 > "$RUNNER_TEMP/duper-update.patch.xz.b64"
+          base64 --decode "$RUNNER_TEMP/duper-update.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-update.patch"
+          cat "$RUNNER_TEMP/duper-base.patch" "$RUNNER_TEMP/duper-update.patch" > "$RUNNER_TEMP/duper.patch"
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
