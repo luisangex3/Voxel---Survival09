@@ -27,9 +27,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android platform and build tools
-        run: sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
 
       - name: Apply Duper changes
         shell: bash
