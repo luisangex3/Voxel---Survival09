@@ -134,7 +134,7 @@ channel_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/C
 replace_once(
     channel_file,
     "    val avatar: AutumnResource? = null,",
-    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\\n"
+    "    @Serializable(with = FlexibleAutumnResourceSerializer::class)\n"
     "    val avatar: AutumnResource? = null,",
 )
 replace_once(
@@ -571,5 +571,57 @@ debug_notice = """                if (StoatAPIHost.config.isDebug) {
 replace_once(dialog_file, debug_notice, "")
 
 # Leave the Duper-specific upload transport untouched; its 502 comes from the remote API.
+
+
+# Preserve image service HTTP errors and consume the response body only once.
+autumn_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/microservices/autumn/Autumn.kt"
+replace_once(
+    autumn_file,
+    "import io.ktor.http.HttpStatusCode\n",
+    "import io.ktor.http.HttpStatusCode\n"
+    "import io.ktor.http.isSuccess\n",
+)
+old_autumn = """    try {
+        val autumnId = StoatJson.decodeFromString(AutumnId.serializer(), response.bodyAsText())
+        return autumnId.id
+    } catch (e: Exception) {
+        try {
+            val error = StoatJson.decodeFromString(AutumnError.serializer(), response.bodyAsText())
+            throw Exception(error.type)
+        } catch (e: Exception) {
+            if (response.status == HttpStatusCode.TooManyRequests) {
+                throw HitRateLimitException()
+            }
+            if (response.status == HttpStatusCode.PayloadTooLarge) {
+                throw Exception("File too large")
+            }
+            throw Exception("Unknown error")
+        }
+    }
+"""
+new_autumn = """    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        if (response.status == HttpStatusCode.TooManyRequests) {
+            throw HitRateLimitException()
+        }
+        if (response.status == HttpStatusCode.PayloadTooLarge) {
+            throw Exception("El archivo es demasiado grande.")
+        }
+        val serverError = runCatching {
+            StoatJson.decodeFromString(AutumnError.serializer(), responseContent).type
+        }.getOrNull()
+        throw Exception(
+            serverError ?: ("El servicio de imágenes respondió con HTTP " + response.status.value + ".")
+        )
+    }
+
+    return try {
+        StoatJson.decodeFromString(AutumnId.serializer(), responseContent).id
+    } catch (e: Exception) {
+        throw Exception("El servicio de imágenes devolvió una respuesta no válida.", e)
+    }
+"""
+replace_once(autumn_file, old_autumn, new_autumn)
+
 
 print("Runtime fixes applied successfully.")
