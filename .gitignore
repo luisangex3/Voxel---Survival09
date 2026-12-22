@@ -1,16 +1,6 @@
-# Android / Gradle
 .gradle/
-build/
-**/build/
-local.properties
-*.iml
 .idea/
-
-# Node.js
-**/node_modules/
-**/.env
-**/coverage/
-
-# OS
+local.properties
+**/build/
+*.iml
 .DS_Store
-Thumbs.db

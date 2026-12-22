@@ -1,61 +1,38 @@
-# NextLevel
+# Duper para Android
 
-Aplicación Android nativa de recargas y productos digitales, con backend propio para conectar la API de Next Level.
+Aplicación Android nativa escrita en Kotlin. Incluye registro e inicio de sesión con Supabase, acceso con Google mediante PKCE y chat con los canales general, juegos y memes.
 
-## Proyecto
+## Requisitos y compilación
 
-- **Android:** Kotlin, Jetpack Compose y Android SDK 36.
-- **Backend:** Node.js + PostgreSQL.
-- **Catálogo:** juegos, recargas y Gift Cards que la cuenta revendedora tenga disponibles en Next Level.
-- **Precio de venta:** precio del proveedor + 10%, calculado en el backend.
-- **Cuenta:** registro, inicio de sesión, perfil, historial de pagos/recargas y referencias.
-- **Soporte y recepción de saldo Cubacel:** +53 51110279.
+- Android Gradle Plugin 8.7.3
+- Gradle 8.9
+- JDK 17
+- Android SDK 35
+- Android 8.0 (API 26) o superior
 
-## Estructura del repositorio
+La compilación automática está configurada en GitHub Actions. Cada push a main ejecuta :app:assembleDebug y publica el archivo app-debug.apk como artefacto descargable en la ejecución del workflow. También se puede iniciar manualmente desde Actions, seleccionando Build Android APK y Run workflow.
 
-```text
-NextLevel/
-├── android/     Aplicación Android Studio
-└── backend/     API privada Node.js y esquema PostgreSQL
-```
+## Configuración de Supabase
 
-## Compilar el APK
+La aplicación usa el proyecto y la clave publishable definidos en app/src/main/java/com/duper/app/Config.kt. Una clave publishable está pensada para uso cliente; nunca sustituyas esa clave por service_role.
 
-Requisitos: JDK 17, Android SDK 36 y conexión a Internet.
+El backend debe tener habilitado Supabase Auth y exponer las tablas/relaciones que consulta el cliente:
 
-Desde la raíz del repositorio:
+- duper_messages, con al menos las columnas id, channel y content.
+- La relación duper_users(username) usada para mostrar el nombre del autor.
+- Políticas RLS que permitan a los usuarios autenticados leer y enviar mensajes según las reglas deseadas.
 
-```bash
-cd NextLevel/android
-./gradlew --no-daemon :app:assembleDebug
-```
+Para Google, habilita el proveedor en Supabase Auth y agrega duper://login a las URLs de redirección permitidas. La configuración OAuth de Google también debe apuntar al callback de Supabase que indique el panel de tu proyecto.
 
-El APK se genera en:
+La estructura real de la base de datos y las políticas RLS son configuración del backend y no están incluidas en este repositorio; por eso deben comprobarse en Supabase antes de dar por validado el inicio de sesión y el chat en producción.
 
-`NextLevel/android/app/build/outputs/apk/debug/app-debug.apk`
+## Paquete Android
 
-También se compila automáticamente con GitHub Actions: [NextLevel Android APK](https://github.com/luisangex3/Voxel---Survival09/actions/workflows/nextlevel-build.yml). En una ejecución exitosa, descarga el artefacto `NextLevel-debug-apk` y extrae `app-debug.apk`.
+- Application ID: com.duper.app
+- Versión: 1.0.0 (versionCode 1)
+- Min SDK: 26
+- Target SDK: 34
 
-La compilación verificada del 21 de diciembre de 2026 produjo un APK Debug instalable de 19 MB. Es una compilación de pruebas, no una versión Release firmada para distribución pública.
+## Notas de la revisión
 
-## Configurar el backend
-
-```bash
-cd NextLevel/backend
-cp .env.example .env
-npm install
-npm test
-npm start
-```
-
-Completa las variables de entorno de `.env.example` en el servidor. La API Key privada de Next Level debe permanecer únicamente en el backend, nunca dentro de la APK ni en GitHub.
-
-Configura `API_BASE_URL` en `NextLevel/android/app/build.gradle.kts` con la URL HTTPS pública de tu backend antes de operar la tienda.
-
-## Pagos con saldo Cubacel
-
-La aplicación utiliza saldo móvil como método de pago. Las solicitudes quedan en estado `PENDING_REVIEW` hasta que el administrador verifica la transferencia. Solo después de aprobarla el backend envía la orden al proveedor y consume el saldo Nxc de la cuenta revendedora.
-
-No se ha configurado verificación automática de ETECSA: para automatizarla haría falta una API o integración autorizada que confirme los movimientos. Tampoco se debe inventar la conversión entre Nxc/USD y CUP; define `NXC_TO_CUP_RATE` con la tasa real que aplicará la tienda. Hasta entonces no se deben aceptar cobros calculados con una tasa supuesta.
-
-El mismo número se usa para recibir saldo y soporte por WhatsApp: **+53 51110279**.
+Se eliminó la integración opcional de Firebase Messaging porque el ZIP no incluía google-services.json ni una configuración funcional de notificaciones. El cliente mantiene Supabase Auth/REST y el flujo de retorno OAuth duper://login. Los mensajes de error HTTP se convierten en avisos genéricos para no mostrar respuestas internas del backend al usuario.
