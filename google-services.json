@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1059652337848",
+    "project_id": "duper-de1ce",
+    "storage_bucket": "duper-de1ce.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1059652337848:android:f22986cf6cab81a629f44d",
+        "android_client_info": {
+          "package_name": "chat.revolt.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCp93gWW1qKAAldKb6xU6GjtapjhCyoaSM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
