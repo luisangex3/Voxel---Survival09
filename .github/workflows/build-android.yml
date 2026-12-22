@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper.patch.xz.b64"
+          cat .github/overlay/duper-update-*.b64 > "$RUNNER_TEMP/duper.patch.xz.b64"
           base64 --decode "$RUNNER_TEMP/duper.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper.patch"
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
           python3 - <<'PY'
