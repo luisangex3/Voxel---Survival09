@@ -42,6 +42,15 @@ jobs:
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
+      - name: Check optional Firebase configuration
+        working-directory: for-android
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Firebase Android config found."
+          else
+            echo "::warning::FCM is not configured; push delivery will remain disabled."
+          fi
+
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
