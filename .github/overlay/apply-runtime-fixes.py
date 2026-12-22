@@ -190,7 +190,12 @@ new_create_group = """    fun createGroup(popBackStack: () -> Unit) {
         }
     }
 """
-replace_once(group_file, old_create_group, new_create_group)
+replace_block(
+    group_file,
+    "    fun createGroup(popBackStack: () -> Unit) {",
+    "\n}\n\n@OptIn",
+    new_create_group,
+)
 
 user_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/User.kt"
 replace_once(
