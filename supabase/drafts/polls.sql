@@ -98,7 +98,7 @@ begin
     id, channel_id, author_id, content, nonce, replies, attachments, embeds, mentions
   )
   values (
-    p_message_id, p_channel_id, p_user_id, p_question, p_nonce,
+    p_message_id, p_channel_id, p_user_id, null, p_nonce,
     '[]'::jsonb, '[]'::jsonb, jsonb_build_array(p_poll_embed), '[]'::jsonb
   )
   returning * into v_message;
