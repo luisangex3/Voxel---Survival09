@@ -1172,7 +1172,17 @@ replace_once(channel_file,
                 listOf(ChannelScreenItem.ProspectiveMessage(prospectiveMessage, ast)) + current
             }
 
-""", "")
+""",
+    """            val ast = parseAst(content)
+            updateItems(targetChannelId) { current ->
+                current.map { item ->
+                    if (item is ChannelScreenItem.ProspectiveMessage &&
+                        item.message.id == nonce
+                    ) item.copy(mdAst = ast) else item
+                }
+            }
+
+""")
 
 replace_once(channel_file,
     """                attachmentUploadProgress = 0f
@@ -1232,3 +1242,39 @@ replace_once(avatar_file,
     'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}?width=144&height=144&quality=76&resize=cover",')
 
 print("Duper Performance 2.0 local cache, optimistic messaging, thumbnails and incremental sync applied.")
+
+
+# Duper branding: change user-visible app label only; keep package, code symbols,
+# server identifiers, logos and original protocol compatibility untouched.
+branding_file = "app/src/main/res/values/strings.xml"
+replace_once(
+    branding_file,
+    '<string name="app_name" translatable="false">Stoat</string>',
+    '<string name="app_name" translatable="false">Duper</string>',
+)
+
+# Notification permission compatibility: Android 12 and below have no runtime
+# POST_NOTIFICATIONS dialog. Check the real app-level notification toggle rather
+# than reporting success unconditionally; Android 13+ uses the system launcher.
+android_push_file = "shared/src/androidMain/kotlin/chat/stoat/platform/PushNotifications.android.kt"
+replace_once(
+    android_push_file,
+    "import android.provider.Settings\n",
+    "import android.provider.Settings\n"
+    "import androidx.core.app.NotificationManagerCompat\n",
+)
+replace_once(
+    android_push_file,
+    """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                onResult(true)
+            }
+""",
+    """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                onResult(NotificationManagerCompat.from(context).areNotificationsEnabled())
+            }
+""",
+)
