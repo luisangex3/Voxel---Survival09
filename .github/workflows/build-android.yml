@@ -5,6 +5,10 @@ on:
     branches: [main, "duper/**"]
   workflow_dispatch:
 
+concurrency:
+  group: duper-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
