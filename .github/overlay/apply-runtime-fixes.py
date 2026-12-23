@@ -1988,3 +1988,240 @@ replace_once(
                         if (it.channel != channel?.id) return@onEach""",
 )
 print("Duper poll realtime integration applied.")
+
+
+# Poll creation sheet in the message composer.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "import androidx.compose.material3.AlertDialog\n",
+    "import androidx.compose.material3.AlertDialog\n"
+    "import androidx.compose.material3.Checkbox\n"
+    "import androidx.compose.material3.OutlinedTextField\n",
+)
+replace_once(
+    field_file,
+    "    onSendMessage: () -> Unit,\n",
+    "    onSendMessage: () -> Unit,\n"
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n",
+)
+replace_once(
+    field_file,
+    "    var isVoiceRecordingCancelArmed by remember { mutableStateOf(false) }\n",
+    "    var isVoiceRecordingCancelArmed by remember { mutableStateOf(false) }\n"
+    "    var isPollDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var pollQuestion by remember { mutableStateOf(\"\") }\n"
+    "    val pollOptions = remember { mutableStateListOf(\"\", \"\") }\n"
+    "    var pollAllowMultiselect by remember { mutableStateOf(false) }\n"
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n",
+)
+replace_once(
+    field_file,
+    """    val messageFieldShape = RoundedCornerShape(28.dp)
+""",
+    """    if (isPollDialogOpen) {
+        val validPoll = pollQuestion.trim().length in 1..300 &&
+            pollOptions.size in 2..10 &&
+            pollOptions.all { it.trim().length in 1..55 }
+
+        AlertDialog(
+            onDismissRequest = { isPollDialogOpen = false },
+            title = { Text("Crear encuesta") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pollQuestion,
+                        onValueChange = { pollQuestion = it.take(300) },
+                        label = { Text("Pregunta") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                    )
+                    pollOptions.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = option,
+                                onValueChange = { value ->
+                                    pollOptions[index] = value.take(55)
+                                },
+                                label = { Text("Opción " + (index + 1)) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            if (pollOptions.size > 2) {
+                                TextButton(onClick = { pollOptions.removeAt(index) }) {
+                                    Text("Quitar")
+                                }
+                            }
+                        }
+                    }
+                    if (pollOptions.size < 10) {
+                        TextButton(onClick = { pollOptions.add("") }) {
+                            Text("Añadir opción")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = pollAllowMultiselect,
+                            onCheckedChange = { pollAllowMultiselect = it },
+                        )
+                        Text("Permitir varias respuestas")
+                    }
+                    Text("Duración", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        listOf(24, 72, 168).forEach { hours ->
+                            TextButton(onClick = { pollDurationHours = hours }) {
+                                Text(
+                                    when {
+                                        hours == 24 -> if (pollDurationHours == hours) "✓ 24 h" else "24 h"
+                                        hours == 72 -> if (pollDurationHours == hours) "✓ 3 días" else "3 días"
+                                        else -> if (pollDurationHours == hours) "✓ 1 semana" else "1 semana"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = validPoll && !disabled,
+                    onClick = {
+                        onCreatePoll(
+                            pollQuestion.trim(),
+                            pollOptions.map(String::trim),
+                            pollAllowMultiselect,
+                            pollDurationHours,
+                        )
+                        isPollDialogOpen = false
+                        pollQuestion = ""
+                        pollOptions.clear()
+                        pollOptions.addAll(listOf("", ""))
+                        pollAllowMultiselect = false
+                        pollDurationHours = 24
+                        focusManager.clearFocus()
+                    },
+                ) { Text("Publicar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isPollDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    val messageFieldShape = RoundedCornerShape(28.dp)
+""",
+)
+replace_once(
+    field_file,
+    """                    AnimatedVisibility(canAttach) {
+                        Icon(
+                            StoatIcons.Add.painter(),
+""",
+    """                    AnimatedVisibility(canAttach) {
+                        Icon(
+                            StoatIcons.Add.painter(),
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = !editMode && !disabled) {
+                        Text(
+                            text = "📊",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    isPollDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+# Send poll messages via the same authenticated channel API as regular messages.
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onSendMessage = {
+                                                            viewModel.sendPendingMessage()
+                                                        },
+""",
+    """                                                        onSendMessage = {
+                                                            viewModel.sendPendingMessage()
+                                                        },
+                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.routes.channel.editMessage\n",
+    "import chat.stoat.api.routes.channel.editMessage\n"
+    "import chat.stoat.api.routes.channel.createPoll\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+""",
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+
+    fun sendPoll(
+        question: String,
+        options: List<String>,
+        allowMultiselect: Boolean,
+        durationHours: Int,
+    ) {
+        if (isSending || editingMessage != null) return
+        val targetChannelId = channel?.id ?: return
+        isSending = true
+        viewModelScope.launch {
+            try {
+                val message = createPoll(
+                    channelId = targetChannelId,
+                    question = question,
+                    options = options,
+                    allowMultiselect = allowMultiselect,
+                    durationHours = durationHours,
+                )
+                if (channelId != targetChannelId) return@launch
+                val newItem = messagesToItems(listOf(message)).firstOrNull() ?: return@launch
+                updateItems(targetChannelId) { current ->
+                    listOf(newItem) + current.filterNot {
+                        it is ChannelScreenItem.RegularMessage && it.message.id == message.id
+                    }
+                }
+                hasUnseenNewMessages = false
+                canLoadNewer = false
+                message.id?.let { messageId ->
+                    runCatching { ackChannel(targetChannelId, messageId) }
+                }
+                scrollRequest = ChannelScrollRequest.Bottom(++requestSequence)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Failed to create poll", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+""",
+)
+
+print("Duper poll composer connected to channel sending.")
