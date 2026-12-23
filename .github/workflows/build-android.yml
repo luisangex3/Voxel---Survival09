@@ -59,6 +59,8 @@ jobs:
           PY
           python3 -m py_compile .github/overlay/apply-runtime-fixes.py
           python3 .github/overlay/apply-runtime-fixes.py
+          # A second pass must be a no-op; catches fragile or non-idempotent overlays.
+          python3 .github/overlay/apply-runtime-fixes.py
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
