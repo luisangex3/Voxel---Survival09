@@ -1326,8 +1326,9 @@ Deno.serve(async (req: Request) => {
       }
       if ('discovery_tags' in b) {
         if (!Array.isArray(b.discovery_tags) || b.discovery_tags.length > 5) return err('InvalidTags', 400)
-        const tags = [...new Set(b.discovery_tags.map((tag: unknown) => String(tag).trim()).filter((tag: string) => tag.length > 0))]
-        if (tags.length > 5 || tags.some((tag: string) => tag.length > 24 || /[,{}]/.test(tag))) return err('InvalidTags', 400)
+        const rawTags = b.discovery_tags as unknown[]
+        const tags: string[] = Array.from(new Set(rawTags.map((tag) => String(tag).trim()).filter((tag) => tag.length > 0)))
+        if (tags.length > 5 || tags.some((tag) => tag.length > 24 || /[,{}]/.test(tag))) return err('InvalidTags', 400)
         update.discovery_tags = tags
       }
       if ('icon' in b) update.icon_id = b.icon
