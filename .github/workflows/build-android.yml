@@ -118,16 +118,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            adb install -r for-android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop "$DUPER_APP_ID" || true
-            adb shell monkey -p "$DUPER_APP_ID" 1
-            sleep 12
-            if ! adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1; then
-              adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true
-              echo "::error::Duper did not stay alive after a cold launch."
-              exit 1
-            fi
+            bash -euo pipefail -c 'adb install -r for-android/app/build/outputs/apk/debug/app-debug.apk && adb shell am force-stop "$DUPER_APP_ID" && adb shell monkey -p "$DUPER_APP_ID" 1 && sleep 12 && adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1 || { adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true; echo "::error::Duper did not stay alive after a cold launch."; exit 1; }'
 
       - name: Name the distributable APK
         working-directory: for-android
