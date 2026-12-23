@@ -2591,7 +2591,7 @@ replace_once(
         val duration = moderationDurationHours.toIntOrNull()
         val deleteSeconds = moderationDeleteSeconds.toLongOrNull()
         val validModeration = moderationTarget.isNotBlank() &&
-            (moderationCommand != "timeout" || duration in 1..168) &&
+            (moderationCommand != "timeout" || (duration != null && duration in 1..168)) &&
             (moderationCommand != "ban" || (deleteSeconds != null && deleteSeconds in 0L..604800L))
 
         AlertDialog(
