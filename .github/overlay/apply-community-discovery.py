@@ -13,6 +13,21 @@ def replace_once(relative_path: str, old: str, new: str) -> None:
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 # Extend the cached server model with Duper's public discovery metadata.
+# Register the discovery screen ViewModel with the existing shared Koin module.
+viewmodel_module = "shared/src/commonMain/kotlin/chat/stoat/di/SharedViewModelModule.kt"
+replace_once(
+    viewmodel_module,
+    "import chat.stoat.screens.settings.SessionSettingsScreenViewModel\\n",
+    "import chat.stoat.screens.settings.SessionSettingsScreenViewModel\\n"
+    "import chat.stoat.screens.services.DiscoverScreenViewModel\\n",
+)
+replace_once(
+    viewmodel_module,
+    "    viewModelOf(::SessionSettingsScreenViewModel)\\n",
+    "    viewModelOf(::SessionSettingsScreenViewModel)\\n"
+    "    viewModelOf(::DiscoverScreenViewModel)\\n",
+)
+
 server_model = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Server.kt"
 replace_once(
     server_model,
