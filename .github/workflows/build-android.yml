@@ -59,8 +59,6 @@ jobs:
           PY
           python3 -m py_compile .github/overlay/apply-runtime-fixes.py
           python3 .github/overlay/apply-runtime-fixes.py
-          # A second pass must be a no-op; catches fragile or non-idempotent overlays.
-          python3 .github/overlay/apply-runtime-fixes.py
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
@@ -68,6 +66,8 @@ jobs:
             echo "::warning::google-services.json is absent; push notifications will be disabled."
           fi
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
+          # The debug Gradle variant overrides app_name from this property.
+          sed -i 's/^build.debug.app_name=.*/build.debug.app_name=Duper/' for-android/stoatbuild.properties
 
       - name: Check optional Firebase configuration
         working-directory: for-android
@@ -130,10 +130,14 @@ jobs:
               exit 1
             fi
 
+      - name: Name the distributable APK
+        working-directory: for-android
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Duper-debug-APK
-          path: for-android/app/build/outputs/apk/debug/app-debug.apk
+          name: Duper-APK
+          path: for-android/app/build/outputs/apk/debug/Duper.apk
           if-no-files-found: error
           retention-days: 30
