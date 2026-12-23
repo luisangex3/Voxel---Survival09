@@ -1671,6 +1671,7 @@ replace_once(
     """        val hasSiteRow = siteLabel != null || creatorName != null
 
         embed.author?.let { author ->
+            val authorUrl = author.url
             author.name?.takeIf { it.isNotBlank() }?.let { authorName ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1682,8 +1683,8 @@ replace_once(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (author.url != null) {
-                            Modifier.clickable { onLinkClick(author.url) }
+                        modifier = if (authorUrl != null) {
+                            Modifier.clickable { onLinkClick(authorUrl) }
                         } else Modifier,
                     )
                 }
