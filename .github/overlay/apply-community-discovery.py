@@ -800,10 +800,10 @@ private fun CommunityDetails(
 settings_file = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/server/ServerSettingsOverview.kt"
 replace_once(
     settings_file,
-    "import androidx.compose.foundation.layout.Box\\n",
-    "import androidx.compose.foundation.layout.Box\\n"
-    "import androidx.compose.foundation.layout.Column\\n"
-    "import androidx.compose.foundation.layout.Row\\n",
+    "import androidx.compose.foundation.layout.Box\n",
+    "import androidx.compose.foundation.layout.Box\n"
+    "import androidx.compose.foundation.layout.Column\n"
+    "import androidx.compose.foundation.layout.Row\n",
 )
 replace_once(
     settings_file,
