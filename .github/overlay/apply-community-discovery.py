@@ -971,7 +971,7 @@ private fun DiscoverySettingsFields(viewModel: ServerSettingsOverviewViewModel) 
 def set_string_resource(relative_path: str, key: str, value: str) -> None:
     path = ROOT / relative_path
     source = path.read_text(encoding="utf-8")
-    pattern = rf'(<string\\s+name="{re.escape(key)}"[^>]*>).*?(</string>)'
+    pattern = rf'(<string\s+name="{re.escape(key)}"[^>]*>).*?(</string>)'
     updated, count = re.subn(pattern, lambda match: match.group(1) + value + match.group(2), source, count=1, flags=re.DOTALL)
     if count != 1:
         raise SystemExit(f"Expected exactly one string resource {key!r} in {relative_path}, found {count}.")
