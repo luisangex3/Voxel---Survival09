@@ -1133,8 +1133,21 @@ Deno.serve(async (req: Request) => {
         if (!await canManageServer(me.id, serverId, 1n << 7n)) return err('MissingPermission', 403)
         if (!await canModerateTarget(me.id, serverId, p[3])) return err('TargetRoleTooHigh', 403)
         const b = await bodyJson(req)
-        await db.from('st_bans').upsert({ server_id: serverId, user_id: p[3], moderator_id: me.id, reason: b.reason ?? null }, { onConflict: 'server_id,user_id' })
-        await db.from('st_members').delete().eq('server_id', serverId).eq('user_id', p[3])
+        const deleteMessageSeconds = Number(b.delete_message_seconds ?? 0)
+        if (!Number.isInteger(deleteMessageSeconds) || deleteMessageSeconds < 0 || deleteMessageSeconds > 604800) {
+          return err('InvalidDeleteMessageSeconds', 400)
+        }
+        const { error } = await db.rpc('st_ban_member', {
+          p_server_id: serverId,
+          p_user_id: p[3],
+          p_moderator_id: me.id,
+          p_reason: b.reason ?? null,
+          p_delete_message_seconds: deleteMessageSeconds,
+        })
+        if (error) {
+          console.error('Ban operation failed', error)
+          return err('BanFailed', 500)
+        }
         return empty()
       }
       if (req.method === 'DELETE' && p[3]) {
