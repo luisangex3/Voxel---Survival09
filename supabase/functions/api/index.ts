@@ -974,7 +974,7 @@ Deno.serve(async (req: Request) => {
         .eq('nsfw', false)
       if (category) query = query.eq('discovery_category', category)
       if (search) query = query.or(
-        'name.ilike.%' + search + '%,description.ilike.%' + search + '%,discovery_tags.cs.{' + search + '}'
+        'name.ilike.%' + search + '%,description.ilike.%' + search + '%,discovery_tags.cs.{"' + search + '"}'
       )
       if (sort === 'recent') query = query.order('discoverable_at', { ascending: false })
       else query = query.order('member_count', { ascending: false }).order('discoverable_at', { ascending: false })
