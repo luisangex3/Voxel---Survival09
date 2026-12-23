@@ -1017,7 +1017,7 @@ Deno.serve(async (req: Request) => {
       const mediaRows = mediaIds.length
         ? (await db.from('st_files').select('id,filename').in('id', mediaIds)).data ?? []
         : []
-      const previewChannels = channels.filter((channel: any) =>
+      const previewChannels = (channels ?? []).filter((channel: any) =>
         channel.channel_type === 'TextChannel' &&
         (applyOverride(toBigInt(server.default_permissions), channel.default_permissions) & (1n << 20n)) !== 0n
       ).slice(0, 12).map((channel: any) => ({ id: channel.id, name: channel.name ?? 'general', description: channel.description ?? null }))
