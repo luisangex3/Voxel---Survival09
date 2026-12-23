@@ -1173,8 +1173,7 @@ replace_once(channel_file,
             }
 
 """,
-    """            val ast = parseAst(content)
-            updateItems(targetChannelId) { current ->
+    """            updateItems(targetChannelId) { current ->
                 current.map { item ->
                     if (item is ChannelScreenItem.ProspectiveMessage &&
                         item.message.id == nonce
@@ -1257,27 +1256,35 @@ replace_once(
 # POST_NOTIFICATIONS dialog. Check the real app-level notification toggle rather
 # than reporting success unconditionally; Android 13+ uses the system launcher.
 android_push_file = "shared/src/androidMain/kotlin/chat/stoat/platform/PushNotifications.android.kt"
-replace_once(
-    android_push_file,
-    "import android.provider.Settings\n",
-    "import android.provider.Settings\n"
-    "import androidx.core.app.NotificationManagerCompat\n",
-)
-replace_once(
-    android_push_file,
-    """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+push_path = ROOT / android_push_file
+push_source = push_path.read_text(encoding="utf-8")
+notification_manager_import = "import androidx.core.app.NotificationManagerCompat\n"
+if notification_manager_import not in push_source:
+    settings_import = "import android.provider.Settings\n"
+    if settings_import in push_source:
+        push_source = push_source.replace(
+            settings_import, settings_import + notification_manager_import, 1
+        )
+    else:
+        raise SystemExit("Could not locate Android Settings imports in notification source.")
+
+old_permission_branch = """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 onResult(true)
             }
-""",
-    """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+"""
+new_permission_branch = """            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 onResult(NotificationManagerCompat.from(context).areNotificationsEnabled())
             }
-""",
-)
+"""
+if old_permission_branch in push_source:
+    push_source = push_source.replace(old_permission_branch, new_permission_branch, 1)
+elif "NotificationManagerCompat.from(context).areNotificationsEnabled()" not in push_source:
+    print("Notification compatibility already handled by the base overlay; keeping its implementation.")
+push_path.write_text(push_source, encoding="utf-8")
 
 
 # Low-latency reconnect tuning with a bounded retry window. Keep a moderate
