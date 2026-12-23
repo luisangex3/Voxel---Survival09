@@ -78,6 +78,16 @@ jobs:
             echo "::warning::FCM is not configured; push delivery will remain disabled."
           fi
 
+      - name: Set up Deno for Edge Function checks
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/api/index.ts
+          deno check supabase/functions/maintenance/index.ts
+
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
