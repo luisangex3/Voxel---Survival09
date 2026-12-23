@@ -2562,3 +2562,235 @@ replace_once(
         if (!handlesSpecialMedia) {
 """,
 )
+
+
+# Moderation command picker and real server-side actions.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "    onCreateEmbed: (Embed) -> Unit = {},\n",
+    "    onCreateEmbed: (Embed) -> Unit = {},\n"
+    "    onExecuteModerationCommand: (String, String, String, Int, Long) -> Unit = { _, _, _, _, _ -> },\n",
+)
+replace_once(
+    field_file,
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n",
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n"
+    "    var moderationDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var moderationCommand by remember { mutableStateOf(\"ban\") }\n"
+    "    var moderationTarget by remember { mutableStateOf(\"\") }\n"
+    "    var moderationReason by remember { mutableStateOf(\"\") }\n"
+    "    var moderationDurationHours by remember { mutableStateOf(\"24\") }\n"
+    "    var moderationDeleteSeconds by remember { mutableStateOf(\"0\") }\n",
+)
+replace_once(
+    field_file,
+    """    if (isEmbedDialogOpen) {
+""",
+    """    if (moderationDialogOpen) {
+        val duration = moderationDurationHours.toIntOrNull()
+        val deleteSeconds = moderationDeleteSeconds.toLongOrNull()
+        val validModeration = moderationTarget.isNotBlank() &&
+            (moderationCommand != "timeout" || duration in 1..168) &&
+            (moderationCommand != "ban" || (deleteSeconds != null && deleteSeconds in 0L..604800L))
+
+        AlertDialog(
+            onDismissRequest = { moderationDialogOpen = false },
+            title = { Text("Comandos de moderación") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("ban", "unban", "kick", "timeout", "untimeout").forEach { command ->
+                        TextButton(
+                            onClick = {
+                                moderationCommand = command
+                                moderationReason = ""
+                                moderationDurationHours = "24"
+                                moderationDeleteSeconds = "0"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = (if (moderationCommand == command) "✓ " else "") + "/" + command,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = moderationTarget,
+                        onValueChange = { moderationTarget = it.take(128) },
+                        label = { Text("Usuario: ID o @usuario#0000") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    if (moderationCommand in listOf("ban", "kick", "timeout")) {
+                        OutlinedTextField(
+                            value = moderationReason,
+                            onValueChange = { moderationReason = it.take(500) },
+                            label = { Text("Motivo (opcional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3,
+                        )
+                    }
+                    if (moderationCommand == "timeout") {
+                        OutlinedTextField(
+                            value = moderationDurationHours,
+                            onValueChange = { moderationDurationHours = it.filter(Char::isDigit).take(3) },
+                            label = { Text("Duración en horas (1–168)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    if (moderationCommand == "ban") {
+                        OutlinedTextField(
+                            value = moderationDeleteSeconds,
+                            onValueChange = { moderationDeleteSeconds = it.filter(Char::isDigit).take(6) },
+                            label = { Text("Borrar mensajes en segundos (0–604800)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    Text(
+                        text = "La API comprobará tus permisos y la jerarquía de roles antes de ejecutar la acción.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = validModeration && !disabled,
+                    onClick = {
+                        onExecuteModerationCommand(
+                            moderationCommand,
+                            moderationTarget.trim(),
+                            moderationReason.trim(),
+                            duration ?: 24,
+                            deleteSeconds ?: 0L,
+                        )
+                        moderationDialogOpen = false
+                        moderationTarget = ""
+                        moderationReason = ""
+                    },
+                ) { Text("Ejecutar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { moderationDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    if (isEmbedDialogOpen) {
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = serverId != null && !editMode && !disabled) {
+                        Text(
+                            text = "/",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    moderationDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+""",
+    """                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+                                                        onExecuteModerationCommand = { command, target, reason, hours, deleteSeconds ->
+                                                            viewModel.executeModerationCommand(command, target, reason, hours, deleteSeconds)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.routes.channel.sendMessage\n",
+    "import chat.stoat.api.routes.channel.sendMessage\n"
+    "import chat.stoat.api.routes.server.banMember\n"
+    "import chat.stoat.api.routes.server.kickMember\n"
+    "import chat.stoat.api.routes.server.unbanMember\n"
+    "import chat.stoat.api.routes.server.setMemberTimeout\n",
+)
+replace_once(
+    view_model_file,
+    "import kotlin.time.Duration.Companion.seconds\n",
+    "import kotlin.time.Duration.Companion.seconds\n"
+    "import kotlin.time.Duration.Companion.hours\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendEmbed(embed: Embed) {
+""",
+    """    fun executeModerationCommand(
+        command: String,
+        targetInput: String,
+        reason: String,
+        durationHours: Int,
+        deleteMessageSeconds: Long,
+    ) {
+        if (isSending) return
+        val serverId = channel?.server ?: return
+        val preparedMention = MessageProcessor.processOutgoing(targetInput.trim(), serverId)
+        val mentionId = Regex("<@([A-Z0-9]{26})>").find(preparedMention)?.groupValues?.get(1)
+        val targetId = mentionId
+            ?: targetInput.trim().takeIf { it.matches(Regex("[A-Z0-9]{26}")) }
+            ?: return
+
+        isSending = true
+        viewModelScope.launch {
+            try {
+                when (command) {
+                    "ban" -> banMember(serverId, targetId, reason.takeIf { it.isNotBlank() }, deleteMessageSeconds)
+                    "unban" -> unbanMember(serverId, targetId)
+                    "kick" -> kickMember(serverId, targetId)
+                    "timeout" -> {
+                        val safeHours = durationHours.coerceIn(1, 168)
+                        val until = (Clock.System.now() + safeHours.hours).toString()
+                        setMemberTimeout(serverId, targetId, until)
+                    }
+                    "untimeout" -> setMemberTimeout(serverId, targetId, null)
+                    else -> return@launch
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Moderation command failed: $command", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+
+    fun sendEmbed(embed: Embed) {
+""",
+)
+print("Duper moderation commands connected to server API.")
