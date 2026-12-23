@@ -1831,3 +1831,160 @@ fun PollCard(
 )
 
 print("Duper poll card and rich embed rendering applied.")
+
+
+# Render poll messages, allow authenticated voting, and fan out live count updates
+# through the event stream already consumed by the Android channel ViewModel.
+message_ui_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+replace_once(
+    message_ui_file,
+    """import chat.stoat.api.routes.channel.react
+""",
+    """import chat.stoat.api.routes.channel.react
+import chat.stoat.api.routes.channel.castPollVote
+import chat.stoat.api.routes.channel.removePollVote
+import chat.stoat.api.routes.channel.endPoll
+""",
+)
+replace_once(
+    message_ui_file,
+    """                                when (embed.type) {
+                                    "Website", "Text" -> {""",
+    """                                when (embed.type) {
+                                    "poll" -> {
+                                        val poll = embed.poll
+                                        val channelId = message.channel
+                                        if (poll != null && channelId != null) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            PollCard(
+                                                poll = poll,
+                                                canEnd = poll.createdBy == StoatAPI.selfId,
+                                                onVote = { optionId ->
+                                                    castPollVote(channelId, poll.id, optionId)
+                                                },
+                                                onRemoveVote = { optionId ->
+                                                    removePollVote(channelId, poll.id, optionId)
+                                                },
+                                                onEnd = {
+                                                    endPoll(channelId, poll.id)
+                                                },
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                        }
+                                    }
+
+                                    "Website", "Text" -> {""",
+)
+replace_once(
+    message_ui_file,
+    """                                            embed.title == null &&
+                                                embed.description == null &&
+                                                embed.iconURL == null &&
+                                                embed.image == null &&
+                                                embed.special == null &&
+                                                embed.video == null""",
+    """                                            embed.title == null &&
+                                                embed.description == null &&
+                                                embed.iconURL == null &&
+                                                embed.image == null &&
+                                                embed.thumbnail == null &&
+                                                embed.author == null &&
+                                                embed.footer == null &&
+                                                embed.fields.isNullOrEmpty() &&
+                                                embed.poll == null &&
+                                                embed.special == null &&
+                                                embed.video == null""",
+)
+
+# The server sends a channel-scoped PollUpdate event with aggregate counts only.
+# Per-user vote selections are retained locally and never broadcast.
+receivable_file = "core/api/src/commonMain/kotlin/chat/stoat/api/realtime/frames/receivable/ReceivableFrames.kt"
+replace_once(
+    receivable_file,
+    "import chat.stoat.core.model.schemas.Message\n",
+    "import chat.stoat.core.model.schemas.Message\n"
+    "import chat.stoat.core.model.schemas.MessagePoll\n",
+)
+replace_once(
+    receivable_file,
+    """@Serializable
+data class MessageUpdateFrame(""",
+    """@Serializable
+data class PollUpdateFrame(
+    val type: String = "PollUpdate",
+    val channel: String,
+    val id: String,
+    val poll: MessagePoll,
+)
+
+@Serializable
+data class MessageUpdateFrame(""",
+)
+
+socket_file = "core/api/src/commonMain/kotlin/chat/stoat/api/realtime/RealtimeSocket.kt"
+replace_once(
+    socket_file,
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n",
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n"
+    "import chat.stoat.api.realtime.frames.receivable.PollUpdateFrame\n",
+)
+replace_once(
+    socket_file,
+    """            "MessageUpdate" -> {
+                val messageUpdateFrame =""",
+    """            "PollUpdate" -> {
+                val pollUpdateFrame =
+                    StoatJson.decodeFromString(PollUpdateFrame.serializer(), rawFrame)
+                StoatAPI.wsFrameChannel.emit(pollUpdateFrame)
+            }
+
+            "MessageUpdate" -> {
+                val messageUpdateFrame =""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n",
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n"
+    "import chat.stoat.api.realtime.frames.receivable.PollUpdateFrame\n",
+)
+replace_once(
+    view_model_file,
+    """                    is MessageUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach""",
+    """                    is PollUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach
+                        val currentMessage = items.find { item ->
+                            item is ChannelScreenItem.RegularMessage && item.message.id == it.id
+                        } as? ChannelScreenItem.RegularMessage ?: return@onEach
+                        val currentPoll = currentMessage.message.embeds.orEmpty()
+                            .firstNotNullOfOrNull { embed -> embed.poll?.takeIf { poll -> poll.id == it.poll.id } }
+                        val preservedVotes = currentPoll?.myVotes.orEmpty()
+                        val mergedPoll = it.poll.copy(
+                            myVotes = preservedVotes,
+                            options = it.poll.options.map { option ->
+                                option.copy(meVoted = option.id in preservedVotes)
+                            },
+                        )
+                        val updatedMessage = currentMessage.message.copy(
+                            embeds = currentMessage.message.embeds.orEmpty().map { embed ->
+                                if (embed.poll?.id == it.poll.id) embed.copy(poll = mergedPoll) else embed
+                            },
+                        )
+                        StoatAPI.messageCache[it.id] = updatedMessage
+                        updateItems(it.channel) { current ->
+                            current.map { item ->
+                                if (item is ChannelScreenItem.RegularMessage && item.message.id == it.id) {
+                                    ChannelScreenItem.RegularMessage(updatedMessage, item.mdAst)
+                                } else {
+                                    item
+                                }
+                            }
+                        }
+                    }
+
+                    is MessageUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach""",
+)
+print("Duper poll realtime integration applied.")
