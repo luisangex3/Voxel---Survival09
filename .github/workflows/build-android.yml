@@ -101,6 +101,9 @@ jobs:
           test -s "$apk"
           unzip -tq "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 '^package:'
+          app_id="$( "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1 )"
+          test -n "$app_id"
+          echo "DUPER_APP_ID=$app_id" >> "$GITHUB_ENV"
 
       - name: Smoke test Duper startup on Android emulator
         uses: ReactiveCircus/android-emulator-runner@v2
@@ -116,15 +119,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set -euo pipefail
-            apk="for-android/app/build/outputs/apk/debug/app-debug.apk"
-            aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
-            app_id="$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            test -n "$app_id"
-            adb install -r "$apk"
-            adb shell am force-stop "$app_id" || true
-            adb shell monkey -p "$app_id" 1
+            adb install -r for-android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop "$DUPER_APP_ID" || true
+            adb shell monkey -p "$DUPER_APP_ID" 1
             sleep 12
-            if ! adb shell pidof "$app_id" >/dev/null 2>&1; then
+            if ! adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1; then
               adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true
               echo "::error::Duper did not stay alive after a cold launch."
               exit 1
