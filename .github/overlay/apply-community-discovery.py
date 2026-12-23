@@ -616,7 +616,7 @@ private fun CommunityCard(
             val banner = community.banner
             if (banner != null && banner.id != null) {
                 RemoteImage(
-                    url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
+                    url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: "") + "?width=960&height=360&quality=78&resize=cover",
                     description = null,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -673,7 +673,7 @@ private fun CommunityIcon(
     val iconId = community.icon?.id
     if (iconId != null) {
         RemoteImage(
-            url = STOAT_FILES + "/icons/" + iconId,
+            url = STOAT_FILES + "/icons/" + iconId + "?width=144&height=144&quality=76&resize=cover",
             description = community.name,
             modifier = modifier.clip(CircleShape),
             allowAnimation = false,
@@ -704,7 +704,7 @@ private fun CommunityDetails(
         val banner = community.banner
         if (banner != null && banner.id != null) {
             RemoteImage(
-                url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
+                url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: "") + "?width=960&height=360&quality=78&resize=cover",
                 description = null,
                 modifier = Modifier
                     .fillMaxWidth()
