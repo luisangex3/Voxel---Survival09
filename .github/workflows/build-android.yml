@@ -2,7 +2,7 @@ name: Build Duper Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "duper/**"]
   workflow_dispatch:
 
 permissions:
@@ -79,6 +79,16 @@ jobs:
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK archive and Android package metadata
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 '^package:'
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
