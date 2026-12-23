@@ -228,3 +228,36 @@ revoke all on function public.st_remove_poll_vote(text, text, text)
   from public, anon, authenticated;
 grant execute on function public.st_remove_poll_vote(text, text, text)
   to service_role;
+
+
+create or replace function public.st_end_poll(
+  p_poll_id text
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  v_poll public.st_polls%rowtype;
+begin
+  select *
+  into v_poll
+  from public.st_polls
+  where id = p_poll_id
+  for update;
+
+  if not found then
+    raise exception 'POLL_NOT_FOUND';
+  end if;
+
+  update public.st_polls
+  set closed_at = coalesce(closed_at, now())
+  where id = p_poll_id;
+end;
+$function$;
+
+revoke all on function public.st_end_poll(text)
+  from public, anon, authenticated;
+grant execute on function public.st_end_poll(text)
+  to service_role;
