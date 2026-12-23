@@ -1009,10 +1009,15 @@ Deno.serve(async (req: Request) => {
         .select('id,name,description,icon_id,banner_id,flags,discovery_category,discovery_tags,member_count,discoverable_at,default_permissions')
         .eq('id', p[2]).eq('discoverable', true).eq('nsfw', false).maybeSingle()
       if (error || !server) return err('NotFound', 404)
+      const [{ data: channels }, { data: mediaRows }] = await Promise.all([
+        db.from('st_channels').select('id,name,description,channel_type,nsfw,default_permissions').eq('server_id', server.id).eq('nsfw', false).order('created_at', { ascending: true }).limit(40),
+        db.from('st_files').select('id,filename').in('id', [server.icon_id, server.banner_id].filter((id: unknown): id is string => typeof id === 'string')),
+      ])
+      const previewChannels = (channels ?? []).filter((channel: any) =>
+        channel.channel_type === 'TextChannel' &&
+        (applyOverride(toBigInt(server.default_permissions), channel.default_permissions) & (1n << 20n)) !== 0n
+      ).slice(0, 12).map((channel: any) => ({ id: channel.id, name: channel.name ?? 'general', description: channel.description ?? null }))
       const mediaIds = [server.icon_id, server.banner_id].filter((id: unknown): id is string => typeof id === 'string')
-      const { data: mediaRows } = mediaIds.length
-        ? await db.from('st_files').select('id,filename').in('id', mediaIds)
-        : { data: [] }
       const filenames = new Map((mediaRows ?? []).map((file: any) => [file.id, file.filename]))
       return json({
         _id: server.id,
@@ -1025,7 +1030,8 @@ Deno.serve(async (req: Request) => {
         tags: server.discovery_tags ?? [],
         member_count: Number(server.member_count ?? 0),
         published_at: server.discoverable_at ?? null,
-        preview_available: (toBigInt(server.default_permissions) & (1n << 20n)) !== 0n,
+        preview_available: previewChannels.length > 0,
+        preview_channels: previewChannels,
       })
     }
 
