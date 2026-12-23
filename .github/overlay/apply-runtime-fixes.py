@@ -1345,7 +1345,7 @@ private fun CharSequence.lastWordStartsAt(): Int {
 replace_block(
     message_field,
     "                    lastWord.startsWith('@') -> {",
-    "\\n                    lastWord.startsWith('#') -> {",
+    "\n                    lastWord.startsWith('#') -> {",
     """                    lastWord.startsWith('@') -> {
                         if (channelId != null) {
                             autocompleteSuggestions.addAll(
