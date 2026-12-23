@@ -121,10 +121,14 @@ jobs:
             bash -euo pipefail -c 'adb install -r for-android/app/build/outputs/apk/debug/app-debug.apk && adb shell am force-stop "$DUPER_APP_ID" && adb shell monkey -p "$DUPER_APP_ID" 1 && sleep 12 && adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1 || { adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true; echo "::error::Duper did not stay alive after a cold launch."; exit 1; }'
 
       - name: Name the distributable APK
+        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
         working-directory: for-android
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper.apk
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper.apk
 
       - name: Upload APK artifact
+        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/Duper.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Duper-APK
