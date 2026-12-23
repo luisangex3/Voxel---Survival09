@@ -471,8 +471,8 @@ async function canModerateTarget(actorId: string, serverId: string, targetId: st
     .filter((rank: number) => Number.isFinite(rank))
   const actorRanks = roleRanks(actorMember)
   const targetRanks = roleRanks(targetMember)
-  const actorHighest = actorRanks.length ? Math.min(...actorRanks) : 0
-  const targetHighest = targetRanks.length ? Math.min(...targetRanks) : 0
+  const actorHighest = actorRanks.length ? Math.min(...actorRanks) : Number.POSITIVE_INFINITY
+  const targetHighest = targetRanks.length ? Math.min(...targetRanks) : Number.POSITIVE_INFINITY
   // In Stoat, a lower rank number represents a higher role.
   return actorHighest < targetHighest
 }
