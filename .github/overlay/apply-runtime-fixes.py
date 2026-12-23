@@ -1314,8 +1314,10 @@ replace_once(
 message_field = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
 replace_once(
     message_field,
-    "import androidx.compose.foundation.lazy.LazyRow\\n",
-    "import androidx.compose.foundation.lazy.LazyColumn\\n",
+    """import androidx.compose.foundation.lazy.LazyRow
+""",
+    """import androidx.compose.foundation.lazy.LazyColumn
+""",
 )
 replace_once(
     message_field,
