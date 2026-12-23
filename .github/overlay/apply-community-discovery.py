@@ -9,7 +9,7 @@ def replace_once(relative_path: str, old: str, new: str) -> None:
         return
     count = source.count(old)
     if count != 1:
-        raise SystemExit(f"Expected one discovery patch point in {relative_path}, found {count}; refusing partial changes.")
+        raise SystemExit(f"Expected one discovery patch point in {relative_path}, found {count}; text={old[:140]!r}; refusing partial changes.")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 # Extend the cached server model with Duper's public discovery metadata.
