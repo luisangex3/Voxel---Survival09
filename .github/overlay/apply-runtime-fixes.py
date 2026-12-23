@@ -1305,3 +1305,65 @@ replace_once(
     "import kotlin.time.Duration.Companion.seconds\n"
     "import kotlin.time.Duration.Companion.milliseconds\n",
 )
+
+
+# Make the mention picker usable in DMs and group chats, and make token
+# detection work across spaces, tabs and line breaks. The base autocomplete
+# already knows how to resolve DM recipients and group members; the composer
+# previously blocked those paths by requiring a server ID.
+message_field = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    message_field,
+    "import androidx.compose.foundation.lazy.LazyRow\\n",
+    "import androidx.compose.foundation.lazy.LazyColumn\\n",
+)
+replace_once(
+    message_field,
+    """private fun TextFieldState.lastWord(): String? {
+    return this.text.substring(0, this.selection.min)
+        .split(" ").lastOrNull()
+}
+
+private fun CharSequence.lastWordStartsAt(): Int {
+    return this.lastIndexOf(" ")
+}
+""",
+    """private fun TextFieldState.lastWord(): String? {
+    val text = this.text
+    val cursor = this.selection.min.coerceIn(0, text.length)
+    val start = text.substring(0, cursor).indexOfLast { it.isWhitespace() } + 1
+    return text.substring(start, cursor).takeIf { it.isNotEmpty() }
+}
+
+private fun CharSequence.lastWordStartsAt(): Int {
+    return this.indexOfLast { it.isWhitespace() }
+}
+""",
+)
+replace_once(
+    message_field,
+    "if (channelId != null && serverId != null) {",
+    "if (channelId != null) {",
+)
+replace_once(
+    message_field,
+    """            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                state = autocompleteSuggestionState
+            ) {""",
+    """            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 232.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                state = autocompleteSuggestionState
+            ) {""",
+)
+
+print("Duper mention picker: DM/group resolution, newline-safe token parsing and vertical suggestions applied.")
