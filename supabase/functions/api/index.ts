@@ -964,31 +964,36 @@ Deno.serve(async (req: Request) => {
         'music', 'entertainment', 'art', 'science', 'community', 'other',
       ])
       const rawSearch = String(url.searchParams.get('q') ?? '').trim()
-      const search = rawSearch.replace(/[^\\p{L}\\p{N} _-]/gu, '').slice(0, 64).trim()
+      const search = rawSearch.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 64).trim()
+      const sort = String(url.searchParams.get('sort') ?? 'popular') === 'recent' ? 'recent' : 'popular'
       if (category && !allowedCategories.has(category)) return err('InvalidCategory', 400)
 
       let query = db.from('st_servers')
         .select('id,name,description,icon_id,banner_id,flags,discovery_category,discovery_tags,member_count,discoverable_at', { count: 'exact' })
         .eq('discoverable', true)
+        .eq('nsfw', false)
       if (category) query = query.eq('discovery_category', category)
       if (search) query = query.or(
         'name.ilike.%' + search + '%,description.ilike.%' + search + '%,discovery_tags.cs.{' + search + '}'
       )
-      const { data, count, error } = await query
-        .order('member_count', { ascending: false })
-        .order('discoverable_at', { ascending: false })
-        .range(offset, offset + limit - 1)
+      if (sort === 'recent') query = query.order('discoverable_at', { ascending: false })
+      else query = query.order('member_count', { ascending: false }).order('discoverable_at', { ascending: false })
+      const { data, count, error } = await query.range(offset, offset + limit - 1)
       if (error) {
         console.error('Community discovery query failed', error)
         return err('InternalError', 500)
       }
-
+      const mediaIds = [...new Set((data ?? []).flatMap((s: any) => [s.icon_id, s.banner_id]).filter((id: unknown): id is string => typeof id === 'string'))]
+      const { data: mediaRows } = mediaIds.length
+        ? await db.from('st_files').select('id,filename').in('id', mediaIds)
+        : { data: [] }
+      const filenames = new Map((mediaRows ?? []).map((file: any) => [file.id, file.filename]))
       const items = (data ?? []).map((s: any) => ({
         _id: s.id,
         name: s.name,
         description: s.description ?? '',
-        icon: resource(s.icon_id, 'icons'),
-        banner: resource(s.banner_id, 'banners'),
+        icon: s.icon_id ? { ...resource(s.icon_id, 'icons'), filename: filenames.get(s.icon_id) ?? null } : null,
+        banner: s.banner_id ? { ...resource(s.banner_id, 'banners'), filename: filenames.get(s.banner_id) ?? null } : null,
         flags: s.flags ?? 0,
         category: s.discovery_category ?? 'community',
         tags: s.discovery_tags ?? [],
@@ -1002,14 +1007,19 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && p[0] === 'discover' && p[1] === 'servers' && p[2] && p.length === 3) {
       const { data: server, error } = await db.from('st_servers')
         .select('id,name,description,icon_id,banner_id,flags,discovery_category,discovery_tags,member_count,discoverable_at,default_permissions')
-        .eq('id', p[2]).eq('discoverable', true).maybeSingle()
+        .eq('id', p[2]).eq('discoverable', true).eq('nsfw', false).maybeSingle()
       if (error || !server) return err('NotFound', 404)
+      const mediaIds = [server.icon_id, server.banner_id].filter((id: unknown): id is string => typeof id === 'string')
+      const { data: mediaRows } = mediaIds.length
+        ? await db.from('st_files').select('id,filename').in('id', mediaIds)
+        : { data: [] }
+      const filenames = new Map((mediaRows ?? []).map((file: any) => [file.id, file.filename]))
       return json({
         _id: server.id,
         name: server.name,
         description: server.description ?? '',
-        icon: resource(server.icon_id, 'icons'),
-        banner: resource(server.banner_id, 'banners'),
+        icon: server.icon_id ? { ...resource(server.icon_id, 'icons'), filename: filenames.get(server.icon_id) ?? null } : null,
+        banner: server.banner_id ? { ...resource(server.banner_id, 'banners'), filename: filenames.get(server.banner_id) ?? null } : null,
         flags: server.flags ?? 0,
         category: server.discovery_category ?? 'community',
         tags: server.discovery_tags ?? [],
@@ -1035,7 +1045,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'POST' && p[0] === 'servers' && p[1] && p[2] === 'join' && p.length === 3) {
       const serverId = p[1]
       const { data: server } = await db.from('st_servers')
-        .select('*').eq('id', serverId).eq('discoverable', true).maybeSingle()
+        .select('*').eq('id', serverId).eq('discoverable', true).eq('nsfw', false).maybeSingle()
       if (!server) return err('NotDiscoverable', 404)
       const { data: banned } = await db.from('st_bans').select('user_id')
         .eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
