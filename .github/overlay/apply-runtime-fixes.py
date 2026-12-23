@@ -913,7 +913,12 @@ new_attachment_upload = """            val attachmentIds = arrayListOf<String>()
                 return@launch
             }
 """
-replace_once(channel_file, old_attachment_upload, new_attachment_upload)
+# Later performance patches refine the failure branch inside this block, so
+# validate its durable marker rather than matching the original full block.
+channel_source = (ROOT / channel_file).read_text(encoding="utf-8")
+if "val uploadSemaphore = Semaphore(2)" not in channel_source:
+    replace_once(channel_file, old_attachment_upload, new_attachment_upload)
+
 
 
 print("Runtime fixes applied successfully.")
