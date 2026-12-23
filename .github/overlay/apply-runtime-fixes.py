@@ -1402,3 +1402,231 @@ if "if (channelId != null && serverId != null)" in message_field_source:
     raise SystemExit("The old server-only mention guard is still present.")
 
 print("Duper mention picker: DM/group resolution, newline-safe token parsing and vertical suggestions applied.")
+
+
+# Duper custom embeds and polls: the existing message model already carries
+# embeds; extend it with a backward-compatible schema and expose authenticated
+# Supabase API routes through the Android channel client.
+messages_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Messages.kt"
+old_embed_model = """@Serializable
+data class Embed(
+    val type: String? = null,
+    val url: String? = null,
+
+    @SerialName("original_url")
+    val originalURL: String? = null,
+
+    val special: Special? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val image: Image? = null,
+    val video: Image? = null,
+
+    @SerialName("icon_url")
+    val iconURL: String? = null,
+
+    @SerialName("site_name")
+    val siteName: String? = null,
+
+    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+"""
+new_embed_model = """@Serializable
+data class Embed(
+    val type: String? = null,
+    val url: String? = null,
+
+    @SerialName("original_url")
+    val originalURL: String? = null,
+
+    val special: Special? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val image: Image? = null,
+    val video: Image? = null,
+    val thumbnail: Image? = null,
+    val author: EmbedAuthor? = null,
+    val footer: EmbedFooter? = null,
+    val fields: List<EmbedField>? = null,
+    val timestamp: String? = null,
+    val poll: MessagePoll? = null,
+
+    @SerialName("icon_url")
+    val iconURL: String? = null,
+
+    @SerialName("site_name")
+    val siteName: String? = null,
+
+    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+
+@Serializable
+data class EmbedAuthor(
+    val name: String? = null,
+    val url: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedFooter(
+    val text: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedField(
+    val name: String,
+    val value: String,
+    val inline: Boolean = false,
+)
+
+@Serializable
+data class MessagePoll(
+    val id: String,
+    val question: String,
+    @SerialName("allow_multiselect") val allowMultiselect: Boolean = false,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("is_closed") val isClosed: Boolean = false,
+    @SerialName("total_votes") val totalVotes: Int = 0,
+    @SerialName("my_votes") val myVotes: List<String> = emptyList(),
+    @SerialName("created_by") val createdBy: String? = null,
+    val options: List<MessagePollOption> = emptyList(),
+)
+
+@Serializable
+data class MessagePollOption(
+    val id: String,
+    val text: String,
+    val position: Int = 0,
+    val votes: Int = 0,
+    @SerialName("me_voted") val meVoted: Boolean = false,
+)
+"""
+replace_once(messages_file, old_embed_model, new_embed_model)
+
+channel_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/channel/Channel.kt"
+replace_once(
+    channel_file,
+    "import chat.stoat.core.model.schemas.Message\\n",
+    "import chat.stoat.core.model.schemas.Message\\n"
+    "import chat.stoat.core.model.schemas.Embed\\n"
+    "import chat.stoat.core.model.schemas.MessagePoll\\n",
+)
+replace_once(
+    channel_file,
+    """data class SendMessageBody(
+    val content: String,
+    val nonce: String = ULID.makeNext(),
+    val replies: List<SendMessageReply> = emptyList(),
+    val attachments: List<String>?
+)""",
+    """data class SendMessageBody(
+    val content: String,
+    val nonce: String = ULID.makeNext(),
+    val replies: List<SendMessageReply> = emptyList(),
+    val attachments: List<String>?,
+    val embeds: List<Embed>? = null,
+)""",
+)
+replace_once(
+    channel_file,
+    """    replies: List<SendMessageReply>? = null,
+    attachments: List<String>? = null,
+    idempotencyKey: String = ULID.makeNext()
+): String {""",
+    """    replies: List<SendMessageReply>? = null,
+    attachments: List<String>? = null,
+    idempotencyKey: String = ULID.makeNext(),
+    embeds: List<Embed>? = null,
+): String {""",
+)
+replace_once(
+    channel_file,
+    """                replies = replies ?: emptyList(),
+                attachments = attachments
+            )""",
+    """                replies = replies ?: emptyList(),
+                attachments = attachments,
+                embeds = embeds,
+            )""",
+)
+
+poll_api = """
+@Serializable
+private data class CreatePollBody(
+    val question: String,
+    val options: List<String>,
+    @SerialName("allow_multiselect") val allowMultiselect: Boolean = false,
+    @SerialName("duration_hours") val durationHours: Int = 24,
+    val nonce: String = ULID.makeNext(),
+)
+
+@Serializable
+private data class CastPollVoteBody(
+    @SerialName("option_id") val optionId: String,
+)
+
+suspend fun createPoll(
+    channelId: String,
+    question: String,
+    options: List<String>,
+    allowMultiselect: Boolean = false,
+    durationHours: Int = 24,
+    nonce: String = ULID.makeNext(),
+): Message {
+    val response = StoatHttp.post("/channels/$channelId/polls".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(CreatePollBody(question, options, allowMultiselect, durationHours, nonce))
+    }
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(Message.serializer(), responseContent)
+}
+
+suspend fun castPollVote(channelId: String, pollId: String, optionId: String): MessagePoll {
+    val response = StoatHttp.put("/channels/$channelId/polls/$pollId/votes".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(CastPollVoteBody(optionId))
+    }
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+suspend fun removePollVote(channelId: String, pollId: String, optionId: String): MessagePoll {
+    val response = StoatHttp.delete("/channels/$channelId/polls/$pollId/votes/$optionId".api())
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+suspend fun endPoll(channelId: String, pollId: String): MessagePoll {
+    val response = StoatHttp.post("/channels/$channelId/polls/$pollId/end".api())
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+"""
+replace_once(
+    channel_file,
+    "suspend fun editMessage(channelId: String, messageId: String, newContent: String? = null) {",
+    poll_api + "suspend fun editMessage(channelId: String, messageId: String, newContent: String? = null) {",
+)
+
+print("Duper custom embeds and polls Android data model applied.")
