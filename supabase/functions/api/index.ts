@@ -160,6 +160,8 @@ function serverObject(s: any, channels: any[]) {
     default_permissions: s.default_permissions ?? 7340032,
     icon: resource(s.icon_id, 'icons'), banner: resource(s.banner_id, 'banners'),
     flags: s.flags ?? 0, analytics: s.analytics ?? false, discoverable: s.discoverable ?? false,
+    discovery_category: s.discovery_category ?? null, discovery_tags: s.discovery_tags ?? [],
+    discoverable_at: s.discoverable_at ?? null, member_count: Number(s.member_count ?? 0),
   }
 }
 function messageObject(m: any) {
@@ -952,6 +954,117 @@ Deno.serve(async (req: Request) => {
     }
 
     const p = path.split('/').filter(Boolean)
+    // Duper community discovery. Only explicitly published servers are visible.
+    if (req.method === 'GET' && p[0] === 'discover' && p[1] === 'servers' && p.length === 2) {
+      const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 24))
+      const offset = Math.max(0, Math.min(Number(url.searchParams.get('offset')) || 0, 100000))
+      const category = String(url.searchParams.get('category') ?? '').trim().toLowerCase()
+      const allowedCategories = new Set([
+        'gaming', 'anime', 'technology', 'programming', 'education',
+        'music', 'entertainment', 'art', 'science', 'community', 'other',
+      ])
+      const rawSearch = String(url.searchParams.get('q') ?? '').trim()
+      const search = rawSearch.replace(/[^\\p{L}\\p{N} _-]/gu, '').slice(0, 64).trim()
+      if (category && !allowedCategories.has(category)) return err('InvalidCategory', 400)
+
+      let query = db.from('st_servers')
+        .select('id,name,description,icon_id,banner_id,flags,discovery_category,discovery_tags,member_count,discoverable_at', { count: 'exact' })
+        .eq('discoverable', true)
+      if (category) query = query.eq('discovery_category', category)
+      if (search) query = query.or(
+        'name.ilike.%' + search + '%,description.ilike.%' + search + '%,discovery_tags.cs.{' + search + '}'
+      )
+      const { data, count, error } = await query
+        .order('member_count', { ascending: false })
+        .order('discoverable_at', { ascending: false })
+        .range(offset, offset + limit - 1)
+      if (error) {
+        console.error('Community discovery query failed', error)
+        return err('InternalError', 500)
+      }
+
+      const items = (data ?? []).map((s: any) => ({
+        _id: s.id,
+        name: s.name,
+        description: s.description ?? '',
+        icon: resource(s.icon_id, 'icons'),
+        banner: resource(s.banner_id, 'banners'),
+        flags: s.flags ?? 0,
+        category: s.discovery_category ?? 'community',
+        tags: s.discovery_tags ?? [],
+        member_count: Number(s.member_count ?? 0),
+        published_at: s.discoverable_at ?? null,
+      }))
+      const total = count ?? 0
+      return json({ items, total, offset, limit, has_more: offset + items.length < total })
+    }
+
+    if (req.method === 'GET' && p[0] === 'discover' && p[1] === 'servers' && p[2] && p.length === 3) {
+      const { data: server, error } = await db.from('st_servers')
+        .select('id,name,description,icon_id,banner_id,flags,discovery_category,discovery_tags,member_count,discoverable_at,default_permissions')
+        .eq('id', p[2]).eq('discoverable', true).maybeSingle()
+      if (error || !server) return err('NotFound', 404)
+      return json({
+        _id: server.id,
+        name: server.name,
+        description: server.description ?? '',
+        icon: resource(server.icon_id, 'icons'),
+        banner: resource(server.banner_id, 'banners'),
+        flags: server.flags ?? 0,
+        category: server.discovery_category ?? 'community',
+        tags: server.discovery_tags ?? [],
+        member_count: Number(server.member_count ?? 0),
+        published_at: server.discoverable_at ?? null,
+        preview_available: (toBigInt(server.default_permissions) & (1n << 20n)) !== 0n,
+      })
+    }
+
+    if (req.method === 'GET' && p[0] === 'servers' && p[1] && p[2] === 'discovery' && p.length === 3) {
+      if (!await canManageServer(me.id, p[1], 1n << 1n)) return err('MissingPermission', 403)
+      const { data: server } = await db.from('st_servers')
+        .select('discoverable,discovery_category,discovery_tags,discoverable_at')
+        .eq('id', p[1]).maybeSingle()
+      return server ? json({
+        discoverable: !!server.discoverable,
+        category: server.discovery_category ?? 'community',
+        tags: server.discovery_tags ?? [],
+        published_at: server.discoverable_at ?? null,
+      }) : err('NotFound', 404)
+    }
+
+    if (req.method === 'POST' && p[0] === 'servers' && p[1] && p[2] === 'join' && p.length === 3) {
+      const serverId = p[1]
+      const { data: server } = await db.from('st_servers')
+        .select('*').eq('id', serverId).eq('discoverable', true).maybeSingle()
+      if (!server) return err('NotDiscoverable', 404)
+      const { data: banned } = await db.from('st_bans').select('user_id')
+        .eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+      if (banned) return err('Banned', 403)
+
+      const { data: existing } = await db.from('st_members').select('user_id')
+        .eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+      if (!existing) {
+        const { error: joinError } = await db.from('st_members').upsert(
+          { server_id: serverId, user_id: me.id },
+          { onConflict: 'server_id,user_id', ignoreDuplicates: true }
+        )
+        if (joinError) {
+          console.error('Community join failed', joinError)
+          return err('InternalError', 500)
+        }
+      }
+      const [{ data: latestServer }, { data: channels }] = await Promise.all([
+        db.from('st_servers').select('*').eq('id', serverId).single(),
+        db.from('st_channels').select('*').eq('server_id', serverId).order('created_at', { ascending: true }),
+      ])
+      if (!latestServer) return err('NotFound', 404)
+      return json({
+        type: 'Server',
+        channels: (channels ?? []).map((channel: any) => channelObject(channel)),
+        server: serverObject(latestServer, channels ?? []),
+      })
+    }
+
     if (route === 'GET /users/@me') return json(await userObject(me, me.id))
     if (req.method === 'GET' && p[0] === 'users' && p.length === 2) {
       const { data } = await db.from('st_users').select('*').eq('id', p[1]).maybeSingle()
@@ -1179,6 +1292,25 @@ Deno.serve(async (req: Request) => {
       if (!await canManageServer(me.id, id, 1n << 1n)) return err('MissingPermission', 403)
       const b = await bodyJson(req), update: any = {}, remove = b.remove ?? []
       for (const key of ['name', 'description', 'categories', 'system_messages', 'analytics', 'discoverable', 'nsfw']) if (key in b) update[key] = b[key]
+      const { data: currentServer } = await db.from('st_servers').select('discoverable,discoverable_at').eq('id', id).maybeSingle()
+      if ('discoverable' in b) {
+        if (typeof b.discoverable !== 'boolean') return err('InvalidDiscoverable', 400)
+        update.discoverable_at = b.discoverable
+          ? (currentServer?.discoverable ? (currentServer.discoverable_at ?? new Date().toISOString()) : new Date().toISOString())
+          : null
+      }
+      if ('discovery_category' in b) {
+        const category = String(b.discovery_category ?? '').trim().toLowerCase()
+        const allowed = ['gaming', 'anime', 'technology', 'programming', 'education', 'music', 'entertainment', 'art', 'science', 'community', 'other']
+        if (!allowed.includes(category)) return err('InvalidCategory', 400)
+        update.discovery_category = category
+      }
+      if ('discovery_tags' in b) {
+        if (!Array.isArray(b.discovery_tags) || b.discovery_tags.length > 5) return err('InvalidTags', 400)
+        const tags = [...new Set(b.discovery_tags.map((tag: unknown) => String(tag).trim()).filter((tag: string) => tag.length > 0))]
+        if (tags.length > 5 || tags.some((tag: string) => tag.length > 24 || /[,{}]/.test(tag))) return err('InvalidTags', 400)
+        update.discovery_tags = tags
+      }
       if ('icon' in b) update.icon_id = b.icon
       if ('banner' in b) update.banner_id = b.banner
       if (remove.includes('Description')) update.description = null
