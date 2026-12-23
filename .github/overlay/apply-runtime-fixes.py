@@ -1278,3 +1278,23 @@ replace_once(
             }
 """,
 )
+
+
+# Low-latency reconnect tuning with a bounded retry window. Keep a moderate
+# heartbeat interval to avoid wasting mobile data and battery.
+api_file = "core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
+replace_once(
+    api_file,
+    "    private val INITIAL_RECONNECT_DELAY = 1.seconds\n"
+    "    private val MAX_RECONNECT_DELAY = 30.seconds\n"
+    "    private val PING_INTERVAL = 30.seconds // Same interval as the web clients (/revolt.js)\n",
+    "    private val INITIAL_RECONNECT_DELAY = 500.milliseconds\n"
+    "    private val MAX_RECONNECT_DELAY = 10.seconds\n"
+    "    private val PING_INTERVAL = 25.seconds\n",
+)
+replace_once(
+    api_file,
+    "import kotlin.time.Duration.Companion.seconds\n",
+    "import kotlin.time.Duration.Companion.seconds\n"
+    "import kotlin.time.Duration.Companion.milliseconds\n",
+)
