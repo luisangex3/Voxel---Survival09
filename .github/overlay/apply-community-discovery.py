@@ -237,7 +237,7 @@ import chat.stoat.core.designsystem.components.RemoteImage
 import chat.stoat.core.designsystem.icons.StoatIcons
 import chat.stoat.core.designsystem.icons.painter
 import chat.stoat.core.model.data.STOAT_FILES
-import chat.stoat.navigation.ChatRouterDestination
+import chat.stoat.screens.chat.ChatRouterDestination
 import chat.stoat.navigation.Navigator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
