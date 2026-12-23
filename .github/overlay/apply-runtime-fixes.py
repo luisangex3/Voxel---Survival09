@@ -1342,10 +1342,21 @@ private fun CharSequence.lastWordStartsAt(): Int {
 }
 """,
 )
-replace_once(
+replace_block(
     message_field,
-    "if (channelId != null && serverId != null) {",
-    "if (channelId != null) {",
+    "                    lastWord.startsWith('@') -> {",
+    "\\n                    lastWord.startsWith('#') -> {",
+    """                    lastWord.startsWith('@') -> {
+                        if (channelId != null) {
+                            autocompleteSuggestions.addAll(
+                                Autocomplete.userOrRole(
+                                    channelId,
+                                    serverId,
+                                    lastWord.substring(1)
+                                )
+                            )
+                        }
+                    }""",
 )
 replace_once(
     message_field,
@@ -1367,5 +1378,22 @@ replace_once(
                 state = autocompleteSuggestionState
             ) {""",
 )
+
+message_field_source = (ROOT / message_field).read_text(encoding="utf-8")
+expected_dm_mention_branch = """                    lastWord.startsWith('@') -> {
+                        if (channelId != null) {
+                            autocompleteSuggestions.addAll(
+                                Autocomplete.userOrRole(
+                                    channelId,
+                                    serverId,
+                                    lastWord.substring(1)
+                                )
+                            )
+                        }
+                    }"""
+if expected_dm_mention_branch not in message_field_source:
+    raise SystemExit("DM/group mention autocomplete patch did not apply exactly.")
+if "if (channelId != null && serverId != null)" in message_field_source:
+    raise SystemExit("The old server-only mention guard is still present.")
 
 print("Duper mention picker: DM/group resolution, newline-safe token parsing and vertical suggestions applied.")
