@@ -94,6 +94,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class DiscoveryMedia(
     @SerialName("_id") val id: String? = null,
+    val tag: String? = null,
     val filename: String? = null,
 )
 
@@ -110,6 +111,14 @@ data class DiscoverableCommunity(
     @SerialName("member_count") val memberCount: Long = 0,
     @SerialName("published_at") val publishedAt: String? = null,
     @SerialName("preview_available") val previewAvailable: Boolean = false,
+    @SerialName("preview_channels") val previewChannels: List<DiscoveryPreviewChannel> = emptyList(),
+)
+
+@Serializable
+data class DiscoveryPreviewChannel(
+    val id: String = "",
+    val name: String = "",
+    val description: String? = null,
 )
 
 @Serializable
@@ -260,6 +269,9 @@ private val discoveryCategories = listOf(
     DiscoveryCategory("community", "Comunidad"),
     DiscoveryCategory("other", "Otros"),
 )
+
+private fun categoryLabel(value: String): String =
+    discoveryCategories.firstOrNull { it.id == value }?.label ?: "Comunidad"
 
 class DiscoverScreenViewModel : ViewModel() {
     var query by mutableStateOf("")
@@ -629,7 +641,7 @@ private fun CommunityCard(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        community.memberCount.toString() + " miembros  ·  " + community.category,
+                        community.memberCount.toString() + " miembros  ·  " + categoryLabel(community.category),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -696,7 +708,7 @@ private fun CommunityDetails(
             Column(Modifier.weight(1f)) {
                 Text(community.name, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    community.memberCount.toString() + " miembros · " + community.category,
+                    community.memberCount.toString() + " miembros · " + categoryLabel(community.category),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -726,6 +738,34 @@ private fun CommunityDetails(
                         onClick = {},
                         label = { Text(tag) },
                     )
+                }
+            }
+        }
+
+        if (community.previewChannels.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text("Canales públicos", style = MaterialTheme.typography.titleSmall)
+            community.previewChannels.forEach { channel ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("#", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(channel.name, style = MaterialTheme.typography.bodyMedium)
+                        if (!channel.description.isNullOrBlank()) {
+                            Text(
+                                channel.description.orEmpty(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
