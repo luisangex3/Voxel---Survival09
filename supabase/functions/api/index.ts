@@ -1010,14 +1010,13 @@ Deno.serve(async (req: Request) => {
         .eq('id', p[2]).eq('discoverable', true).eq('nsfw', false).maybeSingle()
       if (error || !server) return err('NotFound', 404)
       const mediaIds = [server.icon_id, server.banner_id].filter((id: unknown): id is string => typeof id === 'string')
-      const [channelResult, mediaResult] = await Promise.all([
-        db.from('st_channels').select('id,name,description,channel_type,nsfw,default_permissions').eq('server_id', server.id).eq('nsfw', false).order('created_at', { ascending: true }).limit(40),
-        mediaIds.length
-          ? db.from('st_files').select('id,filename').in('id', mediaIds)
-          : Promise.resolve({ data: [] }),
-      ])
-      const channels = channelResult.data ?? []
-      const mediaRows = mediaResult.data ?? []
+      const { data: channels } = await db.from('st_channels')
+        .select('id,name,description,channel_type,nsfw,default_permissions')
+        .eq('server_id', server.id).eq('nsfw', false)
+        .order('created_at', { ascending: true }).limit(40)
+      const mediaRows = mediaIds.length
+        ? (await db.from('st_files').select('id,filename').in('id', mediaIds)).data ?? []
+        : []
       const previewChannels = channels.filter((channel: any) =>
         channel.channel_type === 'TextChannel' &&
         (applyOverride(toBigInt(server.default_permissions), channel.default_permissions) & (1n << 20n)) !== 0n
