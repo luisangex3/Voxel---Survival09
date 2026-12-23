@@ -190,3 +190,41 @@ revoke all on function public.st_cast_poll_vote(text, text, text)
   from public, anon, authenticated;
 grant execute on function public.st_cast_poll_vote(text, text, text)
   to service_role;
+
+create or replace function public.st_remove_poll_vote(
+  p_poll_id text,
+  p_option_id text,
+  p_user_id text
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  v_poll public.st_polls%rowtype;
+begin
+  select *
+  into v_poll
+  from public.st_polls
+  where id = p_poll_id
+  for update;
+
+  if not found then
+    raise exception 'POLL_NOT_FOUND';
+  end if;
+  if v_poll.closed_at is not null or v_poll.expires_at <= now() then
+    raise exception 'POLL_CLOSED';
+  end if;
+
+  delete from public.st_poll_votes
+  where poll_id = p_poll_id
+    and option_id = p_option_id
+    and user_id = p_user_id;
+end;
+$function$;
+
+revoke all on function public.st_remove_poll_vote(text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.st_remove_poll_vote(text, text, text)
+  to service_role;
