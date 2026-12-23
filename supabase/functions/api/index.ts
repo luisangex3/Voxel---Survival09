@@ -565,7 +565,7 @@ function ensureEventWakeChannel() {
 function socket(req: Request) {
   const { socket: ws, response } = Deno.upgradeWebSocket(req, { idleTimeout: 0 })
   const send = (data: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(data))
-  let timer: number | undefined, busy = false, userId: string | null = null, lastEventId = 0
+  let timer: ReturnType<typeof setInterval> | undefined, busy = false, userId: string | null = null, lastEventId = 0
   let resolveClosed!: () => void
   const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
   // @ts-ignore Supabase Edge Runtime keeps the worker alive while this socket is open.
