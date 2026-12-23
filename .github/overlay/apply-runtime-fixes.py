@@ -736,9 +736,9 @@ replace_once(dialog_file, debug_notice, "")
 api_client_file = "core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
 replace_once(
     api_client_file,
-    "import io.ktor.serialization.kotlinx.json.json\\n",
-    "import io.ktor.serialization.kotlinx.json.json\\n"
-    "import io.ktor.http.HttpMethod\\n",
+    "import io.ktor.serialization.kotlinx.json.json\n",
+    "import io.ktor.serialization.kotlinx.json.json\n"
+    "import io.ktor.http.HttpMethod\n",
 )
 old_retry_policy = """    install(HttpRequestRetry) {
         retryOnServerErrors(maxRetries = 5)
@@ -787,50 +787,50 @@ replace_once(
 replace_once(
     catalog_file,
     'coil = "3.4.0"',
-    'coil = "3.4.0"\\n'
-    'firebase-crashlytics-plugin = "3.0.8"\\n'
+    'coil = "3.4.0"\n'
+    'firebase-crashlytics-plugin = "3.0.8"\n'
     'firebase-perf-plugin = "2.0.2"',
 )
 replace_once(
     catalog_file,
-    'firebase-bom = { module = "com.google.firebase:firebase-bom", version = "33.15.0" }\\n'
+    'firebase-bom = { module = "com.google.firebase:firebase-bom", version = "33.15.0" }\n'
     'firebase-messaging = { module = "com.google.firebase:firebase-messaging" }',
-    'firebase-bom = { module = "com.google.firebase:firebase-bom", version = "35.3.0" }\\n'
-    'firebase-messaging = { module = "com.google.firebase:firebase-messaging" }\\n'
-    'firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }\\n'
+    'firebase-bom = { module = "com.google.firebase:firebase-bom", version = "35.3.0" }\n'
+    'firebase-messaging = { module = "com.google.firebase:firebase-messaging" }\n'
+    'firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }\n'
     'firebase-perf = { module = "com.google.firebase:firebase-perf" }',
 )
 replace_once(
     catalog_file,
     'google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }',
-    'google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }\\n'
-    'firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebase-crashlytics-plugin" }\\n'
+    'google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }\n'
+    'firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebase-crashlytics-plugin" }\n'
     'firebase-perf = { id = "com.google.firebase.firebase-perf", version.ref = "firebase-perf-plugin" }',
 )
 
 root_gradle_file = "build.gradle.kts"
 replace_once(
     root_gradle_file,
-    "    alias(libs.plugins.google.services) apply false\\n",
-    "    alias(libs.plugins.google.services) apply false\\n"
-    "    alias(libs.plugins.firebase.crashlytics) apply false\\n"
-    "    alias(libs.plugins.firebase.perf) apply false\\n",
+    "    alias(libs.plugins.google.services) apply false\n",
+    "    alias(libs.plugins.google.services) apply false\n"
+    "    alias(libs.plugins.firebase.crashlytics) apply false\n"
+    "    alias(libs.plugins.firebase.perf) apply false\n",
 )
 
 app_gradle_file = "app/build.gradle.kts"
 replace_once(
     app_gradle_file,
-    "    alias(libs.plugins.google.services)\\n",
-    "    alias(libs.plugins.google.services)\\n"
-    "    alias(libs.plugins.firebase.crashlytics)\\n"
-    "    alias(libs.plugins.firebase.perf)\\n",
+    "    alias(libs.plugins.google.services)\n",
+    "    alias(libs.plugins.google.services)\n"
+    "    alias(libs.plugins.firebase.crashlytics)\n"
+    "    alias(libs.plugins.firebase.perf)\n",
 )
 replace_once(
     app_gradle_file,
-    "    implementation(libs.firebase.messaging)\\n",
-    "    implementation(libs.firebase.messaging)\\n"
-    "    implementation(libs.firebase.crashlytics)\\n"
-    "    implementation(libs.firebase.perf)\\n",
+    "    implementation(libs.firebase.messaging)\n",
+    "    implementation(libs.firebase.messaging)\n"
+    "    implementation(libs.firebase.crashlytics)\n"
+    "    implementation(libs.firebase.perf)\n",
 )
 
 print("Runtime fixes applied successfully.")
