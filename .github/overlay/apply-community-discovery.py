@@ -241,7 +241,7 @@ import chat.stoat.api.routes.server.fetchDiscoverableCommunity
 import chat.stoat.api.routes.server.joinDiscoverableCommunity
 import chat.stoat.callbacks.Action
 import chat.stoat.callbacks.ActionChannel
-import chat.stoat.composables.generic.IconPlaceholder
+import chat.stoat.core.designsystem.components.IconPlaceholder
 import chat.stoat.core.designsystem.components.RemoteImage
 import chat.stoat.core.designsystem.icons.StoatIcons
 import chat.stoat.core.designsystem.icons.painter
