@@ -296,6 +296,89 @@ function memberObject(m: any) {
     timeout: m.timeout_until ?? undefined,
   }
 }
+
+async function pollView(pollId: string, viewerId: string) {
+  const { data: poll, error: pollError } = await db.from('st_polls')
+    .select('*').eq('id', pollId).maybeSingle()
+  if (pollError || !poll) return null
+
+  const [{ data: options, error: optionError }, { data: votes, error: voteError }] = await Promise.all([
+    db.from('st_poll_options').select('*').eq('poll_id', pollId).order('position', { ascending: true }),
+    db.from('st_poll_votes').select('option_id,user_id').eq('poll_id', pollId),
+  ])
+  if (optionError || voteError) throw optionError ?? voteError
+
+  const rows = votes ?? []
+  const counts = new Map<string, number>()
+  const myVotes = new Set<string>()
+  const voters = new Set<string>()
+  for (const vote of rows) {
+    const optionId = String((vote as any).option_id)
+    counts.set(optionId, (counts.get(optionId) ?? 0) + 1)
+    voters.add(String((vote as any).user_id))
+    if ((vote as any).user_id === viewerId) myVotes.add(optionId)
+  }
+
+  const expired = poll.expires_at ? new Date(poll.expires_at).getTime() <= Date.now() : false
+  return {
+    id: poll.id,
+    question: poll.question,
+    allow_multiselect: poll.allow_multiselect,
+    expires_at: poll.expires_at,
+    closed_at: poll.closed_at,
+    is_closed: !!poll.closed_at || expired,
+    total_votes: voters.size,
+    my_votes: [...myVotes],
+    options: (options ?? []).map((option: any) => ({
+      id: option.id,
+      text: option.label,
+      position: option.position,
+      votes: counts.get(option.id) ?? 0,
+      me_voted: myVotes.has(option.id),
+    })),
+  }
+}
+
+async function hydrateMessagePolls(rows: any[], viewerId: string) {
+  const messages = (rows ?? []).map(messageObject)
+  const messageIds = (rows ?? []).map((row: any) => row.id).filter(Boolean)
+  if (!messageIds.length) return messages
+
+  const { data: polls, error } = await db.from('st_polls')
+    .select('id,message_id').in('message_id', messageIds)
+  if (error || !polls?.length) return messages
+
+  const pollByMessage = new Map<string, string>(polls.map((poll: any) => [poll.message_id, poll.id]))
+  return await Promise.all(messages.map(async (message: any) => {
+    const pollId = pollByMessage.get(message._id)
+    if (!pollId) return message
+    const poll = await pollView(pollId, viewerId)
+    if (!poll) return message
+    const embeds = Array.isArray(message.embeds) ? [...message.embeds] : []
+    const index = embeds.findIndex((embed: any) => embed?.type === 'poll' || embed?.poll?.id === pollId)
+    const pollEmbed = { type: 'poll', poll }
+    if (index >= 0) embeds[index] = pollEmbed
+    else embeds.push(pollEmbed)
+    return { ...message, embeds }
+  }))
+}
+
+async function publishPollUpdate(channelId: string, pollId: string, viewerId: string) {
+  const poll = await pollView(pollId, viewerId)
+  if (!poll) return null
+  const [{ data: record }, { data: channel }] = await Promise.all([
+    db.from('st_polls').select('message_id').eq('id', pollId).maybeSingle(),
+    db.from('st_channels').select('server_id').eq('id', channelId).maybeSingle(),
+  ])
+  const { error } = await db.from('st_events').insert({
+    event_type: 'PollUpdate',
+    server_id: channel?.server_id ?? null,
+    channel_id: channelId,
+    payload: { type: 'PollUpdate', channel: channelId, id: record?.message_id ?? null, poll },
+  })
+  if (error) console.error('Poll realtime event insert failed', error)
+  return poll
+}
 async function membership(userId: string, serverId: string) {
   const { data } = await db.from('st_members').select('user_id').eq('server_id', serverId).eq('user_id', userId).maybeSingle()
   return data !== null
@@ -515,6 +598,8 @@ function socket(req: Request) {
           send({ type: 'MessageUpdate', id: _id, channel, data })
         } else if (event.event_type === 'MessageDelete') {
           send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
+        } else if (event.event_type === 'PollUpdate') {
+          send({ type: 'PollUpdate', ...payload })
         }
       }
     } catch (e) {
@@ -1291,7 +1376,7 @@ Deno.serve(async (req: Request) => {
         if (after) q = q.gt('id', after)
         if (nearby) q = q.gte('id', nearby)
         const { data } = await q
-        const rows = data ?? [], messages = rows.map(messageObject)
+        const rows = data ?? [], messages = await hydrateMessagePolls(rows, me.id)
         if (url.searchParams.get('include_users') !== 'true') return json(messages)
         const userIds = [...new Set(rows.map((m: any) => m.author_id))]
         const { data: users } = userIds.length ? await db.from('st_users').select('*').in('id', userIds) : { data: [] }
@@ -1306,7 +1391,7 @@ Deno.serve(async (req: Request) => {
       if (req.method === 'GET') {
         const { data } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!data) return err('NotFound', 404)
-        return json(messageObject(data))
+        return json((await hydrateMessagePolls([data], me.id))[0] ?? messageObject(data))
       }
       if (req.method === 'PATCH') {
         const b = await bodyJson(req)
@@ -1395,11 +1480,129 @@ Deno.serve(async (req: Request) => {
       if (b.pinned === true) q = q.eq('pinned', true)
       if (b.before) q = q.lt('id', b.before)
       if (b.after) q = q.gt('id', b.after)
-      const { data } = await q, rows = data ?? [], messages = rows.map(messageObject)
+      const { data } = await q, rows = data ?? [], messages = await hydrateMessagePolls(rows, me.id)
       if (b.include_users !== true) return json(messages)
       const ids = [...new Set(rows.map((m: any) => m.author_id))]
       const { data: users } = ids.length ? await db.from('st_users').select('*').in('id', ids) : { data: [] }
       return json({ messages, users: await userObjects(users ?? [], me.id), members: [] })
+    }
+
+
+    // Polls: creation and all vote mutations are guarded by the authenticated
+    // Duper session and channel permissions. The SQL functions keep writes atomic.
+    if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'polls' && p.length === 3) {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel || !await canSendMessage(me.id, channel)) return err('MissingPermission', 403)
+      const b = await bodyJson(req)
+      const question = String(b.question ?? '').trim()
+      const optionsInput = Array.isArray(b.options) ? b.options : []
+      if (!question || question.length > 300 || optionsInput.length < 2 || optionsInput.length > 10) {
+        return err('InvalidPoll', 400)
+      }
+      const options = optionsInput.map((value: any, index: number) => ({
+        id: ulid(),
+        label: String(typeof value === 'string' ? value : value?.text ?? '').trim(),
+        position: index,
+      }))
+      if (options.some((option: any) => !option.label || option.label.length > 55)) return err('InvalidPollOption', 400)
+      const durationHours = Number(b.duration_hours ?? 24)
+      if (![1, 4, 8, 24, 72, 168].includes(durationHours)) return err('InvalidPollDuration', 400)
+
+      const pollId = ulid()
+      const messageId = ulid()
+      const nonce = String(b.nonce ?? ulid())
+      const expiresAt = new Date(Date.now() + durationHours * 60 * 60 * 1000).toISOString()
+      const pollPreview = {
+        id: pollId, question, allow_multiselect: b.allow_multiselect === true,
+        expires_at: expiresAt, closed_at: null, total_votes: 0, my_votes: [],
+        options: options.map((option: any) => ({ id: option.id, text: option.label, position: option.position, votes: 0, me_voted: false })),
+      }
+
+      const { data: message, error } = await db.rpc('st_create_poll_message', {
+        p_message_id: messageId,
+        p_poll_id: pollId,
+        p_channel_id: p[1],
+        p_user_id: me.id,
+        p_nonce: nonce,
+        p_question: question,
+        p_allow_multiselect: b.allow_multiselect === true,
+        p_expires_at: expiresAt,
+        p_options: options,
+        p_poll_embed: { type: 'poll', poll: pollPreview },
+      })
+      if (error || !message) {
+        console.error('Poll creation failed', error)
+        return err('PollCreateFailed', 500)
+      }
+      return json((await hydrateMessagePolls([message], me.id))[0] ?? messageObject(message))
+    }
+
+    if (p[0] === 'channels' && p[2] === 'polls' && p.length === 4) {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel) return err('NotFound', 404)
+      const { data: poll } = await db.from('st_polls').select('id')
+        .eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
+      if (!poll) return err('NotFound', 404)
+      if (req.method === 'GET') {
+        const view = await pollView(p[3], me.id)
+        return view ? json(view) : err('NotFound', 404)
+      }
+      if (req.method === 'POST' && p[3] && false) return err('NotFound', 404)
+    }
+
+    if (p[0] === 'channels' && p[2] === 'polls' && p[4] === 'votes' && p.length === 5) {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel) return err('NotFound', 404)
+      const { data: poll } = await db.from('st_polls').select('id')
+        .eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
+      if (!poll) return err('NotFound', 404)
+      if (req.method === 'PUT') {
+        const b = await bodyJson(req)
+        const optionId = String(b.option_id ?? '')
+        if (!optionId) return err('InvalidPollOption', 400)
+        const { error } = await db.rpc('st_cast_poll_vote', {
+          p_poll_id: p[3], p_option_id: optionId, p_user_id: me.id,
+        })
+        if (error) {
+          const reason = String(error.message ?? '')
+          if (reason.includes('POLL_CLOSED')) return err('PollClosed', 409)
+          if (reason.includes('POLL_OPTION_NOT_FOUND')) return err('InvalidPollOption', 400)
+          console.error('Poll vote failed', error)
+          return err('PollVoteFailed', 500)
+        }
+        const view = await publishPollUpdate(p[1], p[3], me.id)
+        return view ? json(view) : err('NotFound', 404)
+      }
+    }
+
+    if (p[0] === 'channels' && p[2] === 'polls' && p[4] === 'votes' && p.length === 6 && req.method === 'DELETE') {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel) return err('NotFound', 404)
+      const { data: poll } = await db.from('st_polls').select('id')
+        .eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
+      if (!poll) return err('NotFound', 404)
+      const optionId = p[5]
+      const { error } = await db.from('st_poll_votes').delete()
+        .eq('poll_id', p[3]).eq('option_id', optionId).eq('user_id', me.id)
+      if (error) return err('PollVoteFailed', 500)
+      const view = await publishPollUpdate(p[1], p[3], me.id)
+      return view ? json(view) : err('NotFound', 404)
+    }
+
+    if (p[0] === 'channels' && p[2] === 'polls' && p[4] === 'end' && p.length === 5 && req.method === 'POST') {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel) return err('NotFound', 404)
+      const { data: poll } = await db.from('st_polls').select('id,created_by')
+        .eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
+      if (!poll) return err('NotFound', 404)
+      const allowed = poll.created_by === me.id ||
+        (channel.server_id && await canManageServer(me.id, channel.server_id, 1n << 23n))
+      if (!allowed) return err('MissingPermission', 403)
+      const { error } = await db.from('st_polls').update({ closed_at: new Date().toISOString() })
+        .eq('id', p[3]).is('closed_at', null)
+      if (error) return err('PollEndFailed', 500)
+      const view = await publishPollUpdate(p[1], p[3], me.id)
+      return view ? json(view) : err('NotFound', 404)
     }
 
     // Invite management and joining.
