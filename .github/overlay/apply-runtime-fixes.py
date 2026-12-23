@@ -820,15 +820,15 @@ replace_once(
 app_gradle_file = "app/build.gradle.kts"
 replace_once(
     app_gradle_file,
-    "    alias(libs.plugins.google.services)\n",
-    "    alias(libs.plugins.google.services)\n"
+    "plugins {\n",
+    "plugins {\n"
     "    alias(libs.plugins.firebase.crashlytics)\n"
     "    alias(libs.plugins.firebase.perf)\n",
 )
 replace_once(
     app_gradle_file,
-    "    implementation(libs.firebase.messaging)\n",
-    "    implementation(libs.firebase.messaging)\n"
+    "dependencies {\n",
+    "dependencies {\n"
     "    implementation(libs.firebase.crashlytics)\n"
     "    implementation(libs.firebase.perf)\n",
 )
