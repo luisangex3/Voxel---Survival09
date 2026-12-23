@@ -2233,3 +2233,296 @@ replace_once(
     "import kotlinx.serialization.Serializable\n"
     "import kotlinx.serialization.SerialName\n",
 )
+
+
+# Custom embed builder in the message composer and authenticated channel send.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "import chat.stoat.core.model.schemas.Member\n",
+    "import chat.stoat.core.model.schemas.Member\n"
+    "import chat.stoat.core.model.schemas.Embed\n"
+    "import chat.stoat.core.model.schemas.EmbedAuthor\n"
+    "import chat.stoat.core.model.schemas.EmbedFooter\n"
+    "import chat.stoat.core.model.schemas.EmbedField\n"
+    "import chat.stoat.core.model.schemas.Image\n",
+)
+replace_once(
+    field_file,
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n",
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n"
+    "    onCreateEmbed: (Embed) -> Unit = {},\n",
+)
+replace_once(
+    field_file,
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n",
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n"
+    "    var isEmbedDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var embedAuthor by remember { mutableStateOf(\"\") }\n"
+    "    var embedAuthorUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedTitle by remember { mutableStateOf(\"\") }\n"
+    "    var embedTitleUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedDescription by remember { mutableStateOf(\"\") }\n"
+    "    var embedColour by remember { mutableStateOf(\"#8B5CF6\") }\n"
+    "    var embedThumbnailUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedImageUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedFooter by remember { mutableStateOf(\"\") }\n"
+    "    var embedFieldName by remember { mutableStateOf(\"\") }\n"
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n",
+)
+replace_once(
+    field_file,
+    """    if (isPollDialogOpen) {
+""",
+    """    if (isEmbedDialogOpen) {
+        val colourValid = embedColour.matches(Regex("^#?[0-9a-fA-F]{6}$"))
+        val fieldValid = (embedFieldName.isBlank() && embedFieldValue.isBlank()) ||
+            (embedFieldName.trim().length in 1..256 && embedFieldValue.trim().length in 1..1024)
+        val embedValid = (embedTitle.isNotBlank() || embedDescription.isNotBlank() ||
+            embedImageUrl.isNotBlank() || embedThumbnailUrl.isNotBlank() ||
+            embedFieldName.isNotBlank()) && embedTitle.length <= 256 &&
+            embedDescription.length <= 4096 && embedAuthor.length <= 256 &&
+            embedFooter.length <= 2048 && colourValid && fieldValid &&
+            !disabled
+
+        AlertDialog(
+            onDismissRequest = { isEmbedDialogOpen = false },
+            title = { Text("Crear embed") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = embedAuthor,
+                        onValueChange = { embedAuthor = it.take(256) },
+                        label = { Text("Autor (opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedAuthorUrl,
+                        onValueChange = { embedAuthorUrl = it.take(2048) },
+                        label = { Text("Enlace del autor") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedTitle,
+                        onValueChange = { embedTitle = it.take(256) },
+                        label = { Text("Título") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedTitleUrl,
+                        onValueChange = { embedTitleUrl = it.take(2048) },
+                        label = { Text("Enlace del título") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedDescription,
+                        onValueChange = { embedDescription = it.take(4096) },
+                        label = { Text("Descripción (Markdown)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6,
+                    )
+                    OutlinedTextField(
+                        value = embedColour,
+                        onValueChange = { embedColour = it.take(7) },
+                        label = { Text("Color hexadecimal") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedThumbnailUrl,
+                        onValueChange = { embedThumbnailUrl = it.take(2048) },
+                        label = { Text("URL de miniatura") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedImageUrl,
+                        onValueChange = { embedImageUrl = it.take(2048) },
+                        label = { Text("URL de imagen grande") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedFieldName,
+                        onValueChange = { embedFieldName = it.take(256) },
+                        label = { Text("Campo (nombre, opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedFieldValue,
+                        onValueChange = { embedFieldValue = it.take(1024) },
+                        label = { Text("Campo (valor)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                    OutlinedTextField(
+                        value = embedFooter,
+                        onValueChange = { embedFooter = it.take(2048) },
+                        label = { Text("Pie de página") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = embedValid,
+                    onClick = {
+                        val embed = Embed(
+                            type = "Website",
+                            url = embedTitleUrl.trim().takeIf { it.isNotBlank() },
+                            title = embedTitle.trim().takeIf { it.isNotBlank() },
+                            description = embedDescription.takeIf { it.isNotBlank() },
+                            colour = embedColour.trim().takeIf { it.isNotBlank() },
+                            image = embedImageUrl.trim().takeIf { it.isNotBlank() }?.let { Image(url = it) },
+                            thumbnail = embedThumbnailUrl.trim().takeIf { it.isNotBlank() }?.let { Image(url = it) },
+                            author = embedAuthor.trim().takeIf { it.isNotBlank() }?.let {
+                                EmbedAuthor(
+                                    name = it,
+                                    url = embedAuthorUrl.trim().takeIf { value -> value.isNotBlank() },
+                                )
+                            },
+                            footer = embedFooter.trim().takeIf { it.isNotBlank() }?.let {
+                                EmbedFooter(text = it)
+                            },
+                            fields = if (embedFieldName.isNotBlank() && embedFieldValue.isNotBlank()) {
+                                listOf(EmbedField(embedFieldName.trim(), embedFieldValue.trim()))
+                            } else null,
+                        )
+                        onCreateEmbed(embed)
+                        isEmbedDialogOpen = false
+                        embedAuthor = ""
+                        embedAuthorUrl = ""
+                        embedTitle = ""
+                        embedTitleUrl = ""
+                        embedDescription = ""
+                        embedColour = "#8B5CF6"
+                        embedThumbnailUrl = ""
+                        embedImageUrl = ""
+                        embedFooter = ""
+                        embedFieldName = ""
+                        embedFieldValue = ""
+                        focusManager.clearFocus()
+                    },
+                ) { Text("Publicar embed") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isEmbedDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    if (isPollDialogOpen) {
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = !editMode && !disabled) {
+                        Text(
+                            text = "✦",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    isEmbedDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+""",
+    """                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.core.model.schemas.Message\n",
+    "import chat.stoat.core.model.schemas.Message\n"
+    "import chat.stoat.core.model.schemas.Embed\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+""",
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+
+    fun sendEmbed(embed: Embed) {
+        if (isSending || editingMessage != null) return
+        val targetChannelId = channel?.id ?: return
+        isSending = true
+        viewModelScope.launch {
+            try {
+                val response = sendMessage(
+                    channelId = targetChannelId,
+                    content = "",
+                    attachments = emptyList(),
+                    embeds = listOf(embed),
+                )
+                val message = StoatJson.decodeFromString(Message.serializer(), response)
+                if (channelId != targetChannelId) return@launch
+                message.id?.let { StoatAPI.messageCache[it] = message }
+                val newItem = messagesToItems(listOf(message)).firstOrNull() ?: return@launch
+                updateItems(targetChannelId) { current ->
+                    listOf(newItem) + current.filterNot {
+                        it is ChannelScreenItem.RegularMessage && it.message.id == message.id
+                    }
+                }
+                hasUnseenNewMessages = false
+                canLoadNewer = false
+                message.id?.let { messageId ->
+                    runCatching { ackChannel(targetChannelId, messageId) }
+                }
+                scrollRequest = ChannelScrollRequest.Bottom(++requestSequence)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Failed to create embed", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+""",
+)
+
+print("Duper embed composer connected to channel sending.")
