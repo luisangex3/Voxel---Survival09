@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 ROOT = Path("for-android")
 
@@ -966,34 +967,24 @@ private fun DiscoverySettingsFields(viewModel: ServerSettingsOverviewViewModel) 
     source = source.replace(anchor, component + "\n" + anchor, 1)
     (ROOT / settings_file).write_text(source, encoding="utf-8")
 
-# Replace the legacy Stoat discovery label in the drawer and accessibility text.
+# Replace the legacy directory label regardless of the previous branding text.
+def set_string_resource(relative_path: str, key: str, value: str) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    pattern = rf'(<string\\s+name="{re.escape(key)}"[^>]*>).*?(</string>)'
+    updated, count = re.subn(pattern, lambda match: match.group(1) + value + match.group(2), source, count=1, flags=re.DOTALL)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one string resource {key!r} in {relative_path}, found {count}.")
+    if updated != source:
+        path.write_text(updated, encoding="utf-8")
+
 discover_es = "shared/src/commonMain/composeResources/values-es/strings.xml"
-replace_once(
-    discover_es,
-    '<string name="discover">Descubre Stoat</string>',
-    '<string name="discover">Explorar comunidades</string>',
-)
-replace_once(
-    discover_es,
-    '<string name="discover_alt">Descubrir</string>',
-    '<string name="discover_alt">Explorar comunidades</string>',
-)
+set_string_resource(discover_es, "discover", "Explorar comunidades")
+set_string_resource(discover_es, "discover_alt", "Explorar comunidades")
 discover_es_419 = "shared/src/commonMain/composeResources/values-b+es+419/strings.xml"
-replace_once(
-    discover_es_419,
-    '<string name="discover">Descubrir Revolt</string>',
-    '<string name="discover">Explorar comunidades</string>',
-)
-replace_once(
-    discover_es_419,
-    '<string name="discover_alt">Descubrir</string>',
-    '<string name="discover_alt">Explorar comunidades</string>',
-)
+set_string_resource(discover_es_419, "discover", "Explorar comunidades")
+set_string_resource(discover_es_419, "discover_alt", "Explorar comunidades")
 discover_en = "shared/src/commonMain/composeResources/values/strings.xml"
-replace_once(
-    discover_en,
-    '<string name="discover">Discover Stoat</string>',
-    '<string name="discover">Explore communities</string>',
-)
+set_string_resource(discover_en, "discover", "Explore communities")
 
 print("Duper Community Discovery Android screens, API client and server publishing settings applied.")
