@@ -370,11 +370,16 @@ async function publishPollUpdate(channelId: string, pollId: string, viewerId: st
     db.from('st_polls').select('message_id').eq('id', pollId).maybeSingle(),
     db.from('st_channels').select('server_id').eq('id', channelId).maybeSingle(),
   ])
+  const eventPoll = poll ? {
+    ...poll,
+    my_votes: [],
+    options: (poll.options ?? []).map((option: any) => ({ ...option, me_voted: false })),
+  } : null
   const { error } = await db.from('st_events').insert({
     event_type: 'PollUpdate',
     server_id: channel?.server_id ?? null,
     channel_id: channelId,
-    payload: { type: 'PollUpdate', channel: channelId, id: record?.message_id ?? null, poll },
+    payload: { type: 'PollUpdate', channel: channelId, id: record?.message_id ?? null, poll: eventPoll },
   })
   if (error) console.error('Poll realtime event insert failed', error)
   return poll
@@ -1547,7 +1552,6 @@ Deno.serve(async (req: Request) => {
         const view = await pollView(p[3], me.id)
         return view ? json(view) : err('NotFound', 404)
       }
-      if (req.method === 'POST' && p[3] && false) return err('NotFound', 404)
     }
 
     if (p[0] === 'channels' && p[2] === 'polls' && p[4] === 'votes' && p.length === 5) {
