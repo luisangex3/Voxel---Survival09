@@ -159,7 +159,7 @@ suspend fun fetchDiscoverableCommunities(
 }
 
 suspend fun fetchDiscoverableCommunity(serverId: String): DiscoverableCommunity {
-    val response = StoatHttp.get("/discover/servers/" + serverId.api())
+    val response = StoatHttp.get(("/discover/servers/" + serverId).api())
     val content = response.bodyAsText()
     if (!response.status.isSuccess()) {
         throw Exception(apiError(content, response.status.value))
