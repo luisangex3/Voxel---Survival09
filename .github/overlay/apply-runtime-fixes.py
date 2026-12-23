@@ -2526,3 +2526,39 @@ replace_once(
 )
 
 print("Duper embed composer connected to channel sending.")
+
+
+# Display custom embed thumbnails, including links created in the Duper composer.
+replace_once(
+    embed_ui_file,
+    """        // Image
+        if (!handlesSpecialMedia) {
+""",
+    """        embed.thumbnail?.url
+            ?.takeIf { it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true) }
+            ?.let { thumbnailUrl ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(thumbnailUrl),
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .then(
+                                if (embedLink != null) {
+                                    Modifier.clickable { onLinkClick(embedLink) }
+                                } else Modifier
+                            ),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                }
+            }
+
+        // Image
+        if (!handlesSpecialMedia) {
+""",
+)
