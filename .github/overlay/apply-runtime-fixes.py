@@ -833,4 +833,87 @@ replace_once(
     "    implementation(libs.firebase.perf)\n",
 )
 
+
+# Upload up to two message attachments in parallel instead of serially waiting
+# for every file. The bound avoids saturating weaker mobile connections.
+channel_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    channel_file,
+    "import kotlinx.coroutines.async\\n",
+    "import kotlinx.coroutines.async\\n"
+    "import kotlinx.coroutines.coroutineScope\\n"
+    "import kotlinx.coroutines.sync.Semaphore\\n"
+    "import kotlinx.coroutines.sync.withPermit\\n",
+)
+old_attachment_upload = """            val attachmentIds = arrayListOf<String>()
+            val takenAttachments = attachmentsOverride
+                ?: this@ChannelScreenViewModel.draftAttachments.take(MAX_ATTACHMENTS_PER_MESSAGE)
+            val totalTaken = takenAttachments.size
+
+            takenAttachments.forEachIndexed { index, it ->
+                try {
+                    val id = uploadToAutumn(
+                        it.file.readBytes(),
+                        if (it.spoiler) "SPOILER_${it.filename}" else it.filename,
+                        "attachments",
+                        ContentType.parse(it.contentType),
+                        onProgress = { current, total ->
+                            attachmentUploadProgress =
+                                ((current.toFloat() / total.toFloat()) / totalTaken.toFloat()) + (index.toFloat() / totalTaken.toFloat())
+                        }
+                    )
+                    attachmentIds.add(id)
+                } catch (e: Exception) {
+                    Logger.withTag("ChannelScreenViewModel").e("Failed to upload attachment", e)
+                    attachmentUploadProgress = 0f
+                    isSending = false
+                    // TODO show error message
+                    return@launch
+                }
+            }
+"""
+new_attachment_upload = """            val attachmentIds = arrayListOf<String>()
+            val takenAttachments = attachmentsOverride
+                ?: this@ChannelScreenViewModel.draftAttachments.take(MAX_ATTACHMENTS_PER_MESSAGE)
+            val totalTaken = takenAttachments.size
+            val uploadProgress = FloatArray(totalTaken)
+            val uploadSemaphore = Semaphore(2)
+
+            try {
+                val uploadedIds = coroutineScope {
+                    takenAttachments.mapIndexed { index, attachment ->
+                        async {
+                            uploadSemaphore.withPermit {
+                                uploadToAutumn(
+                                    attachment.file.readBytes(),
+                                    if (attachment.spoiler) "SPOILER_" + attachment.filename else attachment.filename,
+                                    "attachments",
+                                    ContentType.parse(attachment.contentType),
+                                    onProgress = { current, total ->
+                                        uploadProgress[index] = if (total > 0L) {
+                                            (current.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                        } else 0f
+                                        attachmentUploadProgress =
+                                            uploadProgress.sum() / totalTaken.coerceAtLeast(1).toFloat()
+                                    }
+                                )
+                            }
+                        }
+                    }.awaitAll()
+                }
+                attachmentIds.addAll(uploadedIds)
+                attachmentUploadProgress = 1f
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Failed to upload attachment", e)
+                attachmentUploadProgress = 0f
+                isSending = false
+                // TODO show error message
+                return@launch
+            }
+"""
+replace_once(channel_file, old_attachment_upload, new_attachment_upload)
+
+
 print("Runtime fixes applied successfully.")
