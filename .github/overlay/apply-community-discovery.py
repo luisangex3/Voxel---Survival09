@@ -600,7 +600,7 @@ private fun CommunityCard(
     ) {
         Column {
             val banner = community.banner
-            if (banner?.id != null) {
+            if (banner != null && banner.id != null) {
                 RemoteImage(
                     url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
                     description = null,
@@ -688,7 +688,7 @@ private fun CommunityDetails(
             .padding(bottom = 28.dp),
     ) {
         val banner = community.banner
-        if (banner?.id != null) {
+        if (banner != null && banner.id != null) {
             RemoteImage(
                 url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
                 description = null,
