@@ -917,3 +917,318 @@ replace_once(channel_file, old_attachment_upload, new_attachment_upload)
 
 
 print("Runtime fixes applied successfully.")
+
+
+# Duper Performance 2.0: local history, immediate optimistic sends and incremental sync.
+channel_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+
+replace_once(channel_file, "import kotlinx.coroutines.sync.withPermit\n",
+    "import kotlinx.coroutines.sync.withPermit\n"
+    "import kotlinx.coroutines.sync.Mutex\n"
+    "import kotlinx.coroutines.sync.withLock\n"
+    "import kotlinx.serialization.builtins.ListSerializer\n"
+    "import kotlinx.serialization.decodeFromString\n"
+    "import kotlinx.serialization.encodeToString\n")
+
+replace_once(channel_file,
+    "        private const val PICKER_SHOWS_GIFS_KEY = \"composerPickerShowsGifs\"\n",
+    "        private const val PICKER_SHOWS_GIFS_KEY = \"composerPickerShowsGifs\"\n"
+    "        private const val PERSISTENT_MESSAGE_CACHE_SIZE = 50\n"
+    "        private const val PERSISTENT_MESSAGE_CACHE_TTL_MS = 180_000L\n")
+
+replace_once(channel_file,
+    "    private val typingExpiryJobs = mutableMapOf<String, Job>()\n",
+    """    private val typingExpiryJobs = mutableMapOf<String, Job>()
+    private val persistentMessageCacheMutex = Mutex()
+
+    private suspend fun loadPersistentMessages(targetChannelId: String): List<Message> =
+        persistentMessageCacheMutex.withLock {
+            val raw = kvStorage.get("messageCache/$targetChannelId") ?: return@withLock emptyList()
+            runCatching {
+                StoatJson.decodeFromString(ListSerializer(Message.serializer()), raw)
+            }.getOrElse { error ->
+                Logger.withTag("ChannelScreenViewModel").w(error) {
+                    "Discarding an unreadable local message cache for $targetChannelId"
+                }
+                emptyList()
+            }
+        }
+
+    private suspend fun persistMessages(targetChannelId: String, messages: List<Message>) {
+        if (messages.isEmpty()) return
+        persistentMessageCacheMutex.withLock {
+            val key = "messageCache/$targetChannelId"
+            val previous = kvStorage.get(key)?.let { raw ->
+                runCatching {
+                    StoatJson.decodeFromString(ListSerializer(Message.serializer()), raw)
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+
+            val merged = (previous + messages)
+                .filter { it.id != null }
+                .distinctBy { it.id }
+                .sortedBy { it.id }
+                .takeLast(PERSISTENT_MESSAGE_CACHE_SIZE)
+
+            kvStorage.set(
+                key,
+                StoatJson.encodeToString(ListSerializer(Message.serializer()), merged),
+            )
+        }
+    }
+
+    private suspend fun isPersistentMessageCacheFresh(targetChannelId: String): Boolean {
+        val updatedAt = kvStorage.get("messageCacheUpdated/$targetChannelId")?.toLongOrNull()
+            ?: return false
+        val now = Clock.System.now().toEpochMilliseconds()
+        return updatedAt > 0L && now >= updatedAt &&
+            now - updatedAt <= PERSISTENT_MESSAGE_CACHE_TTL_MS
+    }
+""")
+
+replace_once(channel_file, "        this.loadLatest(markLastAsRead = true)\n",
+    """        viewModelScope.launch {
+            val cached = loadPersistentMessages(id)
+            if (channelId != id) return@launch
+
+            if (cached.isNotEmpty()) {
+                val cachedItems = withContext(Dispatchers.Default) {
+                    messagesToItems(cached)
+                }
+                if (channelId != id) return@launch
+                updateItems(id) { cachedItems }
+                canLoadOlder = cached.size >= PERSISTENT_MESSAGE_CACHE_SIZE
+                didInitialChannelFetch = true
+                isInitialLoading = false
+            }
+
+            if (cached.isNotEmpty() && isPersistentMessageCacheFresh(id)) {
+                syncNewMessages(id, markAsRead = true)
+            } else {
+                loadLatest(markLastAsRead = true)
+            }
+        }
+""")
+
+replace_once(channel_file,
+    "        resolveMentionedUsers(messages)\n        return messages\n",
+    "        resolveMentionedUsers(messages)\n"
+    "        persistMessages(channelId, messages)\n"
+    "        return messages\n")
+
+replace_once(channel_file, "        updateItems(expectedChannelId) { latest }\n",
+    """        val pendingMessages = items.filterIsInstance<ChannelScreenItem.ProspectiveMessage>()
+        updateItems(expectedChannelId) { latest + pendingMessages }
+        kvStorage.set(
+            "messageCacheUpdated/$expectedChannelId",
+            Clock.System.now().toEpochMilliseconds().toString(),
+        )
+""")
+
+replace_once(channel_file, "    fun loadLatest(\n",
+    """    private fun syncNewMessages(expectedChannelId: String, markAsRead: Boolean) {
+        if (channelId != expectedChannelId || isLoadingNewer) return
+        if (canLoadNewer) {
+            hasUnseenNewMessages = true
+            return
+        }
+        val newestId = loadedMessageIds().maxOrNull() ?: run {
+            loadLatest(markLastAsRead = markAsRead)
+            return
+        }
+
+        isLoadingNewer = true
+        viewModelScope.launch {
+            try {
+                val messages = fetchMessagePage(
+                    channelId = expectedChannelId,
+                    amount = 100,
+                    after = newestId,
+                    sort = "Oldest",
+                )
+                if (channelId != expectedChannelId) return@launch
+
+                if (messages.isNotEmpty()) {
+                    val newerItems = messagesToItems(messages)
+                    if (channelId != expectedChannelId) return@launch
+                    updateItems(expectedChannelId) { current -> current + newerItems }
+                    if (markAsRead) {
+                        messages.mapNotNull { it.id }.maxOrNull()?.let {
+                            runCatching { ackChannel(expectedChannelId, it) }
+                        }
+                    }
+                }
+
+                kvStorage.set(
+                    "messageCacheUpdated/$expectedChannelId",
+                    Clock.System.now().toEpochMilliseconds().toString(),
+                )
+                hasUnseenNewMessages = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").w(e) {
+                    "Incremental message sync failed for $expectedChannelId"
+                }
+            } finally {
+                isLoadingNewer = false
+            }
+        }
+    }
+
+    fun loadLatest(
+""")
+
+replace_once(channel_file,
+    """                    is RealtimeSocketFrames.Reconnected -> {
+                        Logger.withTag("ChannelScreen").d("Reconnected to WS.")
+                        if (canLoadNewer) {
+                            hasUnseenNewMessages = true
+                        } else {
+                            loadLatest(markLastAsRead = true)
+                        }
+                        clearAllTypingUsers()
+                    }
+""",
+    """                    is RealtimeSocketFrames.Reconnected -> {
+                        Logger.withTag("ChannelScreen").d("Reconnected to WS.")
+                        if (didInitialChannelFetch) {
+                            syncNewMessages(channelId ?: return@onEach, markAsRead = !canLoadNewer)
+                        } else {
+                            loadLatest(markLastAsRead = true)
+                        }
+                        clearAllTypingUsers()
+                    }
+""")
+
+replace_once(channel_file,
+    """        val returnToLatestBeforeRenderingSend = canLoadNewer
+
+        // First we upload (the next 5) attachments...
+        viewModelScope.launch {
+            isSending = true
+""",
+    """        val returnToLatestBeforeRenderingSend = canLoadNewer
+        val targetChannelId = channel?.id ?: return
+        val nonce = ULID.makeNext()
+        val prospectiveMessage = Message(
+            id = nonce,
+            channel = targetChannelId,
+            author = StoatAPI.selfId,
+            content = content,
+            nonce = nonce,
+            attachments = listOf(),
+            replies = listOf(),
+            tail = items.firstOrNull()?.let {
+                if (it is ChannelScreenItem.RegularMessage) {
+                    it.message.author == StoatAPI.selfId
+                } else if (it is ChannelScreenItem.ProspectiveMessage) {
+                    it.message.author == StoatAPI.selfId
+                } else {
+                    false
+                }
+            } ?: false
+        )
+
+        // First show the message locally, then prepare media and send it.
+        viewModelScope.launch {
+            isSending = true
+            updateItems(targetChannelId) { current ->
+                listOf(ChannelScreenItem.ProspectiveMessage(prospectiveMessage, null)) + current
+            }
+            val ast = parseAst(content)
+            updateItems(targetChannelId) { current ->
+                current.map { item ->
+                    if (item is ChannelScreenItem.ProspectiveMessage &&
+                        item.message.id == nonce
+                    ) item.copy(mdAst = ast) else item
+                }
+            }
+""")
+
+replace_once(channel_file,
+    """            val nonce = ULID.makeNext()
+            val prospectiveMessage = Message(
+                id = nonce,
+                channel = channel?.id,
+                author = StoatAPI.selfId,
+                content = content,
+                nonce = nonce,
+                attachments = listOf(),
+                replies = listOf(),
+                tail = items.firstOrNull()?.let {
+                    if (it is ChannelScreenItem.RegularMessage) {
+                        it.message.author == StoatAPI.selfId
+                    } else if (it is ChannelScreenItem.ProspectiveMessage) {
+                        it.message.author == StoatAPI.selfId
+                    } else {
+                        false
+                    }
+                } ?: false
+            )
+
+            val ast = parseAst(content)
+            updateItems(prospectiveMessage.channel) { current ->
+                listOf(ChannelScreenItem.ProspectiveMessage(prospectiveMessage, ast)) + current
+            }
+
+""", "")
+
+replace_once(channel_file,
+    """                attachmentUploadProgress = 0f
+                isSending = false
+                // TODO show error message
+                return@launch
+""",
+    """                attachmentUploadProgress = 0f
+                updateItems(targetChannelId) { current ->
+                    current.map { item ->
+                        if (item is ChannelScreenItem.ProspectiveMessage &&
+                            item.message.id == nonce
+                        ) ChannelScreenItem.FailedMessage(prospectiveMessage, ast) else item
+                    }
+                }
+                isSending = false
+                return@launch
+""")
+
+replace_once(channel_file,
+    "                    channelId = channel?.id ?: return@launch,\n                    content = content,\n",
+    "                    channelId = targetChannelId,\n                    content = content,\n")
+
+replace_once(channel_file,
+    """                            prospectiveMessage,
+                            ast
+                        )
+                    ) + current.filter { it !is ChannelScreenItem.ProspectiveMessage }
+""",
+    """                            prospectiveMessage,
+                            ast
+                        )
+                    ) + current.filterNot {
+                        it is ChannelScreenItem.ProspectiveMessage &&
+                            it.message.id == nonce
+                    }
+""")
+
+# Serve reduced-size media previews; the media viewer keeps the full-size URL.
+attachment_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageAttachment.kt"
+replace_once(attachment_file,
+    """    val url = "$STOAT_FILES/attachments/${attachment.id}/${attachment.filename}"
+    var spoilerShown by remember { mutableStateOf(false) }
+""",
+    """    val thumbWidth = (attachment.metadata?.width?.toInt() ?: 1280).coerceIn(1, 1280)
+    val thumbHeight = (attachment.metadata?.height?.toInt() ?: 1280).coerceIn(1, 1280)
+    val url = "$STOAT_FILES/attachments/${attachment.id}/${attachment.filename}?width=$thumbWidth&height=$thumbHeight&quality=78&resize=contain"
+    var spoilerShown by remember { mutableStateOf(false) }
+""")
+
+avatar_file = "shared/src/commonMain/kotlin/chat/stoat/composables/generic/UserAvatar.kt"
+replace_once(avatar_file,
+    'url = rawUrl ?: "$STOAT_FILES/avatars/${avatar.id}",',
+    'url = rawUrl ?: "$STOAT_FILES/avatars/${avatar.id}?width=144&height=144&quality=76&resize=cover",')
+replace_once(avatar_file,
+    'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}",',
+    'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}?width=144&height=144&quality=76&resize=cover",')
+
+print("Duper Performance 2.0 local cache, optimistic messaging, thumbnails and incremental sync applied.")
