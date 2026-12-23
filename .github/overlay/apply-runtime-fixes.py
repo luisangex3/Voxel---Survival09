@@ -839,11 +839,11 @@ replace_once(
 channel_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
 replace_once(
     channel_file,
-    "import kotlinx.coroutines.async\\n",
-    "import kotlinx.coroutines.async\\n"
-    "import kotlinx.coroutines.coroutineScope\\n"
-    "import kotlinx.coroutines.sync.Semaphore\\n"
-    "import kotlinx.coroutines.sync.withPermit\\n",
+    "import kotlinx.coroutines.async\n",
+    "import kotlinx.coroutines.async\n"
+    "import kotlinx.coroutines.coroutineScope\n"
+    "import kotlinx.coroutines.sync.Semaphore\n"
+    "import kotlinx.coroutines.sync.withPermit\n",
 )
 old_attachment_upload = """            val attachmentIds = arrayListOf<String>()
             val takenAttachments = attachmentsOverride
