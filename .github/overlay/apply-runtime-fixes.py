@@ -1741,7 +1741,93 @@ fun Embed(""",
 replace_once(
     embed_ui_file,
     "__POLL_CARD_INSERT_MARKER__",
-    \n@Composable\nfun PollCard(\n    poll: MessagePoll,\n    canEnd: Boolean,\n    onVote: suspend (String) -> MessagePoll,\n    onRemoveVote: suspend (String) -> MessagePoll,\n    onEnd: suspend () -> MessagePoll,\n) {\n    val scope = rememberCoroutineScope()\n    var currentPoll by remember(poll.id) { mutableStateOf(poll) }\n    var isBusy by remember { mutableStateOf(false) }\n    var errorText by remember { mutableStateOf<String?>(null) }\n\n    LaunchedEffect(poll) {\n        if (poll.id == currentPoll.id && poll.totalVotes >= currentPoll.totalVotes) {\n            val selected = currentPoll.myVotes\n            currentPoll = poll.copy(\n                myVotes = selected,\n                options = poll.options.map { option ->\n                    option.copy(meVoted = option.id in selected)\n                },\n            )\n        }\n    }\n\n    fun runAction(action: suspend () -> MessagePoll) {\n        if (isBusy || currentPoll.isClosed) return\n        scope.launch {\n            isBusy = true\n            errorText = null\n            try {\n                currentPoll = action()\n            } catch (e: Exception) {\n                errorText = e.message ?: \"No se pudo actualizar la encuesta.\"\n            } finally {\n                isBusy = false\n            }\n        }\n    }\n\n    Column(\n        modifier = Modifier\n            .fillMaxWidth()\n            .clip(MaterialTheme.shapes.medium)\n            .background(MaterialTheme.colorScheme.surfaceContainer)\n            .padding(12.dp),\n        verticalArrangement = Arrangement.spacedBy(6.dp),\n    ) {\n        Text(currentPoll.question, fontWeight = FontWeight.Bold)\n        currentPoll.options.forEach { option ->\n            TextButton(\n                enabled = !currentPoll.isClosed && !isBusy,\n                onClick = {\n                    runAction {\n                        if (option.meVoted) onRemoveVote(option.id) else onVote(option.id)\n                    }\n                },\n                modifier = Modifier.fillMaxWidth(),\n            ) {\n                Text(\n                    text = (if (option.meVoted) \"✓ \" else \"\") +\n                        option.text + \"  ·  \" + option.votes.toString(),\n                    modifier = Modifier.fillMaxWidth(),\n                    color = if (option.meVoted) MaterialTheme.colorScheme.primary\n                    else MaterialTheme.colorScheme.onSurface,\n                )\n            }\n        }\n        Text(\n            text = currentPoll.totalVotes.toString() + \" votos\" +\n                if (currentPoll.isClosed) \" · Cerrada\" else \" · \" + (currentPoll.expiresAt ?: \"\"),\n            style = MaterialTheme.typography.labelSmall,\n            color = MaterialTheme.colorScheme.onSurfaceVariant,\n        )\n        if (canEnd && !currentPoll.isClosed) {\n            TextButton(\n                enabled = !isBusy,\n                onClick = { runAction(onEnd) },\n            ) { Text(\"Cerrar encuesta\") }\n        }\n        errorText?.let {\n            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)\n        }\n    }\n}\n\n
+    """@Composable
+fun PollCard(
+    poll: MessagePoll,
+    canEnd: Boolean,
+    onVote: suspend (String) -> MessagePoll,
+    onRemoveVote: suspend (String) -> MessagePoll,
+    onEnd: suspend () -> MessagePoll,
+) {
+    val scope = rememberCoroutineScope()
+    var currentPoll by remember(poll.id) { mutableStateOf(poll) }
+    var isBusy by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(poll) {
+        if (poll.id == currentPoll.id && poll.totalVotes >= currentPoll.totalVotes) {
+            val selected = currentPoll.myVotes
+            currentPoll = poll.copy(
+                myVotes = selected,
+                options = poll.options.map { option ->
+                    option.copy(meVoted = option.id in selected)
+                },
+            )
+        }
+    }
+
+    fun runAction(action: suspend () -> MessagePoll) {
+        if (isBusy || currentPoll.isClosed) return
+        scope.launch {
+            isBusy = true
+            errorText = null
+            try {
+                currentPoll = action()
+            } catch (e: Exception) {
+                errorText = e.message ?: "No se pudo actualizar la encuesta."
+            } finally {
+                isBusy = false
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(currentPoll.question, fontWeight = FontWeight.Bold)
+        currentPoll.options.forEach { option ->
+            TextButton(
+                enabled = !currentPoll.isClosed && !isBusy,
+                onClick = {
+                    runAction {
+                        if (option.meVoted) onRemoveVote(option.id) else onVote(option.id)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = (if (option.meVoted) "✓ " else "") +
+                        option.text + "  ·  " + option.votes.toString(),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (option.meVoted) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        Text(
+            text = currentPoll.totalVotes.toString() + " votos" +
+                if (currentPoll.isClosed) " · Cerrada" else " · " + (currentPoll.expiresAt ?: ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (canEnd && !currentPoll.isClosed) {
+            TextButton(
+                enabled = !isBusy,
+                onClick = { runAction(onEnd) },
+            ) { Text("Cerrar encuesta") }
+        }
+        errorText?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+""",
 )
 
 print("Duper poll card and rich embed rendering applied.")
