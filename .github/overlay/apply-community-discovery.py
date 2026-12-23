@@ -89,6 +89,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -182,6 +183,18 @@ suspend fun joinDiscoverableCommunity(serverId: String): DiscoverCommunityJoinRe
     }
     result.channels.forEach { channel ->
         channel.id?.let { id -> StoatAPI.channelCache[id] = channel }
+    }
+    val joinedServerId = result.server?.id
+    val selfId = StoatAPI.selfId
+    if (joinedServerId != null && selfId != null) {
+        try {
+            fetchMember(joinedServerId, selfId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Membership is persisted server-side; the channel screen can retry
+            // the cache fill without undoing a successful join.
+        }
     }
     return result
 }
