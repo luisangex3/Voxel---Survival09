@@ -323,6 +323,7 @@ async function pollView(pollId: string, viewerId: string) {
   return {
     id: poll.id,
     question: poll.question,
+    created_by: poll.created_by,
     allow_multiselect: poll.allow_multiselect,
     expires_at: poll.expires_at,
     closed_at: poll.closed_at,
@@ -1586,9 +1587,14 @@ Deno.serve(async (req: Request) => {
         .eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
       if (!poll) return err('NotFound', 404)
       const optionId = p[5]
-      const { error } = await db.from('st_poll_votes').delete()
-        .eq('poll_id', p[3]).eq('option_id', optionId).eq('user_id', me.id)
-      if (error) return err('PollVoteFailed', 500)
+      const { error } = await db.rpc('st_remove_poll_vote', {
+        p_poll_id: p[3], p_option_id: optionId, p_user_id: me.id,
+      })
+      if (error) {
+        if (String(error.message ?? '').includes('POLL_CLOSED')) return err('PollClosed', 409)
+        console.error('Poll vote removal failed', error)
+        return err('PollVoteFailed', 500)
+      }
       const view = await publishPollUpdate(p[1], p[3], me.id)
       return view ? json(view) : err('NotFound', 404)
     }
