@@ -1514,10 +1514,12 @@ replace_once(messages_file, old_embed_model, new_embed_model)
 channel_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/channel/Channel.kt"
 replace_once(
     channel_file,
-    "import chat.stoat.core.model.schemas.Message\\n",
-    "import chat.stoat.core.model.schemas.Message\\n"
-    "import chat.stoat.core.model.schemas.Embed\\n"
-    "import chat.stoat.core.model.schemas.MessagePoll\\n",
+    """import chat.stoat.core.model.schemas.Message
+""",
+    """import chat.stoat.core.model.schemas.Message
+import chat.stoat.core.model.schemas.Embed
+import chat.stoat.core.model.schemas.MessagePoll
+""",
 )
 replace_once(
     channel_file,
