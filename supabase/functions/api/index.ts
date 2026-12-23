@@ -451,6 +451,31 @@ async function canManageServer(userId: string, serverId: string, bit: bigint) {
   const permissions = await serverPermission(userId, s)
   return (permissions & bit) === bit
 }
+async function canModerateTarget(actorId: string, serverId: string, targetId: string) {
+  const { data: server } = await db.from('st_servers')
+    .select('owner_id,roles').eq('id', serverId).maybeSingle()
+  if (!server || targetId === server.owner_id) return false
+  if (actorId === server.owner_id) return true
+
+  const [{ data: actorMember }, { data: targetMember }] = await Promise.all([
+    db.from('st_members').select('roles').eq('server_id', serverId).eq('user_id', actorId).maybeSingle(),
+    db.from('st_members').select('roles').eq('server_id', serverId).eq('user_id', targetId).maybeSingle(),
+  ])
+  if (!actorMember) return false
+  // A member who is not currently in the server can still be banned by a
+  // permitted moderator; there is no member role to outrank in that case.
+  if (!targetMember) return true
+
+  const roleRanks = (member: any) => (member.roles ?? [])
+    .map((roleId: string) => Number(server.roles?.[roleId]?.rank ?? 0))
+    .filter((rank: number) => Number.isFinite(rank))
+  const actorRanks = roleRanks(actorMember)
+  const targetRanks = roleRanks(targetMember)
+  const actorHighest = actorRanks.length ? Math.min(...actorRanks) : 0
+  const targetHighest = targetRanks.length ? Math.min(...targetRanks) : 0
+  // In Stoat, a lower rank number represents a higher role.
+  return actorHighest < targetHighest
+}
 async function recipients(channelId: string) {
   const { data } = await db.from('st_channel_recipients').select('user_id').eq('channel_id', channelId)
   return (data ?? []).map((x: any) => x.user_id as string)
@@ -1073,6 +1098,8 @@ Deno.serve(async (req: Request) => {
         if ('roles' in b) required.push(1n << 9n)
         if ('timeout' in b || remove.includes('Timeout')) required.push(1n << 8n)
         for (const bit of required) if (!await canManageServer(me.id, serverId, bit)) return err('MissingPermission', 403)
+        if (required.length && p[3] !== me.id &&
+            !await canModerateTarget(me.id, serverId, p[3])) return err('TargetRoleTooHigh', 403)
         if ('nickname' in b) update.nickname = b.nickname
         if ('pronouns' in b) update.pronouns = b.pronouns
         if ('avatar' in b) update.avatar_id = b.avatar
@@ -1088,6 +1115,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && p[0] === 'servers' && p[2] === 'members' && p[3]) return err('NotFound', 404)
     if (req.method === 'DELETE' && p[0] === 'servers' && p[2] === 'members' && p[3]) {
       if (!await canManageServer(me.id, p[1], 1n << 6n)) return err('MissingPermission', 403)
+      if (!await canModerateTarget(me.id, p[1], p[3])) return err('TargetRoleTooHigh', 403)
       await db.from('st_members').delete().eq('server_id', p[1]).eq('user_id', p[3])
       return empty()
     }
@@ -1103,6 +1131,7 @@ Deno.serve(async (req: Request) => {
       }
       if (req.method === 'PUT' && p[3]) {
         if (!await canManageServer(me.id, serverId, 1n << 7n)) return err('MissingPermission', 403)
+        if (!await canModerateTarget(me.id, serverId, p[3])) return err('TargetRoleTooHigh', 403)
         const b = await bodyJson(req)
         await db.from('st_bans').upsert({ server_id: serverId, user_id: p[3], moderator_id: me.id, reason: b.reason ?? null }, { onConflict: 'server_id,user_id' })
         await db.from('st_members').delete().eq('server_id', serverId).eq('user_id', p[3])
