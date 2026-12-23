@@ -599,10 +599,10 @@ private fun CommunityCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-            val bannerId = community.banner?.id
-            if (bannerId != null) {
+            val banner = community.banner
+            if (banner?.id != null) {
                 RemoteImage(
-                    url = STOAT_FILES + "/banners/" + bannerId + "/" + (community.banner.filename ?: ""),
+                    url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
                     description = null,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -687,10 +687,10 @@ private fun CommunityDetails(
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
     ) {
-        val bannerId = community.banner?.id
-        if (bannerId != null) {
+        val banner = community.banner
+        if (banner?.id != null) {
             RemoteImage(
-                url = STOAT_FILES + "/banners/" + bannerId + "/" + (community.banner.filename ?: ""),
+                url = STOAT_FILES + "/banners/" + banner.id + "/" + (banner.filename ?: ""),
                 description = null,
                 modifier = Modifier
                     .fillMaxWidth()
