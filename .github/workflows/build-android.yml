@@ -94,6 +94,10 @@ jobs:
 
       - name: Smoke test Duper startup on Android emulator
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          # GitHub's standard Linux runners do not expose KVM; this enables the
+          # emulator's software CPU translator instead of failing with -accel off.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
