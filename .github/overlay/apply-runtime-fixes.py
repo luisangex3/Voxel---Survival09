@@ -1632,3 +1632,116 @@ replace_once(
 )
 
 print("Duper custom embeds and polls Android data model applied.")
+
+
+ 
+# Rich embed display and interactive poll cards.
+embed_ui_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
+replace_once(
+    embed_ui_file,
+    """import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+""",
+    """import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+""",
+)
+replace_once(
+    embed_ui_file,
+    """import chat.stoat.core.model.schemas.Embed
+""",
+    """import chat.stoat.core.model.schemas.Embed
+import chat.stoat.core.model.schemas.MessagePoll
+""",
+)
+replace_once(
+    embed_ui_file,
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Site / creator row
+""",
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        embed.author?.let { author ->
+            author.name?.takeIf { it.isNotBlank() }?.let { authorName ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 5.dp),
+                ) {
+                    Text(
+                        text = authorName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (author.url != null) {
+                            Modifier.clickable { onLinkClick(author.url) }
+                        } else Modifier,
+                    )
+                }
+            }
+        }
+
+        // Site / creator row
+""",
+)
+replace_once(
+    embed_ui_file,
+    """        // Special embed
+        if (embed.special != null) {
+""",
+    """        embed.fields?.takeIf { it.isNotEmpty() }?.let { fields ->
+            Spacer(modifier = Modifier.height(6.dp))
+            fields.forEach { field ->
+                Column(modifier = Modifier.padding(bottom = 5.dp)) {
+                    Text(
+                        text = field.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = field.value,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        embed.footer?.text?.takeIf { it.isNotBlank() }?.let { footerText ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = listOfNotNull(footerText, embed.timestamp).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Special embed
+        if (embed.special != null) {
+""",
+)
+replace_once(
+    embed_ui_file,
+    """@Composable
+fun Embed(""",
+    """__POLL_CARD_INSERT_MARKER__
+@Composable
+fun Embed(""",
+)
+replace_once(
+    embed_ui_file,
+    "__POLL_CARD_INSERT_MARKER__",
+    \n@Composable\nfun PollCard(\n    poll: MessagePoll,\n    canEnd: Boolean,\n    onVote: suspend (String) -> MessagePoll,\n    onRemoveVote: suspend (String) -> MessagePoll,\n    onEnd: suspend () -> MessagePoll,\n) {\n    val scope = rememberCoroutineScope()\n    var currentPoll by remember(poll.id) { mutableStateOf(poll) }\n    var isBusy by remember { mutableStateOf(false) }\n    var errorText by remember { mutableStateOf<String?>(null) }\n\n    LaunchedEffect(poll) {\n        if (poll.id == currentPoll.id && poll.totalVotes >= currentPoll.totalVotes) {\n            val selected = currentPoll.myVotes\n            currentPoll = poll.copy(\n                myVotes = selected,\n                options = poll.options.map { option ->\n                    option.copy(meVoted = option.id in selected)\n                },\n            )\n        }\n    }\n\n    fun runAction(action: suspend () -> MessagePoll) {\n        if (isBusy || currentPoll.isClosed) return\n        scope.launch {\n            isBusy = true\n            errorText = null\n            try {\n                currentPoll = action()\n            } catch (e: Exception) {\n                errorText = e.message ?: \"No se pudo actualizar la encuesta.\"\n            } finally {\n                isBusy = false\n            }\n        }\n    }\n\n    Column(\n        modifier = Modifier\n            .fillMaxWidth()\n            .clip(MaterialTheme.shapes.medium)\n            .background(MaterialTheme.colorScheme.surfaceContainer)\n            .padding(12.dp),\n        verticalArrangement = Arrangement.spacedBy(6.dp),\n    ) {\n        Text(currentPoll.question, fontWeight = FontWeight.Bold)\n        currentPoll.options.forEach { option ->\n            TextButton(\n                enabled = !currentPoll.isClosed && !isBusy,\n                onClick = {\n                    runAction {\n                        if (option.meVoted) onRemoveVote(option.id) else onVote(option.id)\n                    }\n                },\n                modifier = Modifier.fillMaxWidth(),\n            ) {\n                Text(\n                    text = (if (option.meVoted) \"✓ \" else \"\") +\n                        option.text + \"  ·  \" + option.votes.toString(),\n                    modifier = Modifier.fillMaxWidth(),\n                    color = if (option.meVoted) MaterialTheme.colorScheme.primary\n                    else MaterialTheme.colorScheme.onSurface,\n                )\n            }\n        }\n        Text(\n            text = currentPoll.totalVotes.toString() + \" votos\" +\n                if (currentPoll.isClosed) \" · Cerrada\" else \" · \" + (currentPoll.expiresAt ?: \"\"),\n            style = MaterialTheme.typography.labelSmall,\n            color = MaterialTheme.colorScheme.onSurfaceVariant,\n        )\n        if (canEnd && !currentPoll.isClosed) {\n            TextButton(\n                enabled = !isBusy,\n                onClick = { runAction(onEnd) },\n            ) { Text(\"Cerrar encuesta\") }\n        }\n        errorText?.let {\n            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)\n        }\n    }\n}\n\n
+)
+
+print("Duper poll card and rich embed rendering applied.")
