@@ -176,6 +176,118 @@ function messageObject(m: any) {
     flags: m.flags ?? 0,
   }
 }
+
+type SafeEmbedField = { name: string; value: string; inline?: boolean }
+function safeHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined
+  } catch { return undefined }
+}
+function sanitizeEmbedPayloads(input: unknown): { embeds?: any[]; error?: string } {
+  if (!Array.isArray(input)) return { embeds: [] }
+  if (input.length > 10) return { error: 'TooManyEmbeds' }
+  const safe: any[] = []
+  let totalText = 0
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'InvalidEmbed' }
+    const e = raw as Record<string, any>
+    const out: Record<string, any> = { type: 'Website' }
+    const addText = (key: string, max: number) => {
+      const value = e[key]
+      if (value == null || value === '') return true
+      if (typeof value !== 'string' || value.length > max) return false
+      out[key] = value
+      totalText += value.length
+      return true
+    }
+    if (!addText('title', 256) || !addText('description', 4096)) return { error: 'EmbedTextTooLong' }
+    for (const key of ['url', 'original_url']) {
+      if (e[key] == null || e[key] === '') continue
+      const url = safeHttpUrl(e[key])
+      if (!url) return { error: 'InvalidEmbedUrl' }
+      out[key] = url
+    }
+    if (e.colour != null) {
+      if (typeof e.colour !== 'string' || !/^#?[0-9a-fA-F]{6}$/.test(e.colour)) return { error: 'InvalidEmbedColour' }
+      out.colour = e.colour.startsWith('#') ? e.colour : '#' + e.colour
+    }
+    if (e.icon_url != null) {
+      const url = safeHttpUrl(e.icon_url)
+      if (!url) return { error: 'InvalidEmbedUrl' }
+      out.icon_url = url
+    }
+    if (e.site_name != null) {
+      if (typeof e.site_name !== 'string' || e.site_name.length > 256) return { error: 'InvalidEmbed' }
+      out.site_name = e.site_name
+      totalText += e.site_name.length
+    }
+    for (const key of ['image', 'thumbnail'] as const) {
+      if (e[key] == null) continue
+      if (typeof e[key] !== 'object' || Array.isArray(e[key])) return { error: 'InvalidEmbedImage' }
+      const imageUrl = safeHttpUrl(e[key].url)
+      if (!imageUrl) return { error: 'InvalidEmbedUrl' }
+      const image: Record<string, any> = { url: imageUrl }
+      for (const dimension of ['width', 'height'] as const) {
+        const value = Number(e[key][dimension])
+        if (Number.isFinite(value) && value > 0 && value <= 8192) image[dimension] = Math.round(value)
+      }
+      if (typeof e[key].animated === 'boolean') image.animated = e[key].animated
+      out[key] = image
+    }
+    if (e.author != null) {
+      if (typeof e.author !== 'object' || Array.isArray(e.author) ||
+          typeof e.author.name !== 'string' || e.author.name.length < 1 || e.author.name.length > 256) return { error: 'InvalidEmbedAuthor' }
+      const author: Record<string, any> = { name: e.author.name }
+      totalText += e.author.name.length
+      if (e.author.url != null) {
+        const url = safeHttpUrl(e.author.url)
+        if (!url) return { error: 'InvalidEmbedUrl' }
+        author.url = url
+      }
+      if (e.author.icon_url != null) {
+        const url = safeHttpUrl(e.author.icon_url)
+        if (!url) return { error: 'InvalidEmbedUrl' }
+        author.icon_url = url
+      }
+      out.author = author
+    }
+    if (e.footer != null) {
+      if (typeof e.footer !== 'object' || Array.isArray(e.footer) ||
+          typeof e.footer.text !== 'string' || e.footer.text.length > 2048) return { error: 'InvalidEmbedFooter' }
+      const footer: Record<string, any> = { text: e.footer.text }
+      totalText += e.footer.text.length
+      if (e.footer.icon_url != null) {
+        const url = safeHttpUrl(e.footer.icon_url)
+        if (!url) return { error: 'InvalidEmbedUrl' }
+        footer.icon_url = url
+      }
+      out.footer = footer
+    }
+    if (e.fields != null) {
+      if (!Array.isArray(e.fields) || e.fields.length > 25) return { error: 'InvalidEmbedFields' }
+      out.fields = []
+      for (const field of e.fields) {
+        if (!field || typeof field.name !== 'string' || typeof field.value !== 'string' ||
+            field.name.length < 1 || field.name.length > 256 ||
+            field.value.length < 1 || field.value.length > 1024) return { error: 'InvalidEmbedField' }
+        const safeField: SafeEmbedField = { name: field.name, value: field.value }
+        if (typeof field.inline === 'boolean') safeField.inline = field.inline
+        totalText += field.name.length + field.value.length
+        out.fields.push(safeField)
+      }
+    }
+    if (e.timestamp != null) {
+      const timestamp = new Date(String(e.timestamp))
+      if (!Number.isFinite(timestamp.getTime())) return { error: 'InvalidEmbedTimestamp' }
+      out.timestamp = timestamp.toISOString()
+    }
+    safe.push(out)
+  }
+  if (totalText > 6000) return { error: 'EmbedTotalTextTooLong' }
+  return { embeds: safe }
+}
 function memberObject(m: any) {
   return {
     _id: { server: m.server_id, user: m.user_id }, joined_at: m.joined_at,
@@ -238,6 +350,11 @@ async function canSendMessage(userId: string, c: any) {
   if (!c.server_id) return true
   const permissions = await effectiveChannelPermissions(userId, c)
   return (permissions & (1n << 22n)) !== 0n
+}
+async function canSendEmbeds(userId: string, c: any) {
+  if (!c.server_id) return true
+  const permissions = await effectiveChannelPermissions(userId, c)
+  return (permissions & (1n << 26n)) !== 0n
 }
 async function canManageServer(userId: string, serverId: string, bit: bigint) {
   const { data: s } = await db.from('st_servers').select('*').eq('id', serverId).maybeSingle()
@@ -1144,7 +1261,12 @@ Deno.serve(async (req: Request) => {
       if (req.method === 'POST') {
         if (!await canSendMessage(me.id, c)) return err('MissingPermission', 403)
         const b = await bodyJson(req), content = String(b.content ?? '').trim()
-        if (!content || content.length > 2000) return err('EmptyMessage')
+        if (content.length > 2000) return err('MessageTooLong')
+        const parsedEmbeds = sanitizeEmbedPayloads(b.embeds)
+        if (parsedEmbeds.error) return err(parsedEmbeds.error)
+        const embeds = parsedEmbeds.embeds ?? []
+        if (!content && embeds.length === 0 && !(Array.isArray(b.attachments) && b.attachments.length)) return err('EmptyMessage')
+        if (embeds.length && !await canSendEmbeds(me.id, c)) return err('MissingPermission', 403)
         const nonce = String(b.nonce ?? '')
         if (nonce) {
           const { data: duplicate } = await db.from('st_messages').select('*').eq('channel_id', p[1]).eq('author_id', me.id).eq('nonce', nonce).maybeSingle()
@@ -1152,8 +1274,8 @@ Deno.serve(async (req: Request) => {
         }
         const att = (b.attachments ?? []).map((id: string) => ({ _id: id, tag: 'attachments' }))
         const row = {
-          id: ulid(), channel_id: p[1], author_id: me.id, content, nonce: nonce || null,
-          replies: (b.replies ?? []).map((r: any) => r.id), attachments: att,
+          id: ulid(), channel_id: p[1], author_id: me.id, content: content || null, nonce: nonce || null,
+          replies: (b.replies ?? []).map((r: any) => r.id), attachments: att, embeds,
           mentions: [...new Set([...(content.match(/<@([A-Z0-9]{26})>/g) ?? []).map((x: string) => x.slice(2, -1))])],
         }
         const { data, error } = await db.from('st_messages').insert(row).select('*').single()
