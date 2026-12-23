@@ -2225,3 +2225,11 @@ replace_once(
 )
 
 print("Duper poll composer connected to channel sending.")
+
+
+replace_once(
+    channel_file,
+    "import kotlinx.serialization.Serializable\n",
+    "import kotlinx.serialization.Serializable\n"
+    "import kotlinx.serialization.SerialName\n",
+)
