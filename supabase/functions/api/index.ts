@@ -1608,9 +1608,12 @@ Deno.serve(async (req: Request) => {
       const allowed = poll.created_by === me.id ||
         (channel.server_id && await canManageServer(me.id, channel.server_id, 1n << 23n))
       if (!allowed) return err('MissingPermission', 403)
-      const { error } = await db.from('st_polls').update({ closed_at: new Date().toISOString() })
-        .eq('id', p[3]).is('closed_at', null)
-      if (error) return err('PollEndFailed', 500)
+      const { error } = await db.rpc('st_end_poll', { p_poll_id: p[3] })
+      if (error) {
+        if (String(error.message ?? '').includes('POLL_NOT_FOUND')) return err('NotFound', 404)
+        console.error('Poll end failed', error)
+        return err('PollEndFailed', 500)
+      }
       const view = await publishPollUpdate(p[1], p[3], me.id)
       return view ? json(view) : err('NotFound', 404)
     }
