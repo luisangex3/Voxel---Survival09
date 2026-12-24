@@ -350,11 +350,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.NoCredentialException
 import chat.stoat.screens.login.GoogleAuthCredential
 import chat.stoat.screens.login.GoogleAuthLauncher
 import chat.stoat.screens.login.LocalGoogleAuthLauncher
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -392,33 +391,23 @@ fun DuperGoogleAuthProvider(content: @Composable () -> Unit) {
 
             val credentialManager = CredentialManager.create(activity)
 
-            suspend fun requestGoogleCredential(authorizedOnly: Boolean): String {
-                val googleOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(authorizedOnly)
-                    .setServerClientId(webClientId)
-                    .setNonce(hashedNonce)
-                    .build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleOption)
-                    .build()
-                val result = credentialManager.getCredential(
-                    context = activity,
-                    request = request,
-                )
-                val credential = result.credential
-                if (credential !is CustomCredential ||
-                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    throw IllegalStateException("Google no devolvió una credencial válida.")
-                }
-                return GoogleIdTokenCredential.createFrom(credential.data).idToken
+            val googleOption = GetSignInWithGoogleOption.Builder(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleOption)
+                .build()
+            val result = credentialManager.getCredential(
+                context = activity,
+                request = request,
+            )
+            val credential = result.credential
+            if (credential !is CustomCredential ||
+                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                throw IllegalStateException("Google no devolvió una credencial válida.")
             }
-
-            val idToken = try {
-                requestGoogleCredential(authorizedOnly = true)
-            } catch (_: NoCredentialException) {
-                requestGoogleCredential(authorizedOnly = false)
-            }
+            val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
             GoogleAuthCredential(idToken = idToken, nonce = rawNonce)
         }
     }
@@ -631,5 +620,309 @@ replace_once(
     "Google sign-in button",
 )
 
-print("Duper composer, authenticated push registration and native Google sign-in patches applied.")
+# Low-memory and faster cold-start improvements.
+api = "for-android/core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
+replace_once(
+    api,
+    "    val messageCache = mutableStateMapOf<String, Message>()\n",
+    "    val messageCache = mutableStateMapOf<String, Message>()\n"
+    "    private const val MAX_MESSAGE_CACHE_ENTRIES = 600\n"
+    "    private const val MESSAGE_CACHE_TRIM_TO = 500\n"
+    "    private val messageCacheInsertionOrder = linkedMapOf<String, Long>()\n"
+    "    private var messageCacheSequence = 0L\n",
+    "add bounded message cache metadata",
+)
+cache_helpers = """    fun cacheMessage(message: Message) {
+        val id = message.id ?: return
+        messageCache[id] = message
+        messageCacheInsertionOrder.remove(id)
+        messageCacheInsertionOrder[id] = ++messageCacheSequence
+
+        if (messageCacheInsertionOrder.size > MAX_MESSAGE_CACHE_ENTRIES) {
+            val evictCount = messageCacheInsertionOrder.size - MESSAGE_CACHE_TRIM_TO
+            val staleIds = messageCacheInsertionOrder.keys.take(evictCount)
+            staleIds.forEach { staleId ->
+                messageCache.remove(staleId)
+                messageCacheInsertionOrder.remove(staleId)
+            }
+        }
+    }
+
+    fun removeCachedMessage(messageId: String) {
+        messageCache.remove(messageId)
+        messageCacheInsertionOrder.remove(messageId)
+    }
+
+"""
+if "fun cacheMessage(message: Message)" not in Path(api).read_text(encoding="utf-8"):
+    replace_once(
+        api,
+        "    val members = Members()\n",
+        "    val members = Members()\n\n" + cache_helpers,
+        "add bounded message cache helpers",
+    )
+
+replace_once(
+    api,
+    """    suspend fun loginAs(token: String) {
+        setSessionHeader(token)
+        fetchSelf()
+        startSocketOps()
+        unreads.sync()
+    }
+""",
+    """    suspend fun loginAs(token: String, refreshSelf: Boolean = true) {
+        setSessionHeader(token)
+        if (refreshSelf || selfId == null) fetchSelf()
+        startSocketOps()
+        unreads.sync()
+    }
+""",
+    "reuse the already fetched self profile during cold start",
+)
+replace_once(
+    api,
+    "        messageCache.clear()\n",
+    "        messageCache.clear()\n        messageCacheInsertionOrder.clear()\n",
+    "clear message cache eviction order on logout",
+)
+
+# Keep every message insertion/update in the bounded cache.
+realtime = "for-android/core/api/src/commonMain/kotlin/chat/stoat/api/realtime/RealtimeSocket.kt"
+replace_once(
+    realtime,
+    "                StoatAPI.messageCache[messageFrame.id!!] = messageFrame\n",
+    "                StoatAPI.cacheMessage(messageFrame)\n",
+    "bound realtime message-created cache",
+)
+replace_once(
+    realtime,
+    "                StoatAPI.messageCache[messageAppendFrame.id] = message!!\n",
+    "                StoatAPI.cacheMessage(message!!)\n",
+    "bound realtime message-append cache",
+)
+replace_once(
+    realtime,
+    """                StoatAPI.messageCache[messageUpdateFrame.id] =
+                    oldMessage.mergeWithPartial(rawMessage).clearFields(messageUpdateFrame.clear)
+""",
+    """                StoatAPI.cacheMessage(
+                    oldMessage.mergeWithPartial(rawMessage).clearFields(messageUpdateFrame.clear)
+                )
+""",
+    "bound realtime message-update cache",
+)
+replace_once(
+    realtime,
+    "                StoatAPI.messageCache.remove(messageDeleteFrame.id)\n",
+    "                StoatAPI.removeCachedMessage(messageDeleteFrame.id)\n",
+    "remove deleted messages from bounded cache metadata",
+)
+replace_once(
+    realtime,
+    """                StoatAPI.messageCache[messageReactFrame.id] =
+                    oldMessage.copy(reactions = reactions)
+""",
+    """                StoatAPI.cacheMessage(oldMessage.copy(reactions = reactions))
+""",
+    "bound realtime message-reaction cache",
+)
+replace_once(
+    realtime,
+    """                StoatAPI.messageCache[messageUnreactFrame.id] =
+                    oldMessage.copy(reactions = reactions)
+""",
+    """                StoatAPI.cacheMessage(oldMessage.copy(reactions = reactions))
+""",
+    "bound realtime message-unreaction cache",
+)
+
+channel_vm = "for-android/shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    channel_vm,
+    "            message.id?.let { StoatAPI.messageCache[it] = message }\n",
+    "            StoatAPI.cacheMessage(message)\n",
+    "bound loaded channel message cache",
+)
+replace_once(
+    channel_vm,
+    "                        it.id?.let { messageId -> StoatAPI.messageCache[messageId] = it }\n",
+    "                        StoatAPI.cacheMessage(it)\n",
+    "bound live channel message cache",
+)
+
+in_reply_to = "for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/InReplyTo.kt"
+replace_once(
+    in_reply_to,
+    "                StoatAPI.messageCache[messageId] = fetchSingleMessage(channelId, messageId)\n",
+    "                StoatAPI.cacheMessage(fetchSingleMessage(channelId, messageId))\n",
+    "bound reply preview cache",
+)
+
+# Validate once, reuse the hydrated self profile, and avoid the extra GET / reachability probe.
+entrypoint = "for-android/shared/src/commonMain/kotlin/chat/stoat/AppEntrypointViewModel.kt"
+replace_once(
+    entrypoint,
+    "import chat.stoat.api.StoatHttp\n",
+    "",
+    "remove redundant startup HttpClient import",
+)
+replace_once(
+    entrypoint,
+    "import chat.stoat.api.api\n",
+    "",
+    "remove redundant startup URL helper import",
+)
+replace_once(
+    entrypoint,
+    "import io.ktor.client.request.get\n",
+    "",
+    "remove redundant startup GET import",
+)
+replace_once(
+    entrypoint,
+    """    private suspend fun canReachStoat(): Boolean {
+        try {
+            val res = StoatHttp.get("/".api())
+            return res.status.value == 200
+        } catch (e: Exception) {
+            return false
+        }
+    }
+
+""",
+    "",
+    "remove separate startup reachability request",
+)
+replace_once(
+    entrypoint,
+    """            Logger.withTag("AppEntrypoint").d("We have a session token, checking if it's valid and if we can still reach Stoat")
+
+            val canReachStoat = canReachStoat()
+            val valid = try {
+                StoatAPI.checkSessionToken(token)
+            } catch (e: Throwable) {
+                false
+            }
+
+            if (canReachStoat && !valid) {
+                Logger.withTag("AppEntrypoint").d("Session token is invalid, could not log in")
+                couldNotLogIn.emit(true)
+            } else {
+                try {
+                    Logger.withTag("AppEntrypoint").d("Session token is valid, checking onboarding state")
+                    val onboard = needsOnboarding(token)
+                    if (onboard) {
+                        Logger.withTag("AppEntrypoint").d("Onboarding state is incomplete, starting onboarding")
+                        startWithDestination(Route.Register.Onboarding)
+                        return@launch
+                    }
+                } catch (e: HitRateLimitException) {
+                    Logger.withTag("AppEntrypoint").e("Rate limited while checking onboarding state", e)
+                    toasts.tryEmit(getString(Res.string.rate_limit_toast))
+                    return@launch startWithoutDestination()
+                } catch (e: Exception) {
+                    Logger.withTag("AppEntrypoint").e("Failed to check onboarding state, could not log in", e)
+                    couldNotLogIn.emit(true)
+                }
+
+                try {
+                    Logger.withTag("AppEntrypoint").d("Onboarding state is complete, logging in")
+                    StoatAPI.loginAs(token)
+                    StoatAPI.setSessionId(id)
+                    if (Experiments.usePolar.isEnabled) {
+                        startWithDestination(Route.Main.Home)
+                    } else {
+                        startWithDestination(Route.Chat)
+                    }
+                } catch (e: Exception) {
+                    Logger.withTag("AppEntrypoint").e("Failed to login, could not log in", e)
+                    couldNotLogIn.emit(true)
+                }
+            }
+""",
+    """            Logger.withTag("AppEntrypoint").d("Validating the saved session")
+
+            val valid = try {
+                StoatAPI.checkSessionToken(token)
+            } catch (e: Exception) {
+                Logger.withTag("AppEntrypoint").e("Could not validate the saved session; network may be unavailable", e)
+                isConnected.emit(false)
+                return@launch startWithoutDestination()
+            }
+
+            if (!valid) {
+                Logger.withTag("AppEntrypoint").d("Saved session is invalid")
+                couldNotLogIn.emit(true)
+                return@launch startWithoutDestination()
+            }
+
+            try {
+                Logger.withTag("AppEntrypoint").d("Session is valid, checking onboarding state")
+                val onboard = needsOnboarding(token)
+                if (onboard) {
+                    Logger.withTag("AppEntrypoint").d("Onboarding state is incomplete, starting onboarding")
+                    startWithDestination(Route.Register.Onboarding)
+                    return@launch
+                }
+            } catch (e: HitRateLimitException) {
+                Logger.withTag("AppEntrypoint").e("Rate limited while checking onboarding state", e)
+                toasts.tryEmit(getString(Res.string.rate_limit_toast))
+                return@launch startWithoutDestination()
+            } catch (e: Exception) {
+                Logger.withTag("AppEntrypoint").e("Failed to check onboarding state, could not log in", e)
+                couldNotLogIn.emit(true)
+                return@launch startWithoutDestination()
+            }
+
+            try {
+                Logger.withTag("AppEntrypoint").d("Onboarding state is complete, logging in")
+                StoatAPI.loginAs(token, refreshSelf = false)
+                StoatAPI.setSessionId(id)
+                if (Experiments.usePolar.isEnabled) {
+                    startWithDestination(Route.Main.Home)
+                } else {
+                    startWithDestination(Route.Chat)
+                }
+            } catch (e: Exception) {
+                Logger.withTag("AppEntrypoint").e("Failed to login, could not log in", e)
+                couldNotLogIn.emit(true)
+                startWithoutDestination()
+            }
+""",
+    "remove duplicate session and startup profile requests",
+)
+
+# Preserve network errors for the caller while classifying an expired session as invalid.
+replace_once(
+    api,
+    """    suspend fun checkSessionToken(token: String): Boolean {
+        return try {
+            setSessionHeader(token)
+            fetchSelf()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+""",
+    """    suspend fun checkSessionToken(token: String): Boolean {
+        setSessionHeader(token)
+        return try {
+            fetchSelf()
+            true
+        } catch (e: Exception) {
+            if (e.message == "InvalidSession" || e.message == "InvalidCredentials") {
+                false
+            } else {
+                throw e
+            }
+        }
+    }
+""",
+    "distinguish invalid session from network failure",
+)
+
+print("Duper composer, native Google account chooser, bounded caches and faster startup patches applied.")
+
 
