@@ -1845,12 +1845,33 @@ Deno.serve(async (req: Request) => {
         if (after) q = q.gt('id', after)
         if (nearby) q = q.gte('id', nearby)
         const { data } = await q
-        const rows = data ?? [], messages = await hydrateMessagePolls(rows, me.id)
-        if (url.searchParams.get('include_users') !== 'true') return json(messages)
+        const rows = data ?? []
+        if (url.searchParams.get('include_users') !== 'true') {
+          const messages = await hydrateMessagePolls(rows, me.id)
+          return json(messages)
+        }
+
+        // Hydrate message polls, authors/relationships, and server memberships
+        // concurrently. These are independent reads; serial PostgREST round-trips
+        // made opening a channel slower than the underlying indexed SQL queries.
         const userIds = [...new Set(rows.map((m: any) => m.author_id))]
-        const { data: users } = userIds.length ? await db.from('st_users').select('*').in('id', userIds) : { data: [] }
-        const { data: mem } = c.server_id ? await db.from('st_members').select('*').eq('server_id', c.server_id).in('user_id', userIds) : { data: [] }
-        return json({ messages, users: await userObjects(users ?? [], me.id), members: (mem ?? []).map(memberObject) })
+        const usersPromise = (async () => {
+          if (!userIds.length) return []
+          const { data: users } = await db.from('st_users').select('*').in('id', userIds)
+          return userObjects(users ?? [], me.id)
+        })()
+        const membersPromise = (async () => {
+          if (!c.server_id || !userIds.length) return []
+          const { data: mem } = await db.from('st_members')
+            .select('*').eq('server_id', c.server_id).in('user_id', userIds)
+          return mem ?? []
+        })()
+        const [messages, users, members] = await Promise.all([
+          hydrateMessagePolls(rows, me.id),
+          usersPromise,
+          membersPromise,
+        ])
+        return json({ messages, users, members: members.map(memberObject) })
       }
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p.length === 4) {

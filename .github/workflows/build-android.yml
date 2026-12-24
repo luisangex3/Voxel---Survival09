@@ -187,7 +187,63 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            bash -euo pipefail -c 'adb install -r for-android/app/build/outputs/apk/debug/app-debug.apk && adb shell am force-stop "$DUPER_APP_ID" && adb shell monkey -p "$DUPER_APP_ID" 1 && sleep 12 && adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1 || { adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true; echo "::error::Duper did not stay alive after a cold launch."; exit 1; }'
+            set -euo pipefail
+            apk="for-android/app/build/outputs/apk/debug/app-debug.apk"
+
+            wait_for_android_services() {
+              for _ in $(seq 1 60); do
+                booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+                package_service="$(adb shell service check package 2>/dev/null | tr -d '\r' || true)"
+                activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
+                if [ "$booted" = "1" ] && [[ "$package_service" == *"found"* ]] && [[ "$activity_service" == *"found"* ]]; then
+                  return 0
+                fi
+                sleep 2
+              done
+              return 1
+            }
+
+            adb wait-for-device
+            if ! wait_for_android_services; then
+              adb logcat -d -t 1200 | tail -n 160 || true
+              echo "::error::Android emulator did not keep package/activity services available."
+              exit 1
+            fi
+
+            installed=false
+            for attempt in 1 2; do
+              if adb install -r "$apk"; then
+                installed=true
+                break
+              fi
+              echo "APK installation failed on attempt $attempt; checking emulator health."
+              if [ "$attempt" -eq 1 ]; then
+                adb reboot || true
+                adb wait-for-device
+                wait_for_android_services
+              fi
+            done
+            if [ "$installed" != "true" ]; then
+              adb logcat -d -t 2500 | tail -n 220 || true
+              echo "::error::APK could not be installed after emulator recovery."
+              exit 1
+            fi
+
+            adb shell am force-stop "$DUPER_APP_ID"
+            adb shell monkey -p "$DUPER_APP_ID" 1
+            running=false
+            for _ in $(seq 1 24); do
+              if adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1; then
+                running=true
+                break
+              fi
+              sleep 1
+            done
+            if [ "$running" != "true" ]; then
+              adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true
+              echo "::error::Duper did not stay alive after a cold launch."
+              exit 1
+            fi
 
       - name: Name the distributable APK
         if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
