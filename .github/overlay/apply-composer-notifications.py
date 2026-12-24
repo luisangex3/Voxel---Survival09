@@ -365,14 +365,23 @@ fun DuperGoogleAuthProvider(content: @Composable () -> Unit) {
         GoogleAuthLauncher {
             val activity = context.findActivity()
                 ?: throw IllegalStateException("No se pudo abrir la pantalla de Google.")
-            val webClientIdResource = context.resources.getIdentifier(
+            val explicitWebClientIdResource = context.resources.getIdentifier(
+                "duper_google_web_client_id",
+                "string",
+                context.packageName,
+            )
+            val firebaseWebClientIdResource = context.resources.getIdentifier(
                 "default_web_client_id",
                 "string",
                 context.packageName,
             )
+            val webClientIdResource = when {
+                explicitWebClientIdResource != 0 -> explicitWebClientIdResource
+                else -> firebaseWebClientIdResource
+            }
             if (webClientIdResource == 0) {
                 throw IllegalStateException(
-                    "Falta configurar el cliente OAuth web de Google en google-services.json."
+                    "Falta el Client ID Web de Google. Añade DUPER_GOOGLE_WEB_CLIENT_ID en GitHub Actions usando el mismo ID configurado en Supabase."
                 )
             }
             val webClientId = context.getString(webClientIdResource)
