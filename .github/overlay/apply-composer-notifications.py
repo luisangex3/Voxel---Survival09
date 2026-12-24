@@ -947,7 +947,7 @@ if "memoryCacheMaxSizePercentWhileInBackground" not in application_source:
     loader_start = application_source.find(loader_anchor)
     if loader_start < 0:
         raise SystemExit("Coil ImageLoader builder was not found; refusing to patch.")
-    function_end = application_source.find("\\n    }", loader_start)
+    function_end = application_source.find("\n    }", loader_start)
     if function_end < 0:
         raise SystemExit("Coil newImageLoader function end was not found; refusing to patch.")
     build_end = application_source.rfind(".build()", loader_start, function_end)
@@ -955,7 +955,7 @@ if "memoryCacheMaxSizePercentWhileInBackground" not in application_source:
         raise SystemExit("Outer Coil ImageLoader build call was not found; refusing to patch.")
     application_source = (
         application_source[:build_end]
-        + ".memoryCacheMaxSizePercentWhileInBackground(0.25)\\n            "
+        + ".memoryCacheMaxSizePercentWhileInBackground(0.25)\n            "
         + application_source[build_end:]
     )
     application.write_text(application_source, encoding="utf-8")
