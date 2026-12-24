@@ -1318,7 +1318,6 @@ replace_once(
             }
         }
 """,
-    "generate local fallback avatars instead of unauthenticated default avatar requests",
 )
 
 print("Duper Performance 2.0 local cache, optimistic messaging, thumbnails and incremental sync applied.")
