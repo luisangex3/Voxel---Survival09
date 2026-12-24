@@ -398,10 +398,8 @@ const applyOverride = (current: bigint, override: any): bigint => {
   const deny = toBigInt(override.d ?? override.deny ?? 0)
   return (current | allow) & ~deny
 }
-async function effectiveChannelPermissions(userId: string, c: any): Promise<bigint> {
-  if (!c.server_id) return (1n << 63n) - 1n
-  const { data: server } = await db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle()
-  const { data: member } = await db.from('st_members').select('roles,timeout_until').eq('server_id', c.server_id).eq('user_id', userId).maybeSingle()
+function resolveChannelPermissions(userId: string, c: any, server: any, member: any): bigint {
+  // Require membership before granting even an owner's channel permissions.
   if (!server || !member) return 0n
   if (server.owner_id === userId) return (1n << 63n) - 1n
   let permissions = toBigInt(server.default_permissions ?? 7340032)
@@ -412,6 +410,14 @@ async function effectiveChannelPermissions(userId: string, c: any): Promise<bigi
   permissions = applyOverride(permissions, c.default_permissions)
   for (const roleId of member.roles ?? []) permissions = applyOverride(permissions, c.role_permissions?.[roleId])
   return permissions
+}
+async function effectiveChannelPermissions(userId: string, c: any): Promise<bigint> {
+  if (!c.server_id) return (1n << 63n) - 1n
+  const [{ data: server }, { data: member }] = await Promise.all([
+    db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle(),
+    db.from('st_members').select('roles,timeout_until').eq('server_id', c.server_id).eq('user_id', userId).maybeSingle(),
+  ])
+  return resolveChannelPermissions(userId, c, server, member)
 }
 async function serverPermission(userId: string, server: any): Promise<bigint> {
   if (server.owner_id === userId) return (1n << 63n) - 1n
@@ -444,16 +450,30 @@ function filterChannelsVisibleToMember(userId: string, server: any, member: any,
     return (channelPermissions & (1n << 20n)) !== 0n
   })
 }
-async function canReadChannel(userId: string, channelId: string) {
+async function getChannelAccess(userId: string, channelId: string): Promise<{ channel: any; permissions: bigint } | null> {
   const { data: c } = await db.from('st_channels').select('*').eq('id', channelId).maybeSingle()
   if (!c) return null
-  if (c.server_id) {
-    if (!await membership(userId, c.server_id)) return null
-    const permissions = await effectiveChannelPermissions(userId, c)
-    return (permissions & (1n << 20n)) !== 0n ? c : null
+  if (!c.server_id) {
+    const { data: recipient } = await db.from('st_channel_recipients')
+      .select('user_id').eq('channel_id', channelId).eq('user_id', userId).maybeSingle()
+    return recipient ? { channel: c, permissions: (1n << 63n) - 1n } : null
   }
-  const { data: r } = await db.from('st_channel_recipients').select('user_id').eq('channel_id', channelId).eq('user_id', userId).maybeSingle()
-  return r ? c : null
+
+  // Fetch the server and membership together. This replaces a separate
+  // membership lookup and reuses the same permission result for the action.
+  const [{ data: server }, { data: member }] = await Promise.all([
+    db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle(),
+    db.from('st_members').select('roles,timeout_until').eq('server_id', c.server_id).eq('user_id', userId).maybeSingle(),
+  ])
+  if (!server || !member) return null
+  return {
+    channel: c,
+    permissions: resolveChannelPermissions(userId, c, server, member),
+  }
+}
+async function canReadChannel(userId: string, channelId: string) {
+  const access = await getChannelAccess(userId, channelId)
+  return access && (access.permissions & (1n << 20n)) !== 0n ? access.channel : null
 }
 async function canSendMessage(userId: string, c: any) {
   if (!c.server_id) return true
@@ -1017,6 +1037,23 @@ Deno.serve(async (req: Request) => {
       return empty()
     }
     if (!me) return err('NotFound', 404)
+
+    // Stoat Android calls this endpoint during startup to hydrate unread
+    // counters. Keep the response shape compatible with ChannelUnreadResponse.
+    if (route === 'GET /sync/unreads') {
+      const { data, error } = await db.from('st_unreads')
+        .select('channel_id,user_id,last_id,mentions')
+        .eq('user_id', me.id)
+      if (error) {
+        console.error('Unread sync failed', error)
+        return err('InternalError', 500)
+      }
+      return json((data ?? []).map((row: any) => ({
+        _id: { channel: row.channel_id, user: row.user_id },
+        last_id: row.last_id ?? null,
+        mentions: row.mentions ?? [],
+      })))
+    }
 
     // Per-user settings sync used by Android, desktop and web clients.
     if (route === 'POST /sync/settings/fetch') {
@@ -1706,17 +1743,18 @@ Deno.serve(async (req: Request) => {
       return json(channelObject(data))
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p.length === 3) {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c) return err('NotFound', 404)
       if (req.method === 'POST') {
-        if (!await canSendMessage(me.id, c)) return err('MissingPermission', 403)
+        const access = await getChannelAccess(me.id, p[1])
+        if (!access || (access.permissions & (1n << 20n)) === 0n) return err('NotFound', 404)
+        const c = access.channel
+        if ((access.permissions & (1n << 22n)) === 0n) return err('MissingPermission', 403)
         const b = await bodyJson(req), content = String(b.content ?? '').trim()
         if (content.length > 2000) return err('MessageTooLong')
         const parsedEmbeds = sanitizeEmbedPayloads(b.embeds)
         if (parsedEmbeds.error) return err(parsedEmbeds.error)
         const embeds = parsedEmbeds.embeds ?? []
         if (!content && embeds.length === 0 && !(Array.isArray(b.attachments) && b.attachments.length)) return err('EmptyMessage')
-        if (embeds.length && !await canSendEmbeds(me.id, c)) return err('MissingPermission', 403)
+        if (embeds.length && (access.permissions & (1n << 26n)) === 0n) return err('MissingPermission', 403)
         const nonce = String(b.nonce ?? '')
         if (nonce) {
           const { data: duplicate } = await db.from('st_messages').select('*').eq('channel_id', p[1]).eq('author_id', me.id).eq('nonce', nonce).maybeSingle()
@@ -1735,6 +1773,8 @@ Deno.serve(async (req: Request) => {
         return json(messageObject(data))
       }
       if (req.method === 'GET') {
+        const c = await canReadChannel(me.id, p[1])
+        if (!c) return err('NotFound', 404)
         const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 50, 100))
         const before = url.searchParams.get('before'), after = url.searchParams.get('after'), nearby = url.searchParams.get('nearby')
         let q = db.from('st_messages').select('*').eq('channel_id', p[1]).order('id', { ascending: false }).limit(limit)
@@ -1777,8 +1817,11 @@ Deno.serve(async (req: Request) => {
     // Polls: creation and all vote mutations are guarded by the authenticated
     // Duper session and channel permissions. The SQL functions keep writes atomic.
     if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'polls' && p.length === 3) {
-      const channel = await canReadChannel(me.id, p[1])
-      if (!channel || !await canSendMessage(me.id, channel)) return err('MissingPermission', 403)
+      const access = await getChannelAccess(me.id, p[1])
+      if (!access ||
+          (access.permissions & (1n << 20n)) === 0n ||
+          (access.permissions & (1n << 22n)) === 0n) return err('MissingPermission', 403)
+      const channel = access.channel
       const b = await bodyJson(req)
       const question = String(b.question ?? '').trim()
       const optionsInput = Array.isArray(b.options) ? b.options : []
