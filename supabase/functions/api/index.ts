@@ -196,6 +196,19 @@ async function publishMemberSystemMessage(
   if (error) console.error('Member system message insert failed', eventType, error)
 }
 
+function scheduleMemberLifecycleEvents(
+  frameType: 'ServerMemberJoin' | 'ServerMemberLeave',
+  serverId: string,
+  targetUserId: string,
+  actorId: string,
+  systemType?: 'user_joined' | 'user_left' | 'user_kicked' | 'user_banned',
+) {
+  const tasks: Promise<void>[] = [publishServerMemberEvent(frameType, serverId, targetUserId)]
+  if (systemType) tasks.push(publishMemberSystemMessage(serverId, systemType, targetUserId, actorId))
+  // @ts-ignore Supabase Edge Runtime keeps lifecycle events running after the HTTP response.
+  EdgeRuntime.waitUntil(Promise.all(tasks))
+}
+
 function channelObject(c: any, recipients?: string[]) {
   return {
     _id: c.id, channel_type: c.channel_type,
@@ -1626,8 +1639,7 @@ Deno.serve(async (req: Request) => {
         .eq('server_id', p[1]).eq('user_id', p[3]).select('user_id').maybeSingle()
       if (error) return err('InternalError', 500)
       if (removed) {
-        await publishServerMemberEvent('ServerMemberLeave', p[1], p[3])
-        await publishMemberSystemMessage(p[1], 'user_kicked', p[3], me.id)
+        scheduleMemberLifecycleEvents('ServerMemberLeave', p[1], p[3], me.id, 'user_kicked')
       }
       return empty()
     }
@@ -1649,8 +1661,7 @@ Deno.serve(async (req: Request) => {
           .eq('server_id', serverId).eq('user_id', p[3]).select('user_id').maybeSingle()
         if (error) return err('InternalError', 500)
         if (removed) {
-          await publishServerMemberEvent('ServerMemberLeave', serverId, p[3])
-          await publishMemberSystemMessage(serverId, 'user_banned', p[3], me.id)
+          scheduleMemberLifecycleEvents('ServerMemberLeave', serverId, p[3], me.id, 'user_banned')
         }
         return empty()
       }
@@ -1724,8 +1735,9 @@ Deno.serve(async (req: Request) => {
           .eq('server_id', id).eq('user_id', me.id).select('user_id').maybeSingle()
         if (error) return err('InternalError', 500)
         if (removed) {
-          await publishServerMemberEvent('ServerMemberLeave', id, me.id)
-          if (!leaveSilently) await publishMemberSystemMessage(id, 'user_left', me.id, me.id)
+          scheduleMemberLifecycleEvents(
+            'ServerMemberLeave', id, me.id, me.id, leaveSilently ? undefined : 'user_left'
+          )
         }
       }
       return empty()
@@ -2261,8 +2273,7 @@ Deno.serve(async (req: Request) => {
         justJoined = !!insertedMember
       }
       if (justJoined) {
-        await publishServerMemberEvent('ServerMemberJoin', serverId, me.id)
-        await publishMemberSystemMessage(serverId, 'user_joined', me.id, me.id)
+        scheduleMemberLifecycleEvents('ServerMemberJoin', serverId, me.id, me.id, 'user_joined')
         const { data: inviteUse } = await db.from('st_invites').select('uses').eq('code', p[1]).single()
         if (inviteUse) await db.from('st_invites').update({ uses: Number(inviteUse.uses ?? 0) + 1 }).eq('code', p[1])
       }
