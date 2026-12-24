@@ -95,6 +95,7 @@ jobs:
         run: |
           deno check supabase/functions/api/index.ts
           deno check supabase/functions/maintenance/index.ts
+          deno check supabase/deployments/api-v23/index.ts
 
       - name: Assemble debug APK
         working-directory: for-android
