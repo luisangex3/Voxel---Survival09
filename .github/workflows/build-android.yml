@@ -98,9 +98,31 @@ jobs:
           deno check supabase/deployments/api-v23/index.ts
           deno check supabase/deployments/api-v24/index.ts
 
+      - name: Restore stable Duper debug signing key (optional)
+        env:
+          DUPER_DEBUG_KEYSTORE_BASE64: ${{ secrets.DUPER_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DUPER_DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DUPER_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "Stable Duper debug signing key restored."
+          else
+            echo "::warning::DUPER_DEBUG_KEYSTORE_BASE64 is not configured; Google Sign-In SHA-1 may change between builds."
+          fi
+
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Print debug signing SHA-1 for Google OAuth
+        if: always()
+        run: |
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            keytool -list -v -alias AndroidDebugKey -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android | grep -E 'SHA1:|SHA-1:' || true
+          else
+            echo "::warning::No Android debug keystore was found to report."
+          fi
 
       - name: Verify APK archive and Android package metadata
         working-directory: for-android
