@@ -923,6 +923,20 @@ replace_once(
     "distinguish invalid session from network failure",
 )
 
+
+# Keep a small image cache while Duper is backgrounded, releasing most cached
+# bitmaps under memory pressure without discarding every recently viewed image.
+application = "for-android/app/src/main/java/chat/stoat/StoatApplication.kt"
+replace_once(
+    application,
+    """.crossfade(true)
+            .build()""",
+    """.crossfade(false)
+            .memoryCacheMaxSizePercentWhileInBackground(0.25)
+            .build()""",
+    "trim Coil image memory cache while app is in background",
+)
+
 print("Duper composer, native Google account chooser, bounded caches and faster startup patches applied.")
 
 
