@@ -472,7 +472,7 @@ login_api = "for-android/core/api/src/commonMain/kotlin/chat/stoat/api/routes/ac
 google_api_code = """
 
 @Serializable
-data class GoogleSessionLogin(
+data class DuperGoogleSessionPayload2026(
     @SerialName("id_token")
     val idToken: String,
     val nonce: String,
@@ -480,13 +480,13 @@ data class GoogleSessionLogin(
     val friendlyName: String,
 )
 
-suspend fun negotiateGoogleAuthentication(
+suspend fun exchangeDuperGoogleSession(
     idToken: String,
     nonce: String,
 ): UserHints {
     val response: HttpResponse = StoatHttp.post("/auth/session/oauth".api()) {
         contentType(ContentType.Application.Json)
-        setBody(GoogleSessionLogin(idToken, nonce, friendlySessionName()))
+        setBody(DuperGoogleSessionPayload2026(idToken, nonce, friendlySessionName()))
     }
 
     val responseContent = response.bodyAsText()
@@ -504,7 +504,7 @@ suspend fun negotiateGoogleAuthentication(
 """
 login_api_file = Path(login_api)
 login_api_source = login_api_file.read_text(encoding="utf-8")
-if "suspend fun negotiateGoogleAuthentication(" not in login_api_source:
+if "suspend fun exchangeDuperGoogleSession(" not in login_api_source:
     login_api_file.write_text(login_api_source.rstrip() + google_api_code + "\n", encoding="utf-8")
 
 # Add the Google button and route its ID token/nonce through the existing session flow.
@@ -513,7 +513,7 @@ replace_once(
     login_screen,
     "import chat.stoat.api.routes.account.negotiateAuthentication\n",
     "import chat.stoat.api.routes.account.negotiateAuthentication\n"
-    "import chat.stoat.api.routes.account.negotiateGoogleAuthentication\n",
+    "import chat.stoat.api.routes.account.exchangeDuperGoogleSession\n",
     "Google session API import",
 )
 replace_once(
@@ -544,7 +544,7 @@ google_view_model = """    fun doGoogleLogin(launcher: GoogleAuthLauncher?) {
         viewModelScope.launch {
             try {
                 val credential = launcher.signIn()
-                val hints = negotiateGoogleAuthentication(
+                val hints = exchangeDuperGoogleSession(
                     idToken = credential.idToken,
                     nonce = credential.nonce,
                 )
