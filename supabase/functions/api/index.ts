@@ -426,6 +426,26 @@ async function serverPermission(userId: string, server: any): Promise<bigint> {
   }
   return permissions
 }
+function filterChannelsVisibleToMember(userId: string, server: any, member: any, channels: any[]) {
+  if (server.owner_id === userId) return channels
+  if (!member) return []
+
+  let permissions = toBigInt(server.default_permissions ?? 7340032)
+  for (const roleId of member.roles ?? []) {
+    permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
+  }
+  if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
+    permissions &= (1n << 20n) | (1n << 21n)
+  }
+
+  return channels.filter((channel: any) => {
+    let channelPermissions = applyOverride(permissions, channel.default_permissions)
+    for (const roleId of member.roles ?? []) {
+      channelPermissions = applyOverride(channelPermissions, channel.role_permissions?.[roleId])
+    }
+    return (channelPermissions & (1n << 20n)) !== 0n
+  })
+}
 async function canReadChannel(userId: string, channelId: string) {
   const { data: c } = await db.from('st_channels').select('*').eq('id', channelId).maybeSingle()
   if (!c) return null
@@ -1072,15 +1092,17 @@ Deno.serve(async (req: Request) => {
           return err('InternalError', 500)
         }
       }
-      const [{ data: latestServer }, { data: channels }] = await Promise.all([
+      const [{ data: latestServer }, { data: channels }, { data: joinedMember }] = await Promise.all([
         db.from('st_servers').select('*').eq('id', serverId).single(),
         db.from('st_channels').select('*').eq('server_id', serverId).order('created_at', { ascending: true }),
+        db.from('st_members').select('roles,timeout_until').eq('server_id', serverId).eq('user_id', me.id).maybeSingle(),
       ])
       if (!latestServer) return err('NotFound', 404)
+      const visibleChannels = filterChannelsVisibleToMember(me.id, latestServer, joinedMember, channels ?? [])
       return json({
         type: 'Server',
-        channels: (channels ?? []).map((channel: any) => channelObject(channel)),
-        server: serverObject(latestServer, channels ?? []),
+        channels: visibleChannels.map((channel: any) => channelObject(channel)),
+        server: serverObject(latestServer, visibleChannels),
       })
     }
 
@@ -1833,9 +1855,18 @@ Deno.serve(async (req: Request) => {
       if (banned) return err('Banned', 403)
       await db.from('st_members').upsert({ server_id: serverId, user_id: me.id }, { onConflict: 'server_id,user_id', ignoreDuplicates: true })
       await db.from('st_invites').update({ uses: (await db.from('st_invites').select('uses').eq('code', p[1]).single()).data?.uses + 1 }).eq('code', p[1])
-      const { data: s } = await db.from('st_servers').select('*').eq('id', serverId).single()
-      const { data: cs } = await db.from('st_channels').select('*').eq('server_id', serverId)
-      return json({ type: 'Server', channels: (cs ?? []).map((c: any) => channelObject(c, [])), server: serverObject(s, cs ?? []) })
+      const [{ data: s }, { data: cs }, { data: joinedMember }] = await Promise.all([
+        db.from('st_servers').select('*').eq('id', serverId).single(),
+        db.from('st_channels').select('*').eq('server_id', serverId),
+        db.from('st_members').select('roles,timeout_until').eq('server_id', serverId).eq('user_id', me.id).maybeSingle(),
+      ])
+      if (!s) return err('NotFound', 404)
+      const visibleChannels = filterChannelsVisibleToMember(me.id, s, joinedMember, cs ?? [])
+      return json({
+        type: 'Server',
+        channels: visibleChannels.map((channel: any) => channelObject(channel, [])),
+        server: serverObject(s, visibleChannels),
+      })
     }
 
     // File storage: private bucket; every request is authenticated.
