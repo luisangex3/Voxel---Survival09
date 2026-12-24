@@ -313,4 +313,323 @@ replace_once(
     "retry push registration on OAuth/deep link return",
 )
 
-print("Duper composer action menu and authenticated push registration patches applied.")
+# Native Google Sign-In for Android (Credential Manager). The common login screen
+# receives a launcher through a CompositionLocal, while the Android app module
+# owns Google Play Services and Credential Manager dependencies.
+google_contract = """package chat.stoat.screens.login
+
+import androidx.compose.runtime.staticCompositionLocalOf
+
+data class GoogleAuthCredential(
+    val idToken: String,
+    val nonce: String,
+)
+
+fun interface GoogleAuthLauncher {
+    suspend fun signIn(): GoogleAuthCredential
+}
+
+val LocalGoogleAuthLauncher = staticCompositionLocalOf<GoogleAuthLauncher?> { null }
+"""
+contract_path = "for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/GoogleAuthContract.kt"
+contract_file = Path(contract_path)
+contract_file.parent.mkdir(parents=True, exist_ok=True)
+if not contract_file.exists() or contract_file.read_text(encoding="utf-8") != google_contract:
+    contract_file.write_text(google_contract, encoding="utf-8")
+
+google_provider = """package chat.stoat.activities
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.Base64
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.NoCredentialException
+import chat.stoat.screens.login.GoogleAuthCredential
+import chat.stoat.screens.login.GoogleAuthLauncher
+import chat.stoat.screens.login.LocalGoogleAuthLauncher
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+@Composable
+fun DuperGoogleAuthProvider(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val launcher = remember(context) {
+        GoogleAuthLauncher {
+            val activity = context.findActivity()
+                ?: throw IllegalStateException("No se pudo abrir la pantalla de Google.")
+            val webClientIdResource = context.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                context.packageName,
+            )
+            if (webClientIdResource == 0) {
+                throw IllegalStateException(
+                    "Falta configurar el cliente OAuth web de Google en google-services.json."
+                )
+            }
+            val webClientId = context.getString(webClientIdResource)
+            if (webClientId.isBlank()) {
+                throw IllegalStateException("El cliente OAuth web de Google está vacío.")
+            }
+
+            val rawNonceBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val rawNonce = Base64.encodeToString(
+                rawNonceBytes,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+            )
+            val hashedNonce = MessageDigest.getInstance("SHA-256")
+                .digest(rawNonce.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+
+            val credentialManager = CredentialManager.create(activity)
+
+            suspend fun requestGoogleCredential(authorizedOnly: Boolean): String {
+                val googleOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(authorizedOnly)
+                    .setServerClientId(webClientId)
+                    .setNonce(hashedNonce)
+                    .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleOption)
+                    .build()
+                val result = credentialManager.getCredential(
+                    context = activity,
+                    request = request,
+                )
+                val credential = result.credential
+                if (credential !is CustomCredential ||
+                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    throw IllegalStateException("Google no devolvió una credencial válida.")
+                }
+                return GoogleIdTokenCredential.createFrom(credential.data).idToken
+            }
+
+            val idToken = try {
+                requestGoogleCredential(authorizedOnly = true)
+            } catch (_: NoCredentialException) {
+                requestGoogleCredential(authorizedOnly = false)
+            }
+            GoogleAuthCredential(idToken = idToken, nonce = rawNonce)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalGoogleAuthLauncher provides launcher,
+        content = content,
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+"""
+provider_path = "for-android/app/src/main/java/chat/stoat/activities/DuperGoogleAuthProvider.kt"
+provider_file = Path(provider_path)
+provider_file.parent.mkdir(parents=True, exist_ok=True)
+if not provider_file.exists() or provider_file.read_text(encoding="utf-8") != google_provider:
+    provider_file.write_text(google_provider, encoding="utf-8")
+
+# Credential Manager + Google ID dependencies are kept in the Android app module,
+# not the shared multiplatform module.
+app_gradle = "for-android/app/build.gradle.kts"
+replace_once(
+    app_gradle,
+    "    implementation(platform(libs.firebase.bom))\\n",
+    "    implementation(platform(libs.firebase.bom))\\n"
+    "    implementation(\\"androidx.credentials:credentials:1.6.0\\")\\n"
+    "    implementation(\\"androidx.credentials:credentials-play-services-auth:1.6.0\\")\\n"
+    "    implementation(\\"com.google.android.libraries.identity.googleid:googleid:1.2.1\\")\\n",
+    "native Google Credential Manager dependencies",
+)
+
+# Expose the Android launcher to the shared Compose login tree.
+activity = "for-android/app/src/main/java/chat/stoat/activities/MainActivity.kt"
+replace_once(
+    activity,
+    "        setContent {\\n            StoatApp(calculateWindowSizeClass(this), viewModel)\\n        }\\n",
+    "        setContent {\\n"
+    "            DuperGoogleAuthProvider {\\n"
+    "                StoatApp(calculateWindowSizeClass(this), viewModel)\\n"
+    "            }\\n"
+    "        }\\n",
+    "provide native Google sign-in to Compose screens",
+)
+
+# The existing deployed Duper API exchanges this ID token for a Duper session.
+login_api = "for-android/core/api/src/commonMain/kotlin/chat/stoat/api/routes/account/Login.kt"
+google_api_code = """
+
+@Serializable
+data class GoogleSessionLogin(
+    @SerialName("id_token")
+    val idToken: String,
+    val nonce: String,
+    @SerialName("friendly_name")
+    val friendlyName: String,
+)
+
+suspend fun negotiateGoogleAuthentication(
+    idToken: String,
+    nonce: String,
+): UserHints {
+    val response: HttpResponse = StoatHttp.post("/auth/session/oauth".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(GoogleSessionLogin(idToken, nonce, friendlySessionName()))
+    }
+
+    val responseContent = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        val apiError = try {
+            StoatJson.decodeFromString(StoatAPIError.serializer(), responseContent)
+        } catch (_: SerializationException) {
+            null
+        }
+        throw IllegalStateException(apiError?.type ?: "GoogleSignInFailed")
+    }
+
+    return StoatJson.decodeFromString(UserHints.serializer(), responseContent)
+}
+"""
+login_api_file = Path(login_api)
+login_api_source = login_api_file.read_text(encoding="utf-8")
+if "suspend fun negotiateGoogleAuthentication(" not in login_api_source:
+    login_api_file.write_text(login_api_source.rstrip() + google_api_code + "\\n", encoding="utf-8")
+
+# Add the Google button and route its ID token/nonce through the existing session flow.
+login_screen = "for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt"
+replace_once(
+    login_screen,
+    "import chat.stoat.api.routes.account.negotiateAuthentication\\n",
+    "import chat.stoat.api.routes.account.negotiateAuthentication\\n"
+    "import chat.stoat.api.routes.account.negotiateGoogleAuthentication\\n",
+    "Google session API import",
+)
+replace_once(
+    login_screen,
+    "import kotlinx.coroutines.launch\\n",
+    "import kotlinx.coroutines.CancellationException\\n"
+    "import kotlinx.coroutines.launch\\n",
+    "Google sign-in cancellation import",
+)
+replace_once(
+    login_screen,
+    "    private var _error by mutableStateOf<String?>(null)\\n",
+    "    private var _error by mutableStateOf<String?>(null)\\n"
+    "    private var _isGoogleLoading by mutableStateOf(false)\\n"
+    "    val isGoogleLoading: Boolean\\n"
+    "        get() = _isGoogleLoading\\n",
+    "Google sign-in loading state",
+)
+google_view_model = """    fun doGoogleLogin(launcher: GoogleAuthLauncher?) {
+        if (_isGoogleLoading) return
+        if (launcher == null) {
+            _error = "El inicio de sesión con Google no está configurado."
+            return
+        }
+
+        _error = null
+        _isGoogleLoading = true
+        viewModelScope.launch {
+            try {
+                val credential = launcher.signIn()
+                val hints = negotiateGoogleAuthentication(
+                    idToken = credential.idToken,
+                    nonce = credential.nonce,
+                )
+
+                kvStorage.set("sessionToken", hints.token)
+                kvStorage.set("sessionId", hints.id)
+
+                if (needsOnboarding(hints.token)) {
+                    _navigateTo = "onboarding"
+                    return@launch
+                }
+
+                StoatAPI.loginAs(hints.token)
+                StoatAPI.setSessionId(hints.id)
+                _navigateTo = "home"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error = e.message ?: "No se pudo iniciar sesión con Google."
+            } finally {
+                _isGoogleLoading = false
+            }
+        }
+    }
+
+"""
+replace_once(
+    login_screen,
+    "    fun navigationComplete() {\\n",
+    google_view_model + "    fun navigationComplete() {\\n",
+    "Google login ViewModel action",
+)
+replace_once(
+    login_screen,
+    "    val showPassword = remember { mutableStateOf(false) }\\n",
+    "    val showPassword = remember { mutableStateOf(false) }\\n"
+    "    val googleAuthLauncher = LocalGoogleAuthLauncher.current\\n",
+    "read Google launcher in login screen",
+)
+replace_once(
+    login_screen,
+    "                Row {\\n"
+    "                TextButton(onClick = {\\n"
+    "                    navigator.popBackStack()\\n"
+    "                }) {\\n"
+    "                    Text(text = stringResource(Res.string.back))\\n"
+    "                }\\n"
+    "\\n"
+    "                Spacer(modifier = Modifier.width(10.dp))\\n"
+    "\\n"
+    "                Button(onClick = {\\n"
+    "                    viewModel.doLogin()\\n"
+    "                }) {\\n"
+    "                    Text(text = stringResource(Res.string.login))\\n"
+    "                }\\n"
+    "            }\\n",
+    "                Row {\\n"
+    "                    TextButton(onClick = {\\n"
+    "                        navigator.popBackStack()\\n"
+    "                    }) {\\n"
+    "                        Text(text = stringResource(Res.string.back))\\n"
+    "                    }\\n"
+    "\\n"
+    "                    Spacer(modifier = Modifier.width(10.dp))\\n"
+    "\\n"
+    "                    Button(onClick = {\\n"
+    "                        viewModel.doLogin()\\n"
+    "                    }) {\\n"
+    "                        Text(text = stringResource(Res.string.login))\\n"
+    "                    }\\n"
+    "                }\\n"
+    "\\n"
+    "                Spacer(modifier = Modifier.height(12.dp))\\n"
+    "                Button(\\n"
+    "                    onClick = { viewModel.doGoogleLogin(googleAuthLauncher) },\\n"
+    "                    enabled = !viewModel.isGoogleLoading,\\n"
+    "                    modifier = Modifier.fillMaxWidth(),\\n"
+    "                ) {\\n"
+    "                    Text(\\n"
+    "                        if (viewModel.isGoogleLoading) \\"Conectando con Google…\\"\\n"
+    "                        else \\"Continuar con Google\\"\\n"
+    "                    )\\n"
+    "                }\\n",
+    "Google sign-in button",
+)
+
+print("Duper composer, authenticated push registration and native Google sign-in patches applied.")
+
