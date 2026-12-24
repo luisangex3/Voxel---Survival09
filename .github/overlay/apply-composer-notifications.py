@@ -629,28 +629,33 @@ replace_once(
     "    private const val MAX_MESSAGE_CACHE_ENTRIES = 600\n"
     "    private const val MESSAGE_CACHE_TRIM_TO = 500\n"
     "    private val messageCacheInsertionOrder = linkedMapOf<String, Long>()\n"
-    "    private var messageCacheSequence = 0L\n",
+    "    private var messageCacheSequence = 0L\n"
+    "    private val messageCacheMutex = Mutex()\n",
     "add bounded message cache metadata",
 )
-cache_helpers = """    fun cacheMessage(message: Message) {
+cache_helpers = """    suspend fun cacheMessage(message: Message) {
         val id = message.id ?: return
-        messageCache[id] = message
-        messageCacheInsertionOrder.remove(id)
-        messageCacheInsertionOrder[id] = ++messageCacheSequence
+        messageCacheMutex.withLock {
+            messageCache[id] = message
+            messageCacheInsertionOrder.remove(id)
+            messageCacheInsertionOrder[id] = ++messageCacheSequence
 
-        if (messageCacheInsertionOrder.size > MAX_MESSAGE_CACHE_ENTRIES) {
-            val evictCount = messageCacheInsertionOrder.size - MESSAGE_CACHE_TRIM_TO
-            val staleIds = messageCacheInsertionOrder.keys.take(evictCount)
-            staleIds.forEach { staleId ->
-                messageCache.remove(staleId)
-                messageCacheInsertionOrder.remove(staleId)
+            if (messageCacheInsertionOrder.size > MAX_MESSAGE_CACHE_ENTRIES) {
+                val evictCount = messageCacheInsertionOrder.size - MESSAGE_CACHE_TRIM_TO
+                val staleIds = messageCacheInsertionOrder.keys.take(evictCount)
+                staleIds.forEach { staleId ->
+                    messageCache.remove(staleId)
+                    messageCacheInsertionOrder.remove(staleId)
+                }
             }
         }
     }
 
-    fun removeCachedMessage(messageId: String) {
-        messageCache.remove(messageId)
-        messageCacheInsertionOrder.remove(messageId)
+    suspend fun removeCachedMessage(messageId: String) {
+        messageCacheMutex.withLock {
+            messageCache.remove(messageId)
+            messageCacheInsertionOrder.remove(messageId)
+        }
     }
 
 """
