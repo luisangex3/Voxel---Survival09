@@ -931,16 +931,18 @@ replace_once(
 
 # Keep a small image cache while Duper is backgrounded, releasing most cached
 # bitmaps under memory pressure without discarding every recently viewed image.
-application = "for-android/app/src/main/java/chat/stoat/StoatApplication.kt"
-replace_once(
-    application,
-    """.crossfade(true)
-            .build()""",
-    """.crossfade(false)
-            .memoryCacheMaxSizePercentWhileInBackground(0.25)
-            .build()""",
-    "trim Coil image memory cache while app is in background",
-)
+application = Path("for-android/app/src/main/java/chat/stoat/StoatApplication.kt")
+application_source = application.read_text(encoding="utf-8")
+if "memoryCacheMaxSizePercentWhileInBackground" not in application_source:
+    old_crossfade = ".crossfade(true)"
+    if old_crossfade not in application_source:
+        raise SystemExit("Coil ImageLoader crossfade anchor was not found; refusing to patch.")
+    application_source = application_source.replace(
+        old_crossfade,
+        ".crossfade(false)\n            .memoryCacheMaxSizePercentWhileInBackground(0.25)",
+        1,
+    )
+    application.write_text(application_source, encoding="utf-8")
 
 print("Duper composer, native Google account chooser, bounded caches and faster startup patches applied.")
 
