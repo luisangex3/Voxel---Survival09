@@ -79,7 +79,7 @@ jobs:
 
       - name: Configure Duper Google web client ID
         env:
-          DUPER_GOOGLE_WEB_CLIENT_ID: \${{ vars.DUPER_GOOGLE_WEB_CLIENT_ID }}
+          DUPER_GOOGLE_WEB_CLIENT_ID: ${{ vars.DUPER_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           if [ -n "$DUPER_GOOGLE_WEB_CLIENT_ID" ]; then
@@ -90,14 +90,14 @@ jobs:
           from xml.sax.saxutils import escape
 
           client_id = os.environ["DUPER_GOOGLE_WEB_CLIENT_ID"].strip()
-          if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com", client_id):
+          if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", client_id):
               raise SystemExit("DUPER_GOOGLE_WEB_CLIENT_ID is not a valid Google Web OAuth client ID.")
           target = Path("for-android/app/src/main/res/values/duper_google_auth.xml")
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(
-              '<resources>\\n'
-              f'    <string name="duper_google_web_client_id">{escape(client_id)}</string>\\n'
-              '</resources>\\n',
+              '<resources>\n'
+              f'    <string name="duper_google_web_client_id">{escape(client_id)}</string>\n'
+              '</resources>\n',
               encoding="utf-8",
           )
           print("Duper Google web client ID configured.")
