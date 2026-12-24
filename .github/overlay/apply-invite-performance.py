@@ -285,10 +285,11 @@ replace_once(
             } ?: joined.channels?.firstOrNull {
                 it.channelType == ChannelType.TextChannel
             }?.id ?: joined.channels?.firstNotNullOfOrNull { it.id }
+            val joinedServerId = joined.server?.id
 
             when {
                 targetChannel != null -> onOpenTarget(StoatWebLink.Channel(targetChannel))
-                joined.server?.id != null -> onOpenTarget(StoatWebLink.Server(joined.server.id!!))
+                joinedServerId != null -> onOpenTarget(StoatWebLink.Server(joinedServerId))
                 else -> onFinish()
             }
         }

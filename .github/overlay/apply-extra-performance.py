@@ -54,8 +54,7 @@ new_method = """    override fun newImageLoader(context: Context): ImageLoader {
             ?.isLowRamDevice == true
 
         return ImageLoader.Builder(context)
-            // Crossfades and simultaneous bitmap decodes can compete with scrolling.
-            .crossfade(!lowRamDevice)
+            // Leave Coil's default crossfade disabled to avoid per-image transition work.
             .bitmapFactoryMaxParallelism(if (lowRamDevice) 2 else 3)
             .memoryCacheMaxSizePercentWhileInBackground(
                 if (lowRamDevice) 0.15 else 0.25
