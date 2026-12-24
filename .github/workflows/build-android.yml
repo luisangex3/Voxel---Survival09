@@ -65,8 +65,6 @@ jobs:
           python3 .github/overlay/apply-runtime-fixes.py
           python3 -m py_compile .github/overlay/apply-composer-notifications.py
           python3 .github/overlay/apply-composer-notifications.py
-          python3 -m py_compile .github/overlay/apply-invite-fast-join.py
-          python3 .github/overlay/apply-invite-fast-join.py
           python3 -m py_compile .github/overlay/apply-community-discovery.py
           python3 .github/overlay/apply-community-discovery.py
           python3 -m py_compile .github/overlay/apply-invite-performance.py
