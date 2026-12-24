@@ -203,50 +203,7 @@ replace_once(
     "give file uploads a safe bounded timeout",
 )
 
-old_response_parse = """    try {
-        val autumnId = StoatJson.decodeFromString(AutumnId.serializer(), response.bodyAsText())
-        return autumnId.id
-    } catch (e: Exception) {
-        try {
-            val error = StoatJson.decodeFromString(AutumnError.serializer(), response.bodyAsText())
-            throw Exception(error.type)
-        } catch (e: Exception) {
-            if (response.status == HttpStatusCode.TooManyRequests) {
-                throw HitRateLimitException()
-            }
-            if (response.status == HttpStatusCode.PayloadTooLarge) {
-                throw Exception("File too large")
-            }
-            throw Exception("Unknown error")
-        }
-    }
-"""
-new_response_parse = """    val responseBody = response.bodyAsText()
-    val autumnId = runCatching {
-        StoatJson.decodeFromString(AutumnId.serializer(), responseBody)
-    }.getOrNull()
-
-    if (response.status.value in 200..299 && autumnId?.id != null) {
-        return autumnId.id
-    }
-
-    if (response.status == HttpStatusCode.TooManyRequests) {
-        throw HitRateLimitException()
-    }
-    if (response.status == HttpStatusCode.PayloadTooLarge) {
-        throw Exception("File too large")
-    }
-
-    val error = runCatching {
-        StoatJson.decodeFromString(AutumnError.serializer(), responseBody)
-    }.getOrNull()
-    throw Exception(error?.type ?: "Upload failed (" + response.status.value + ")")
-"""
-replace_once(
-    autumn,
-    old_response_parse,
-    new_response_parse,
-    "read upload response once and retain server error details",
-)
+# The pinned Duper update already owns Autumn response decoding. Keep that parser
+# untouched; the network patch above only adds the upload-specific timeout.
 
 print("Duper network reliability and connection recovery optimizations applied.")
