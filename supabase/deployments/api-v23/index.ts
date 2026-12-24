@@ -855,7 +855,7 @@ function socket(req: Request) {
         pollNow: poll,
         setFallback: (intervalMs: number) => {
           clearInterval(timer)
-          timer = setInterval(poll, intervalMs)
+          timer = setInterval(poll, intervalMs) as unknown as number
         },
       }
       liveSockets.add(peer)
