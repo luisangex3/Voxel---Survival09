@@ -934,13 +934,17 @@ replace_once(
 application = Path("for-android/app/src/main/java/chat/stoat/StoatApplication.kt")
 application_source = application.read_text(encoding="utf-8")
 if "memoryCacheMaxSizePercentWhileInBackground" not in application_source:
-    old_crossfade = ".crossfade(true)"
-    if old_crossfade not in application_source:
-        raise SystemExit("Coil ImageLoader crossfade anchor was not found; refusing to patch.")
-    application_source = application_source.replace(
-        old_crossfade,
-        ".crossfade(false)\n            .memoryCacheMaxSizePercentWhileInBackground(0.25)",
-        1,
+    loader_anchor = "ImageLoader.Builder(context)"
+    loader_start = application_source.find(loader_anchor)
+    if loader_start < 0:
+        raise SystemExit("Coil ImageLoader builder was not found; refusing to patch.")
+    build_end = application_source.find(".build()", loader_start)
+    if build_end < 0:
+        raise SystemExit("Coil ImageLoader build call was not found; refusing to patch.")
+    application_source = (
+        application_source[:build_end]
+        + ".memoryCacheMaxSizePercentWhileInBackground(0.25)\n            "
+        + application_source[build_end:]
     )
     application.write_text(application_source, encoding="utf-8")
 
