@@ -77,6 +77,7 @@ jobs:
           python3 .github/overlay/apply-connection-hardening.py
           python3 -m py_compile .github/overlay/apply-chat-experience-fixes.py
           python3 .github/overlay/apply-chat-experience-fixes.py
+          # Keep chat behavior fixes after every base and feature overlay.
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
