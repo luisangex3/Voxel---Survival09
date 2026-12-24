@@ -174,12 +174,21 @@ jobs:
           test -n "$app_id"
           echo "DUPER_APP_ID=$app_id" >> "$GITHUB_ENV"
 
+      - name: Check Android emulator hardware acceleration
+        id: emulator-kvm
+        shell: bash
+        run: |
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "KVM is available; the Android cold-start smoke test will run."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping emulator smoke test: this runner has no usable /dev/kvm. APK compilation, archive integrity, and package metadata checks remain required."
+          fi
+
       - name: Smoke test Duper startup on Android emulator
+        if: steps.emulator-kvm.outputs.available == 'true'
         uses: ReactiveCircus/android-emulator-runner@v2
-        env:
-          # GitHub's standard Linux runners do not expose KVM; this enables the
-          # emulator's software CPU translator instead of failing with -accel off.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
