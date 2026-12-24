@@ -75,6 +75,8 @@ jobs:
           python3 .github/overlay/apply-network-performance.py
           python3 -m py_compile .github/overlay/apply-connection-hardening.py
           python3 .github/overlay/apply-connection-hardening.py
+          python3 -m py_compile .github/overlay/apply-chat-experience-fixes.py
+          python3 .github/overlay/apply-chat-experience-fixes.py
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
