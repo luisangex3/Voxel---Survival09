@@ -930,7 +930,8 @@ function socket(req: Request) {
         if (event.user_id && event.user_id !== userId) continue
         // Server channels are fully checked by canReadChannel, so a separate
         // membership query here would repeat work for every message event.
-        if (event.server_id && !event.channel_id && !await membership(userId, event.server_id)) continue
+        if (event.server_id && !event.channel_id && !await membership(userId, event.server_id) &&
+            !(event.event_type === 'ServerMemberLeave' && event.payload?.user === userId)) continue
         if (event.channel_id) {
           let allowed = channelAccess.get(event.channel_id)
           if (allowed === undefined) {
