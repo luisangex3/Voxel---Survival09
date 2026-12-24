@@ -18,9 +18,8 @@ replace_once(
     api,
     "import kotlin.time.Duration.Companion.seconds\n",
     "import kotlin.time.Duration.Companion.seconds\n"
-    "import kotlin.time.TimeSource\n"
-    "import kotlin.random.Random\n",
-    "reconnect imports",
+    "import kotlin.time.TimeSource\n",
+    "reconnect stability clock import",
 )
 
 replace_once(
@@ -39,21 +38,25 @@ replace_once(
 )
 replace_once(
     api,
-    """                        RealtimeSocket.updateDisconnectionState(DisconnectionState.Reconnecting)
-                        delay(reconnectDelay)
-                        reconnectDelay =
-                            (reconnectDelay * 2).coerceAtMost(MAX_RECONNECT_DELAY)
-""",
-    """                        RealtimeSocket.updateDisconnectionState(DisconnectionState.Reconnecting)
-                        if (connectionWasStable) reconnectDelay = INITIAL_RECONNECT_DELAY
+    """                        // Small jitter prevents many clients reconnecting in lockstep.
                         val jitteredDelay = (
                             reconnectDelay.inWholeMilliseconds * Random.nextDouble(0.85, 1.15)
-                        ).toLong()
-                        delay(jitteredDelay.coerceAtLeast(250L))
+                        ).toLong().coerceAtLeast(250L)
+                        delay(jitteredDelay)
                         reconnectDelay =
                             (reconnectDelay * 2).coerceAtMost(MAX_RECONNECT_DELAY)
 """,
-    "exponential reconnect backoff with jitter",
+    """                        if (connectionWasStable) reconnectDelay = INITIAL_RECONNECT_DELAY
+                        // Keep the jitter from the network patch while retaining the
+                        // longer backoff for connections that flap before becoming stable.
+                        val jitteredDelay = (
+                            reconnectDelay.inWholeMilliseconds * Random.nextDouble(0.85, 1.15)
+                        ).toLong().coerceAtLeast(250L)
+                        delay(jitteredDelay)
+                        reconnectDelay =
+                            (reconnectDelay * 2).coerceAtMost(MAX_RECONNECT_DELAY)
+""",
+    "preserve stable-connection-aware jittered backoff",
 )
 
 replace_once(
@@ -79,26 +82,6 @@ replace_once(
             connection.cancelAndJoin()
 """,
     "measure websocket uptime before reset",
-)
-
-network = "app/src/main/java/chat/stoat/platform/AndroidNetworkStatus.kt"
-replace_once(
-    network,
-    """        val capabilities =
-            connectivityManager.getNetworkCapabilities(network) ?: return false
-
-        return when {
-""",
-    """        val capabilities =
-            connectivityManager.getNetworkCapabilities(network) ?: return false
-
-        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            return false
-        }
-
-        return when {
-""",
-    "only report internet when Android validates connectivity",
 )
 
 print("Duper connection hardening applied.")
