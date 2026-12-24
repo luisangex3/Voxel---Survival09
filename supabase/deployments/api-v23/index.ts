@@ -483,11 +483,15 @@ function base64UrlEncode(value: string | Uint8Array): string {
   return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 }
 
-function decodePrivateKey(pem: string): Uint8Array {
+function decodePrivateKey(pem: string): ArrayBuffer {
   const base64 = pem.replace(/-----BEGIN PRIVATE KEY-----/g, '')
     .replace(/-----END PRIVATE KEY-----/g, '').replace(/\s+/g, '')
   const binary = atob(base64)
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes.buffer
 }
 
 async function fcmAccessToken(account: any): Promise<string> {
