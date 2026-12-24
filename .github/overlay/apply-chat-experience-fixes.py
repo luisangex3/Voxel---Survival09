@@ -17,6 +17,20 @@ def replace_once(relative_path: str, old: str, new: str) -> None:
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 
+
+def replace_all(relative_path: str, old: str, new: str, expected_count: int) -> None:
+    path = ROOT / relative_path
+    source = path.read_text(encoding="utf-8")
+    if new in source and old not in source:
+        return
+    count = source.count(old)
+    if count != expected_count:
+        raise SystemExit(
+            f"Expected {expected_count} patch points in {relative_path}, found {count}; "
+            "refusing a partial patch."
+        )
+    path.write_text(source.replace(old, new), encoding="utf-8")
+
 def replace_block(relative_path: str, start_marker: str, end_marker: str, replacement: str) -> None:
     path = ROOT / relative_path
     source = path.read_text(encoding="utf-8")
@@ -280,10 +294,11 @@ replace_once(
 # 5) Community banners and icons use much smaller CDN derivatives, so they
 # download faster on mobile data and lower-end phones.
 discover = "shared/src/commonMain/kotlin/chat/stoat/screens/services/DiscoverScreen.kt"
-replace_once(
+replace_all(
     discover,
     "width=960&height=360&quality=78&resize=cover",
     "width=640&height=240&quality=58&resize=cover",
+    expected_count=2,
 )
 replace_once(
     discover,
