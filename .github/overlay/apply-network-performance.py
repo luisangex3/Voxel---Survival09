@@ -84,12 +84,6 @@ replace_once(
 )
 replace_once(
     api,
-    "    private val MAX_RECONNECT_DELAY = 30.seconds\n",
-    "    private val MAX_RECONNECT_DELAY = 20.seconds\n",
-    "cap reconnect backoff at twenty seconds",
-)
-replace_once(
-    api,
     """                        delay(reconnectDelay)
                         reconnectDelay =
                             (reconnectDelay * 2).coerceAtMost(MAX_RECONNECT_DELAY)
