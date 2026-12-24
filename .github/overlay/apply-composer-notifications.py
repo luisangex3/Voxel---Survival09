@@ -227,13 +227,15 @@ replace_once(
     "import kotlinx.coroutines.Job\n"
     "import kotlinx.coroutines.delay\n"
     "import kotlinx.coroutines.launch\n"
-    "import kotlinx.coroutines.withContext\n",
+    "import kotlinx.coroutines.withContext\n"
+    "import org.koin.android.ext.android.inject\n",
     "push sync imports",
 )
 replace_once(
     activity,
     "class MainActivity : AppCompatActivity() {\n",
     "class MainActivity : AppCompatActivity() {\n"
+    "    private val kvStorage: KVStorage by inject()\n"
     "    private var pushSyncJob: Job? = null\n"
     "    private var lastPushSyncToken: String? = null\n"
     "    private var lastPushSyncUser: String? = null\n\n",
@@ -253,13 +255,13 @@ replace_once(
     private fun syncPushRegistration() {
         if (pushSyncJob?.isActive == true) return
         pushSyncJob = lifecycleScope.launch {
-            val storage = KVStorage(this@MainActivity)
-            repeat(60) {
+            val storage = kvStorage
+            repeat(300) {
                 if (!StoatAPI.isLoggedIn()) {
                     delay(1000)
                     return@repeat
                 }
-                if (storage.get("pushNotificationsRejected") == true) return@launch
+                if (storage.getBoolean("pushNotificationsRejected") == true) return@launch
                 if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) return@launch
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(
