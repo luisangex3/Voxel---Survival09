@@ -941,8 +941,6 @@ function socket(req: Request) {
           send({ type: 'PollUpdate', ...payload })
         } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
           send({ type: event.event_type, id: payload.id, user: payload.user })
-        } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
-          send({ type: event.event_type, id: payload.id, user: payload.user })
         }
       }
     } catch (e) {
