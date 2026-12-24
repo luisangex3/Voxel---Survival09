@@ -446,11 +446,11 @@ if not provider_file.exists() or provider_file.read_text(encoding="utf-8") != go
 app_gradle = "for-android/app/build.gradle.kts"
 replace_once(
     app_gradle,
-    "    implementation(platform(libs.firebase.bom))\\n",
-    "    implementation(platform(libs.firebase.bom))\\n"
-    "    implementation(\\"androidx.credentials:credentials:1.6.0\\")\\n"
-    "    implementation(\\"androidx.credentials:credentials-play-services-auth:1.6.0\\")\\n"
-    "    implementation(\\"com.google.android.libraries.identity.googleid:googleid:1.2.1\\")\\n",
+    "    implementation(platform(libs.firebase.bom))\n",
+    "    implementation(platform(libs.firebase.bom))\n"
+    "    implementation(\"androidx.credentials:credentials:1.6.0\")\n"
+    "    implementation(\"androidx.credentials:credentials-play-services-auth:1.6.0\")\n"
+    "    implementation(\"com.google.android.libraries.identity.googleid:googleid:1.2.1\")\n",
     "native Google Credential Manager dependencies",
 )
 
@@ -458,12 +458,12 @@ replace_once(
 activity = "for-android/app/src/main/java/chat/stoat/activities/MainActivity.kt"
 replace_once(
     activity,
-    "        setContent {\\n            StoatApp(calculateWindowSizeClass(this), viewModel)\\n        }\\n",
-    "        setContent {\\n"
-    "            DuperGoogleAuthProvider {\\n"
-    "                StoatApp(calculateWindowSizeClass(this), viewModel)\\n"
-    "            }\\n"
-    "        }\\n",
+    "        setContent {\n            StoatApp(calculateWindowSizeClass(this), viewModel)\n        }\n",
+    "        setContent {\n"
+    "            DuperGoogleAuthProvider {\n"
+    "                StoatApp(calculateWindowSizeClass(this), viewModel)\n"
+    "            }\n"
+    "        }\n",
     "provide native Google sign-in to Compose screens",
 )
 
@@ -505,31 +505,31 @@ suspend fun negotiateGoogleAuthentication(
 login_api_file = Path(login_api)
 login_api_source = login_api_file.read_text(encoding="utf-8")
 if "suspend fun negotiateGoogleAuthentication(" not in login_api_source:
-    login_api_file.write_text(login_api_source.rstrip() + google_api_code + "\\n", encoding="utf-8")
+    login_api_file.write_text(login_api_source.rstrip() + google_api_code + "\n", encoding="utf-8")
 
 # Add the Google button and route its ID token/nonce through the existing session flow.
 login_screen = "for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt"
 replace_once(
     login_screen,
-    "import chat.stoat.api.routes.account.negotiateAuthentication\\n",
-    "import chat.stoat.api.routes.account.negotiateAuthentication\\n"
-    "import chat.stoat.api.routes.account.negotiateGoogleAuthentication\\n",
+    "import chat.stoat.api.routes.account.negotiateAuthentication\n",
+    "import chat.stoat.api.routes.account.negotiateAuthentication\n"
+    "import chat.stoat.api.routes.account.negotiateGoogleAuthentication\n",
     "Google session API import",
 )
 replace_once(
     login_screen,
-    "import kotlinx.coroutines.launch\\n",
-    "import kotlinx.coroutines.CancellationException\\n"
-    "import kotlinx.coroutines.launch\\n",
+    "import kotlinx.coroutines.launch\n",
+    "import kotlinx.coroutines.CancellationException\n"
+    "import kotlinx.coroutines.launch\n",
     "Google sign-in cancellation import",
 )
 replace_once(
     login_screen,
-    "    private var _error by mutableStateOf<String?>(null)\\n",
-    "    private var _error by mutableStateOf<String?>(null)\\n"
-    "    private var _isGoogleLoading by mutableStateOf(false)\\n"
-    "    val isGoogleLoading: Boolean\\n"
-    "        get() = _isGoogleLoading\\n",
+    "    private var _error by mutableStateOf<String?>(null)\n",
+    "    private var _error by mutableStateOf<String?>(null)\n"
+    "    private var _isGoogleLoading by mutableStateOf(false)\n"
+    "    val isGoogleLoading: Boolean\n"
+    "        get() = _isGoogleLoading\n",
     "Google sign-in loading state",
 )
 google_view_model = """    fun doGoogleLogin(launcher: GoogleAuthLauncher?) {
@@ -573,61 +573,61 @@ google_view_model = """    fun doGoogleLogin(launcher: GoogleAuthLauncher?) {
 """
 replace_once(
     login_screen,
-    "    fun navigationComplete() {\\n",
-    google_view_model + "    fun navigationComplete() {\\n",
+    "    fun navigationComplete() {\n",
+    google_view_model + "    fun navigationComplete() {\n",
     "Google login ViewModel action",
 )
 replace_once(
     login_screen,
-    "    val showPassword = remember { mutableStateOf(false) }\\n",
-    "    val showPassword = remember { mutableStateOf(false) }\\n"
-    "    val googleAuthLauncher = LocalGoogleAuthLauncher.current\\n",
+    "    val showPassword = remember { mutableStateOf(false) }\n",
+    "    val showPassword = remember { mutableStateOf(false) }\n"
+    "    val googleAuthLauncher = LocalGoogleAuthLauncher.current\n",
     "read Google launcher in login screen",
 )
 replace_once(
     login_screen,
-    "                Row {\\n"
-    "                TextButton(onClick = {\\n"
-    "                    navigator.popBackStack()\\n"
-    "                }) {\\n"
-    "                    Text(text = stringResource(Res.string.back))\\n"
-    "                }\\n"
-    "\\n"
-    "                Spacer(modifier = Modifier.width(10.dp))\\n"
-    "\\n"
-    "                Button(onClick = {\\n"
-    "                    viewModel.doLogin()\\n"
-    "                }) {\\n"
-    "                    Text(text = stringResource(Res.string.login))\\n"
-    "                }\\n"
-    "            }\\n",
-    "                Row {\\n"
-    "                    TextButton(onClick = {\\n"
-    "                        navigator.popBackStack()\\n"
-    "                    }) {\\n"
-    "                        Text(text = stringResource(Res.string.back))\\n"
-    "                    }\\n"
-    "\\n"
-    "                    Spacer(modifier = Modifier.width(10.dp))\\n"
-    "\\n"
-    "                    Button(onClick = {\\n"
-    "                        viewModel.doLogin()\\n"
-    "                    }) {\\n"
-    "                        Text(text = stringResource(Res.string.login))\\n"
-    "                    }\\n"
-    "                }\\n"
-    "\\n"
-    "                Spacer(modifier = Modifier.height(12.dp))\\n"
-    "                Button(\\n"
-    "                    onClick = { viewModel.doGoogleLogin(googleAuthLauncher) },\\n"
-    "                    enabled = !viewModel.isGoogleLoading,\\n"
-    "                    modifier = Modifier.fillMaxWidth(),\\n"
-    "                ) {\\n"
-    "                    Text(\\n"
-    "                        if (viewModel.isGoogleLoading) \\"Conectando con Google…\\"\\n"
-    "                        else \\"Continuar con Google\\"\\n"
-    "                    )\\n"
-    "                }\\n",
+    "                Row {\n"
+    "                TextButton(onClick = {\n"
+    "                    navigator.popBackStack()\n"
+    "                }) {\n"
+    "                    Text(text = stringResource(Res.string.back))\n"
+    "                }\n"
+    "\n"
+    "                Spacer(modifier = Modifier.width(10.dp))\n"
+    "\n"
+    "                Button(onClick = {\n"
+    "                    viewModel.doLogin()\n"
+    "                }) {\n"
+    "                    Text(text = stringResource(Res.string.login))\n"
+    "                }\n"
+    "            }\n",
+    "                Row {\n"
+    "                    TextButton(onClick = {\n"
+    "                        navigator.popBackStack()\n"
+    "                    }) {\n"
+    "                        Text(text = stringResource(Res.string.back))\n"
+    "                    }\n"
+    "\n"
+    "                    Spacer(modifier = Modifier.width(10.dp))\n"
+    "\n"
+    "                    Button(onClick = {\n"
+    "                        viewModel.doLogin()\n"
+    "                    }) {\n"
+    "                        Text(text = stringResource(Res.string.login))\n"
+    "                    }\n"
+    "                }\n"
+    "\n"
+    "                Spacer(modifier = Modifier.height(12.dp))\n"
+    "                Button(\n"
+    "                    onClick = { viewModel.doGoogleLogin(googleAuthLauncher) },\n"
+    "                    enabled = !viewModel.isGoogleLoading,\n"
+    "                    modifier = Modifier.fillMaxWidth(),\n"
+    "                ) {\n"
+    "                    Text(\n"
+    "                        if (viewModel.isGoogleLoading) \"Conectando con Google…\"\n"
+    "                        else \"Continuar con Google\"\n"
+    "                    )\n"
+    "                }\n",
     "Google sign-in button",
 )
 
