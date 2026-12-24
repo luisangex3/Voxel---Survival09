@@ -1812,10 +1812,7 @@ Deno.serve(async (req: Request) => {
         if (!content && embeds.length === 0 && !(Array.isArray(b.attachments) && b.attachments.length)) return err('EmptyMessage')
         if (embeds.length && (access.permissions & (1n << 26n)) === 0n) return err('MissingPermission', 403)
         const nonce = String(b.nonce ?? '')
-        if (nonce) {
-          const { data: duplicate } = await db.from('st_messages').select('*').eq('channel_id', p[1]).eq('author_id', me.id).eq('nonce', nonce).maybeSingle()
-          if (duplicate) return json(messageObject(duplicate))
-        }
+        if (nonce.length > 128) return err('InvalidNonce', 400)
         const att = (b.attachments ?? []).map((id: string) => ({ _id: id, tag: 'attachments' }))
         const row = {
           id: ulid(), channel_id: p[1], author_id: me.id, content: content || null, nonce: nonce || null,
@@ -1823,7 +1820,17 @@ Deno.serve(async (req: Request) => {
           mentions: [...new Set([...(content.match(/<@([A-Z0-9]{26})>/g) ?? []).map((x: string) => x.slice(2, -1))])],
         }
         const { data, error } = await db.from('st_messages').insert(row).select('*').single()
-        if (error) return err('InternalError', 500)
+        if (error) {
+          // The partial unique index makes client retries idempotent without a
+          // preflight SELECT on every successful message send.
+          if (nonce && error.code === '23505') {
+            const { data: duplicate, error: duplicateError } = await db.from('st_messages')
+              .select('*').eq('channel_id', p[1]).eq('author_id', me.id).eq('nonce', nonce).maybeSingle()
+            if (!duplicateError && duplicate) return json(messageObject(duplicate))
+          }
+          console.error('Message insert failed', error)
+          return err('InternalError', 500)
+        }
         await db.from('st_channels').update({ last_message_id: row.id }).eq('id', p[1])
         queueMessagePush(c, data)
         return json(messageObject(data))
