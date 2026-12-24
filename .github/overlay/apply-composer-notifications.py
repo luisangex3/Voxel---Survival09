@@ -85,7 +85,7 @@ old_plus = """                    AnimatedVisibility(canAttach) {
                         )
                     }
 """
-new_plus = """                    AnimatedVisibility(canAttach) {
+new_plus = """                    AnimatedVisibility(canAttach || (!editMode && !disabled)) {
                         Box {
                             Icon(
                                 StoatIcons.Add.painter(),
@@ -107,17 +107,19 @@ new_plus = """                    AnimatedVisibility(canAttach) {
                                 expanded = composerActionsExpanded,
                                 onDismissRequest = { composerActionsExpanded = false },
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Fotos y archivos") },
-                                    leadingIcon = {
-                                        Icon(StoatIcons.AttachFile.painter(), contentDescription = null)
-                                    },
-                                    onClick = {
-                                        composerActionsExpanded = false
-                                        focusManager.clearFocus()
-                                        onAddAttachment()
-                                    },
-                                )
+                                if (canAttach) {
+                                    DropdownMenuItem(
+                                        text = { Text("Fotos y archivos") },
+                                        leadingIcon = {
+                                            Icon(StoatIcons.AttachFile.painter(), contentDescription = null)
+                                        },
+                                        onClick = {
+                                            composerActionsExpanded = false
+                                            focusManager.clearFocus()
+                                            onAddAttachment()
+                                        },
+                                    )
+                                }
                                 if (!editMode && !disabled) {
                                     DropdownMenuItem(
                                         text = { Text("Crear encuesta") },
