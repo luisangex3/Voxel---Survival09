@@ -386,7 +386,7 @@ async function hydrateMessagePolls(rows: any[], viewerId: string) {
     optionsByPoll.set(option.poll_id, list)
   }
   const votesByPoll = new Map<string, any[]>()
-  for (const vote of votes ?? []) {
+  for (const vote of allVotes ?? []) {
     const list = votesByPoll.get(vote.poll_id) ?? []
     list.push(vote)
     votesByPoll.set(vote.poll_id, list)
