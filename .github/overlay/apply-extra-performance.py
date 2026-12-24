@@ -206,4 +206,63 @@ replace_once(
     "run the deferred health check sequentially",
 )
 
+
+# ---------------------------------------------------------------------------
+# Cold login: let the first screen appear before synchronizing unread counts.
+# Realtime stays connected; unread counts catch up shortly after UI startup.
+# ---------------------------------------------------------------------------
+api_file = "core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
+old_login = """    suspend fun loginAs(token: String, refreshSelf: Boolean = true) {
+        setSessionHeader(token)
+        if (refreshSelf || selfId == null) fetchSelf()
+        startSocketOps()
+        unreads.sync()
+    }
+"""
+new_login = """    suspend fun loginAs(
+        token: String,
+        refreshSelf: Boolean = true,
+        syncUnreads: Boolean = true,
+    ) {
+        setSessionHeader(token)
+        if (refreshSelf || selfId == null) fetchSelf()
+        startSocketOps()
+        if (syncUnreads) unreads.sync()
+    }
+"""
+replace_once(
+    api_file,
+    old_login,
+    new_login,
+    "allow unread synchronization after first screen",
+)
+
+entrypoint = "shared/src/commonMain/kotlin/chat/stoat/AppEntrypointViewModel.kt"
+replace_once(
+    entrypoint,
+    "                StoatAPI.loginAs(token, refreshSelf = false)\n",
+    "                StoatAPI.loginAs(token, refreshSelf = false, syncUnreads = false)\n",
+    "skip blocking unread sync during cold login",
+)
+
+polar_block = """                if (Experiments.usePolar.isEnabled) {
+                    startWithDestination(Route.Main.Home)
+                } else {
+                    startWithDestination(Route.Chat)
+                }
+"""
+deferred_unread_block = polar_block + """
+                // Keep the first frame responsive; unread badges update right after startup.
+                viewModelScope.launch {
+                    delay(750)
+                    runCatching { StoatAPI.unreads.sync() }
+                }
+"""
+replace_once(
+    entrypoint,
+    polar_block,
+    deferred_unread_block,
+    "run unread synchronization after the first screen appears",
+)
+
 print("Duper extra low-end performance optimizations applied.")
