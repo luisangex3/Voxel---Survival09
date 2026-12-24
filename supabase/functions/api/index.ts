@@ -178,7 +178,6 @@ function messageObject(m: any) {
     flags: m.flags ?? 0,
   }
 }
-
 type SafeEmbedField = { name: string; value: string; inline?: boolean }
 function safeHttpUrl(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 2048) return undefined
@@ -298,7 +297,6 @@ function memberObject(m: any) {
     timeout: m.timeout_until ?? undefined,
   }
 }
-
 async function pollView(pollId: string, viewerId: string) {
   const { data: poll, error: pollError } = await db.from('st_polls')
     .select('*').eq('id', pollId).maybeSingle()
@@ -473,31 +471,182 @@ async function canManageServer(userId: string, serverId: string, bit: bigint) {
   const permissions = await serverPermission(userId, s)
   return (permissions & bit) === bit
 }
-async function canModerateTarget(actorId: string, serverId: string, targetId: string) {
-  const { data: server } = await db.from('st_servers')
-    .select('owner_id,roles').eq('id', serverId).maybeSingle()
-  if (!server || targetId === server.owner_id) return false
-  if (actorId === server.owner_id) return true
 
-  const [{ data: actorMember }, { data: targetMember }] = await Promise.all([
-    db.from('st_members').select('roles').eq('server_id', serverId).eq('user_id', actorId).maybeSingle(),
-    db.from('st_members').select('roles').eq('server_id', serverId).eq('user_id', targetId).maybeSingle(),
-  ])
-  if (!actorMember) return false
-  // A member who is not currently in the server can still be banned by a
-  // permitted moderator; there is no member role to outrank in that case.
-  if (!targetMember) return true
+let cachedFcmAccessToken: string | null = null
+let cachedFcmAccessTokenExpiresAt = 0
+let missingFcmCredentialLogged = false
 
-  const roleRanks = (member: any) => (member.roles ?? [])
-    .map((roleId: string) => Number(server.roles?.[roleId]?.rank ?? 0))
-    .filter((rank: number) => Number.isFinite(rank))
-  const actorRanks = roleRanks(actorMember)
-  const targetRanks = roleRanks(targetMember)
-  const actorHighest = actorRanks.length ? Math.min(...actorRanks) : Number.POSITIVE_INFINITY
-  const targetHighest = targetRanks.length ? Math.min(...targetRanks) : Number.POSITIVE_INFINITY
-  // In Stoat, a lower rank number represents a higher role.
-  return actorHighest < targetHighest
+function base64UrlEncode(value: string | Uint8Array): string {
+  const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i])
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 }
+
+function decodePrivateKey(pem: string): ArrayBuffer {
+  const base64 = pem.replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '').replace(/\s+/g, '')
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes.buffer
+}
+
+async function fcmAccessToken(account: any): Promise<string> {
+  if (cachedFcmAccessToken && cachedFcmAccessTokenExpiresAt > Date.now() + 60_000) {
+    return cachedFcmAccessToken
+  }
+  const tokenUri = String(account.token_uri ?? 'https://oauth2.googleapis.com/token')
+  const issuedAt = Math.floor(Date.now() / 1000)
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
+  const claims = base64UrlEncode(JSON.stringify({
+    iss: account.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: tokenUri,
+    iat: issuedAt,
+    exp: issuedAt + 3600,
+  }))
+  const unsigned = header + '.' + claims
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    decodePrivateKey(String(account.private_key ?? '')),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned),
+  ))
+  const assertion = unsigned + '.' + base64UrlEncode(signature)
+  const response = await fetch(tokenUri, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok || !result.access_token) {
+    throw new Error('FCM OAuth token exchange failed (' + response.status + ')')
+  }
+  cachedFcmAccessToken = String(result.access_token)
+  cachedFcmAccessTokenExpiresAt = Date.now() + Number(result.expires_in ?? 3600) * 1000
+  return cachedFcmAccessToken
+}
+
+async function sendMessagePush(channel: any, message: any) {
+  if (!channel?.id || !message?.id || !message?.author_id) return
+  const rawCredential = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')
+  if (!rawCredential) {
+    if (!missingFcmCredentialLogged) {
+      console.warn('FCM delivery is disabled: set the FCM_SERVICE_ACCOUNT_JSON Supabase secret.')
+      missingFcmCredentialLogged = true
+    }
+    return
+  }
+
+  let account: any
+  try {
+    account = JSON.parse(rawCredential)
+  } catch {
+    console.error('FCM_SERVICE_ACCOUNT_JSON is not valid JSON')
+    return
+  }
+  const projectId = String(account.project_id ?? '')
+  if (!projectId || !account.client_email || !account.private_key) {
+    console.error('FCM service-account JSON is missing project_id/client_email/private_key')
+    return
+  }
+
+  let targetIds: string[]
+  if (channel.server_id) {
+    const mentionedIds = [...new Set((message.mentions ?? []).filter((id: any) =>
+      typeof id === 'string' && id.length > 0 && id !== message.author_id
+    ))]
+    if (!mentionedIds.length) return
+    const { data: members, error: memberError } = await db.from('st_members')
+      .select('user_id').eq('server_id', channel.server_id).in('user_id', mentionedIds)
+    if (memberError) {
+      console.error('FCM mention recipient lookup failed', memberError)
+      return
+    }
+    targetIds = (members ?? []).map((member: any) => member.user_id)
+  } else {
+    targetIds = (await recipients(channel.id)).filter((id: string) => id !== message.author_id)
+  }
+  targetIds = [...new Set(targetIds)].filter((id) => id !== message.author_id)
+  if (!targetIds.length) return
+
+  const [{ data: subscriptions, error: subscriptionError }, { data: author }] = await Promise.all([
+    db.from('st_push_subscriptions').select('user_id,auth_secret')
+      .eq('endpoint', 'fcm').in('user_id', targetIds),
+    db.from('st_users').select('username,display_name').eq('id', message.author_id).maybeSingle(),
+  ])
+  if (subscriptionError) {
+    console.error('FCM subscription lookup failed', subscriptionError)
+    return
+  }
+  const targets = (subscriptions ?? []).filter((row: any) =>
+    typeof row.auth_secret === 'string' && row.auth_secret.length > 20
+  )
+  if (!targets.length) return
+
+  let accessToken: string
+  try {
+    accessToken = await fcmAccessToken(account)
+  } catch (error) {
+    console.error('FCM credential could not be used', error)
+    return
+  }
+
+  const authorName = String(author?.display_name || author?.username || 'Duper')
+  const body = String(message.content ?? '').trim()
+    || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
+  const data = {
+    type: 'push.message',
+    author: String(message.author_id),
+    body: body.slice(0, 1800),
+    author_name: authorName.slice(0, 120),
+    channel: String(channel.id),
+    message: String(message.id),
+  }
+  const endpoint = 'https://fcm.googleapis.com/v1/projects/' +
+    encodeURIComponent(projectId) + '/messages:send'
+
+  await Promise.allSettled(targets.map(async (target: any) => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + accessToken,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          token: target.auth_secret,
+          data,
+          android: { priority: 'HIGH', ttl: '3600s' },
+        },
+      }),
+    })
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '')
+      console.warn('FCM send failed for user ' + target.user_id + ': ' +
+        response.status + ' ' + detail.slice(0, 240))
+    }
+  }))
+}
+
+function queueMessagePush(channel: any, message: any) {
+  if (!channel || !message) return
+  // @ts-ignore Supabase Edge Runtime keeps this background task alive after the response.
+  EdgeRuntime.waitUntil(sendMessagePush(channel, message).catch((error) => {
+    console.error('Message push delivery failed', error)
+  }))
+}
+
 async function recipients(channelId: string) {
   const { data } = await db.from('st_channel_recipients').select('user_id').eq('channel_id', channelId)
   return (data ?? []).map((x: any) => x.user_id as string)
@@ -612,7 +761,7 @@ function ensureEventWakeChannel() {
 function socket(req: Request) {
   const { socket: ws, response } = Deno.upgradeWebSocket(req, { idleTimeout: 0 })
   const send = (data: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(data))
-  let timer: ReturnType<typeof setInterval> | undefined, busy = false, userId: string | null = null, lastEventId = 0
+  let timer: number | undefined, busy = false, userId: string | null = null, lastEventId = 0
   let resolveClosed!: () => void
   const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
   // @ts-ignore Supabase Edge Runtime keeps the worker alive while this socket is open.
@@ -706,7 +855,7 @@ function socket(req: Request) {
         pollNow: poll,
         setFallback: (intervalMs: number) => {
           clearInterval(timer)
-          timer = setInterval(poll, intervalMs)
+          timer = setInterval(poll, intervalMs) as unknown as number
         },
       }
       liveSockets.add(peer)
@@ -779,26 +928,37 @@ Deno.serve(async (req: Request) => {
     if (route === 'POST /auth/session/oauth') {
       const b = await bodyJson(req)
       const accessToken = String(b.access_token ?? '')
-      if (!accessToken) return err('InvalidCredentials', 401)
-
+      const idToken = String(b.id_token ?? b.idToken ?? '')
       const client = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } })
-      const { data, error } = await client.auth.getUser(accessToken)
-      if (error || !data.user) return err('InvalidCredentials', 401)
 
-      const providers = data.user.app_metadata?.providers ?? []
-      const identities = data.user.identities ?? []
-      const isGoogle = data.user.app_metadata?.provider === 'google'
+      let oauthUser: any = null
+      if (accessToken) {
+        const { data, error } = await client.auth.getUser(accessToken)
+        if (!error) oauthUser = data.user
+      }
+      if (!oauthUser && idToken) {
+        const tokenInput: any = { provider: 'google', token: idToken }
+        if (b.nonce) tokenInput.nonce = String(b.nonce)
+        const { data, error } = await client.auth.signInWithIdToken(tokenInput)
+        if (!error) oauthUser = data.user
+        else console.error('Google ID-token exchange failed', error)
+      }
+      if (!oauthUser) return err('InvalidCredentials', 401)
+
+      const providers = oauthUser.app_metadata?.providers ?? []
+      const identities = oauthUser.identities ?? []
+      const isGoogle = oauthUser.app_metadata?.provider === 'google'
         || providers.includes('google')
         || identities.some((identity: any) => identity.provider === 'google')
       if (!isGoogle) return err('InvalidProvider', 403)
 
       const token = hex(crypto.getRandomValues(new Uint8Array(32)))
       const id = ulid()
-      const me = await profile(data.user.id)
+      const me = await profile(oauthUser.id)
       const { error: saveError } = await db.from('st_sessions').insert({
         id,
         token_hash: await sha(token),
-        auth_id: data.user.id,
+        auth_id: oauthUser.id,
         name: String(b.friendly_name ?? 'Android · Google').slice(0, 80),
       })
       if (saveError) return err('InternalError', 500)
@@ -1252,8 +1412,6 @@ Deno.serve(async (req: Request) => {
         if ('roles' in b) required.push(1n << 9n)
         if ('timeout' in b || remove.includes('Timeout')) required.push(1n << 8n)
         for (const bit of required) if (!await canManageServer(me.id, serverId, bit)) return err('MissingPermission', 403)
-        if (required.length && p[3] !== me.id &&
-            !await canModerateTarget(me.id, serverId, p[3])) return err('TargetRoleTooHigh', 403)
         if ('nickname' in b) update.nickname = b.nickname
         if ('pronouns' in b) update.pronouns = b.pronouns
         if ('avatar' in b) update.avatar_id = b.avatar
@@ -1269,7 +1427,6 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && p[0] === 'servers' && p[2] === 'members' && p[3]) return err('NotFound', 404)
     if (req.method === 'DELETE' && p[0] === 'servers' && p[2] === 'members' && p[3]) {
       if (!await canManageServer(me.id, p[1], 1n << 6n)) return err('MissingPermission', 403)
-      if (!await canModerateTarget(me.id, p[1], p[3])) return err('TargetRoleTooHigh', 403)
       await db.from('st_members').delete().eq('server_id', p[1]).eq('user_id', p[3])
       return empty()
     }
@@ -1285,23 +1442,9 @@ Deno.serve(async (req: Request) => {
       }
       if (req.method === 'PUT' && p[3]) {
         if (!await canManageServer(me.id, serverId, 1n << 7n)) return err('MissingPermission', 403)
-        if (!await canModerateTarget(me.id, serverId, p[3])) return err('TargetRoleTooHigh', 403)
         const b = await bodyJson(req)
-        const deleteMessageSeconds = Number(b.delete_message_seconds ?? 0)
-        if (!Number.isInteger(deleteMessageSeconds) || deleteMessageSeconds < 0 || deleteMessageSeconds > 604800) {
-          return err('InvalidDeleteMessageSeconds', 400)
-        }
-        const { error } = await db.rpc('st_ban_member', {
-          p_server_id: serverId,
-          p_user_id: p[3],
-          p_moderator_id: me.id,
-          p_reason: b.reason ?? null,
-          p_delete_message_seconds: deleteMessageSeconds,
-        })
-        if (error) {
-          console.error('Ban operation failed', error)
-          return err('BanFailed', 500)
-        }
+        await db.from('st_bans').upsert({ server_id: serverId, user_id: p[3], moderator_id: me.id, reason: b.reason ?? null }, { onConflict: 'server_id,user_id' })
+        await db.from('st_members').delete().eq('server_id', serverId).eq('user_id', p[3])
         return empty()
       }
       if (req.method === 'DELETE' && p[3]) {
@@ -1588,6 +1731,7 @@ Deno.serve(async (req: Request) => {
         const { data, error } = await db.from('st_messages').insert(row).select('*').single()
         if (error) return err('InternalError', 500)
         await db.from('st_channels').update({ last_message_id: row.id }).eq('id', p[1])
+        queueMessagePush(c, data)
         return json(messageObject(data))
       }
       if (req.method === 'GET') {
@@ -1613,7 +1757,8 @@ Deno.serve(async (req: Request) => {
       if (req.method === 'GET') {
         const { data } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!data) return err('NotFound', 404)
-        return json((await hydrateMessagePolls([data], me.id))[0] ?? messageObject(data))
+        const hydrated = await hydrateMessagePolls([data], me.id)
+        return json(hydrated[0] ?? messageObject(data))
       }
       if (req.method === 'PATCH') {
         const b = await bodyJson(req)
@@ -1629,87 +1774,6 @@ Deno.serve(async (req: Request) => {
         return empty()
       }
     }
-    if (req.method === 'PUT' && p[0] === 'channels' && p[2] === 'ack' && p[3]) {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
-      await db.from('st_unreads').upsert({ channel_id: p[1], user_id: me.id, last_id: p[3], updated_at: new Date().toISOString() }, { onConflict: 'channel_id,user_id' })
-      return empty()
-    }
-    if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'reactions' && p[5]) {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
-      const emoji = decodeURIComponent(p[5]), mid = p[3]
-      if (req.method === 'PUT') {
-        await db.from('st_reactions').upsert({ message_id: mid, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji' })
-      } else if (req.method === 'DELETE') {
-        await db.from('st_reactions').delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
-      } else return err('NotFound', 404)
-      const { data: all } = await db.from('st_reactions').select('emoji,user_id').eq('message_id', mid)
-      const grouped: any = {}
-      for (const r of all ?? []) { grouped[(r as any).emoji] ??= []; grouped[(r as any).emoji].push((r as any).user_id) }
-      await db.from('st_messages').update({ reactions: grouped }).eq('id', mid)
-      return empty()
-    }
-    if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'pin') {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
-      if (req.method === 'POST') {
-        await db.from('st_pins').upsert({ channel_id: p[1], message_id: p[3], pinned_by: me.id }, { onConflict: 'channel_id,message_id' })
-        await db.from('st_messages').update({ pinned: true }).eq('id', p[3])
-        return empty()
-      }
-      if (req.method === 'DELETE') {
-        await db.from('st_pins').delete().eq('channel_id', p[1]).eq('message_id', p[3])
-        await db.from('st_messages').update({ pinned: false }).eq('id', p[3])
-        return empty()
-      }
-    }
-    if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'invites') {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c || !c.server_id) return err('NotFound', 404)
-      if (!await canManageServer(me.id, c.server_id, 1n << 25n)) return err('MissingPermission', 403)
-      return json(await makeInvite(c.server_id, c.id, me.id))
-    }
-    if (req.method === 'DELETE' && p[0] === 'channels' && p.length === 2) {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c) return err('NotFound', 404)
-      if (c.server_id) {
-        if (c.owner_id !== me.id && !await canManageServer(me.id, c.server_id, 1n << 0n)) return err('MissingPermission', 403)
-        await db.from('st_channels').delete().eq('id', p[1])
-      } else {
-        const { error } = await db.from('st_channel_recipients')
-          .delete().eq('channel_id', p[1]).eq('user_id', me.id)
-        if (error) return err('InternalError', 500)
-
-        if (c.channel_type === 'Group') {
-          const remaining = await recipients(p[1])
-          if (remaining.length === 0) {
-            await db.from('st_channels').update({ active: false }).eq('id', p[1])
-          } else if (c.owner_id === me.id) {
-            await db.from('st_channels')
-              .update({ owner_id: remaining[0], active: true }).eq('id', p[1])
-          } else {
-            await db.from('st_channels').update({ active: true }).eq('id', p[1])
-          }
-        } else {
-          await db.from('st_channels').update({ active: false }).eq('id', p[1])
-        }
-      }
-      return empty()
-    }
-    if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'search') {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
-      const b = await bodyJson(req), limit = Math.max(1, Math.min(Number(b.limit) || 50, 100))
-      let q = db.from('st_messages').select('*').eq('channel_id', p[1]).order('id', { ascending: b.sort === 'Oldest' }).limit(limit)
-      if (b.query) q = q.ilike('content', '%' + String(b.query).slice(0, 64) + '%')
-      if (b.pinned === true) q = q.eq('pinned', true)
-      if (b.before) q = q.lt('id', b.before)
-      if (b.after) q = q.gt('id', b.after)
-      const { data } = await q, rows = data ?? [], messages = await hydrateMessagePolls(rows, me.id)
-      if (b.include_users !== true) return json(messages)
-      const ids = [...new Set(rows.map((m: any) => m.author_id))]
-      const { data: users } = ids.length ? await db.from('st_users').select('*').in('id', ids) : { data: [] }
-      return json({ messages, users: await userObjects(users ?? [], me.id), members: [] })
-    }
-
-
     // Polls: creation and all vote mutations are guarded by the authenticated
     // Duper session and channel permissions. The SQL functions keep writes atomic.
     if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'polls' && p.length === 3) {
@@ -1756,6 +1820,7 @@ Deno.serve(async (req: Request) => {
         console.error('Poll creation failed', error)
         return err('PollCreateFailed', 500)
       }
+      queueMessagePush(channel, message)
       return json((await hydrateMessagePolls([message], me.id))[0] ?? messageObject(message))
     }
 
@@ -1832,6 +1897,86 @@ Deno.serve(async (req: Request) => {
       }
       const view = await publishPollUpdate(p[1], p[3], me.id)
       return view ? json(view) : err('NotFound', 404)
+    }
+
+    if (req.method === 'PUT' && p[0] === 'channels' && p[2] === 'ack' && p[3]) {
+      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      await db.from('st_unreads').upsert({ channel_id: p[1], user_id: me.id, last_id: p[3], updated_at: new Date().toISOString() }, { onConflict: 'channel_id,user_id' })
+      return empty()
+    }
+    if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'reactions' && p[5]) {
+      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      const emoji = decodeURIComponent(p[5]), mid = p[3]
+      if (req.method === 'PUT') {
+        await db.from('st_reactions').upsert({ message_id: mid, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji' })
+      } else if (req.method === 'DELETE') {
+        await db.from('st_reactions').delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
+      } else return err('NotFound', 404)
+      const { data: all } = await db.from('st_reactions').select('emoji,user_id').eq('message_id', mid)
+      const grouped: any = {}
+      for (const r of all ?? []) { grouped[(r as any).emoji] ??= []; grouped[(r as any).emoji].push((r as any).user_id) }
+      await db.from('st_messages').update({ reactions: grouped }).eq('id', mid)
+      return empty()
+    }
+    if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'pin') {
+      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      if (req.method === 'POST') {
+        await db.from('st_pins').upsert({ channel_id: p[1], message_id: p[3], pinned_by: me.id }, { onConflict: 'channel_id,message_id' })
+        await db.from('st_messages').update({ pinned: true }).eq('id', p[3])
+        return empty()
+      }
+      if (req.method === 'DELETE') {
+        await db.from('st_pins').delete().eq('channel_id', p[1]).eq('message_id', p[3])
+        await db.from('st_messages').update({ pinned: false }).eq('id', p[3])
+        return empty()
+      }
+    }
+    if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'invites') {
+      const c = await canReadChannel(me.id, p[1])
+      if (!c || !c.server_id) return err('NotFound', 404)
+      if (!await canManageServer(me.id, c.server_id, 1n << 25n)) return err('MissingPermission', 403)
+      return json(await makeInvite(c.server_id, c.id, me.id))
+    }
+    if (req.method === 'DELETE' && p[0] === 'channels' && p.length === 2) {
+      const c = await canReadChannel(me.id, p[1])
+      if (!c) return err('NotFound', 404)
+      if (c.server_id) {
+        if (c.owner_id !== me.id && !await canManageServer(me.id, c.server_id, 1n << 0n)) return err('MissingPermission', 403)
+        await db.from('st_channels').delete().eq('id', p[1])
+      } else {
+        const { error } = await db.from('st_channel_recipients')
+          .delete().eq('channel_id', p[1]).eq('user_id', me.id)
+        if (error) return err('InternalError', 500)
+
+        if (c.channel_type === 'Group') {
+          const remaining = await recipients(p[1])
+          if (remaining.length === 0) {
+            await db.from('st_channels').update({ active: false }).eq('id', p[1])
+          } else if (c.owner_id === me.id) {
+            await db.from('st_channels')
+              .update({ owner_id: remaining[0], active: true }).eq('id', p[1])
+          } else {
+            await db.from('st_channels').update({ active: true }).eq('id', p[1])
+          }
+        } else {
+          await db.from('st_channels').update({ active: false }).eq('id', p[1])
+        }
+      }
+      return empty()
+    }
+    if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'search') {
+      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      const b = await bodyJson(req), limit = Math.max(1, Math.min(Number(b.limit) || 50, 100))
+      let q = db.from('st_messages').select('*').eq('channel_id', p[1]).order('id', { ascending: b.sort === 'Oldest' }).limit(limit)
+      if (b.query) q = q.ilike('content', '%' + String(b.query).slice(0, 64) + '%')
+      if (b.pinned === true) q = q.eq('pinned', true)
+      if (b.before) q = q.lt('id', b.before)
+      if (b.after) q = q.gt('id', b.after)
+      const { data } = await q, rows = data ?? [], messages = rows.map(messageObject)
+      if (b.include_users !== true) return json(messages)
+      const ids = [...new Set(rows.map((m: any) => m.author_id))]
+      const { data: users } = ids.length ? await db.from('st_users').select('*').in('id', ids) : { data: [] }
+      return json({ messages, users: await userObjects(users ?? [], me.id), members: [] })
     }
 
     // Invite management and joining.
