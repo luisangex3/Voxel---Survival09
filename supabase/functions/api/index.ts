@@ -35,7 +35,7 @@ async function session(token: string | null) {
   const { data } = await db.from('st_sessions').select('auth_id,id,last_active_at').eq('token_hash', tokenHash).maybeSingle()
   if (data) {
     const lastActive = data.last_active_at ? new Date(data.last_active_at).getTime() : 0
-    if (!lastActive || Date.now() - lastActive > 60_000) {
+    if (!lastActive || Date.now() - lastActive > 30_000) {
       await db.from('st_sessions').update({ last_active_at: new Date().toISOString() }).eq('token_hash', tokenHash)
     }
   }
@@ -55,6 +55,10 @@ async function userObject(u: any, viewerId?: string) {
   const prof = u.profile && typeof u.profile === 'object'
     ? { ...u.profile, background: typeof u.profile.background === 'string' ? resource(u.profile.background, 'backgrounds') : u.profile.background }
     : null
+  const { data: activeSession } = u.auth_id
+    ? await db.from('st_sessions').select('id').eq('auth_id', u.auth_id)
+      .gte('last_active_at', new Date(Date.now() - 90_000).toISOString()).limit(1).maybeSingle()
+    : { data: null }
   return {
     _id: u.id, username: u.username, discriminator: u.discriminator,
     display_name: u.display_name, pronouns: u.pronouns,
@@ -62,7 +66,7 @@ async function userObject(u: any, viewerId?: string) {
     relations: (relations ?? []).map((r: any) => ({ _id: r.target_user_id, status: r.status })),
     badges: u.badges ?? 0, status: u.status ?? null, profile: prof,
     flags: u.flags ?? 0, privileged: u.privileged ?? false,
-    bot: u.bot ?? null, relationship, online: true,
+    bot: u.bot ?? null, relationship, online: !!activeSession,
   }
 }
 async function publishRelationshipEvent(recipientId: string, changedUserId: string, status: string) {
@@ -99,6 +103,15 @@ async function userObjects(users: any[], viewerId?: string) {
   // Ready can contain many members. Fetch relationship rows in batches instead
   // of issuing two extra queries for every user in the list.
   const ids = rows.map((u: any) => u.id).filter((id: unknown): id is string => typeof id === 'string')
+  const authIds = [...new Set(rows.map((u: any) => u.auth_id).filter((id: unknown): id is string => typeof id === 'string'))]
+  const onlineAuthIds = new Set<string>()
+  for (let i = 0; i < authIds.length; i += 250) {
+    const { data: activeSessions, error: presenceError } = await db.from('st_sessions')
+      .select('auth_id').in('auth_id', authIds.slice(i, i + 250))
+      .gte('last_active_at', new Date(Date.now() - 90_000).toISOString())
+    if (presenceError) console.error('Ready presence lookup failed', presenceError)
+    for (const active of activeSessions ?? []) onlineAuthIds.add(String((active as any).auth_id))
+  }
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += 250) chunks.push(ids.slice(i, i + 250))
   const relationResults = await Promise.all(chunks.map(chunk =>
@@ -133,10 +146,56 @@ async function userObjects(users: any[], viewerId?: string) {
       relations: relationsByUser.get(u.id) ?? [],
       badges: u.badges ?? 0, status: u.status ?? null, profile: prof,
       flags: u.flags ?? 0, privileged: u.privileged ?? false,
-      bot: u.bot ?? null, relationship, online: true,
+      bot: u.bot ?? null, relationship, online: onlineAuthIds.has(u.auth_id),
     }
   })
 }
+async function publishServerMemberEvent(eventType: 'ServerMemberJoin' | 'ServerMemberLeave', serverId: string, userId: string) {
+  const { error } = await db.from('st_events').insert({
+    event_type: eventType,
+    server_id: serverId,
+    payload: { type: eventType, id: serverId, user: userId },
+  })
+  if (error) console.error('Server member realtime event insert failed', eventType, error)
+}
+
+async function publishMemberSystemMessage(
+  serverId: string,
+  eventType: 'user_joined' | 'user_left' | 'user_kicked' | 'user_banned',
+  targetUserId: string,
+  actorId: string,
+) {
+  const { data: server, error: serverError } = await db.from('st_servers')
+    .select('system_messages').eq('id', serverId).maybeSingle()
+  if (serverError || !server) {
+    if (serverError) console.error('System message server lookup failed', serverError)
+    return
+  }
+  const config = server.system_messages ?? {}
+  // Older servers may only have user_joined configured. Reuse that channel
+  // for newly supported kick/ban notices unless the event was explicitly disabled.
+  const hasExplicitChannel = Object.prototype.hasOwnProperty.call(config, eventType)
+  const channelId = hasExplicitChannel ? config[eventType] : config.user_joined
+  if (typeof channelId !== 'string' || !channelId) return
+
+  const { data: channel, error: channelError } = await db.from('st_channels')
+    .select('id').eq('id', channelId).eq('server_id', serverId)
+    .eq('channel_type', 'TextChannel').maybeSingle()
+  if (channelError || !channel) {
+    if (channelError) console.error('System message channel lookup failed', channelError)
+    return
+  }
+
+  const { error } = await db.from('st_messages').insert({
+    id: ulid(),
+    channel_id: channelId,
+    author_id: actorId,
+    system: { type: eventType, id: targetUserId },
+    mentions: [targetUserId],
+  })
+  if (error) console.error('Member system message insert failed', eventType, error)
+}
+
 function channelObject(c: any, recipients?: string[]) {
   return {
     _id: c.id, channel_type: c.channel_type,
@@ -838,6 +897,8 @@ function socket(req: Request) {
   const { socket: ws, response } = Deno.upgradeWebSocket(req, { idleTimeout: 0 })
   const send = (data: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(data))
   let timer: number | undefined, busy = false, userId: string | null = null, lastEventId = 0
+  let activeSession: { authId: string; sessionId: string; tokenHash: string } | null = null
+  let lastPresenceHeartbeat = 0
   let resolveClosed!: () => void
   const closed = new Promise<void>((resolve) => { resolveClosed = resolve })
   // @ts-ignore Supabase Edge Runtime keeps the worker alive while this socket is open.
@@ -878,6 +939,10 @@ function socket(req: Request) {
           send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
         } else if (event.event_type === 'PollUpdate') {
           send({ type: 'PollUpdate', ...payload })
+        } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
+          send({ type: event.event_type, id: payload.id, user: payload.user })
+        } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
+          send({ type: event.event_type, id: payload.id, user: payload.user })
         }
       }
     } catch (e) {
@@ -902,7 +967,19 @@ function socket(req: Request) {
   ws.onmessage = async (event) => {
     try {
       const frame = JSON.parse(event.data)
-      if (frame.type === 'Ping') return send({ type: 'Pong', data: frame.data })
+      if (frame.type === 'Ping') {
+        send({ type: 'Pong', data: frame.data })
+        if (activeSession && Date.now() - lastPresenceHeartbeat >= 25_000) {
+          lastPresenceHeartbeat = Date.now()
+          const touchedAt = new Date(lastPresenceHeartbeat).toISOString()
+          void (async () => {
+            const { error } = await db.from('st_sessions')
+              .update({ last_active_at: touchedAt }).eq('id', activeSession!.sessionId)
+            if (error) console.error('Presence heartbeat update failed', error)
+          })()
+        }
+        return
+      }
       if (frame.type === 'BeginTyping' || frame.type === 'EndTyping') {
         if (!userId) return
         const channelId = String(frame.channel ?? '')
@@ -919,6 +996,7 @@ function socket(req: Request) {
       }
       if (frame.type !== 'Authenticate') return
       const auth = await session(frame.token)
+      activeSession = auth
       const me = auth && await profile(auth.authId)
       if (!me) {
         send({ type: 'Error', error: 'InvalidSession' })
@@ -1489,13 +1567,39 @@ Deno.serve(async (req: Request) => {
       const serverId = p[1]
       if (!await membership(me.id, serverId)) return err('NotFound', 404)
       if (req.method === 'GET') {
-        let q = db.from('st_members').select('*').eq('server_id', serverId).limit(1000)
-        if (p[3]) q = q.eq('user_id', p[3])
-        const { data: rows } = await q
-        if (p[3]) return rows?.[0] ? json(memberObject(rows[0])) : err('NotFound', 404)
-        const ids = (rows ?? []).map((x: any) => x.user_id)
-        const { data: users } = ids.length ? await db.from('st_users').select('*').in('id', ids) : { data: [] }
-        return json({ members: (rows ?? []).map(memberObject), users: await userObjects(users ?? [], me.id) })
+        if (p[3]) {
+          const { data: row, error } = await db.from('st_members').select('*')
+            .eq('server_id', serverId).eq('user_id', p[3]).maybeSingle()
+          if (error) return err('InternalError', 500)
+          return row ? json(memberObject(row)) : err('NotFound', 404)
+        }
+        // PostgREST caps each response page. Load deterministic 1,000-row pages
+        // so the Android member cache and @ autocomplete do not stop at 1,000.
+        const rows: any[] = []
+        for (let offset = 0; ; offset += 1000) {
+          const { data: page, error } = await db.from('st_members').select('*')
+            .eq('server_id', serverId)
+            .order('joined_at', { ascending: true })
+            .order('user_id', { ascending: true })
+            .range(offset, offset + 999)
+          if (error) {
+            console.error('Server member page query failed', serverId, offset, error)
+            return err('InternalError', 500)
+          }
+          rows.push(...(page ?? []))
+          if ((page ?? []).length < 1000) break
+        }
+        const ids = [...new Set(rows.map((x: any) => String(x.user_id)))]
+        const users: any[] = []
+        for (let i = 0; i < ids.length; i += 250) {
+          const { data: userPage, error } = await db.from('st_users').select('*').in('id', ids.slice(i, i + 250))
+          if (error) {
+            console.error('Server member user lookup failed', serverId, i, error)
+            return err('InternalError', 500)
+          }
+          users.push(...(userPage ?? []))
+        }
+        return json({ members: rows.map(memberObject), users: await userObjects(users, me.id) })
       }
       if (req.method === 'PATCH' && p[3]) {
         const b = await bodyJson(req), update: any = {}, remove = b.remove ?? []
@@ -1520,7 +1624,13 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && p[0] === 'servers' && p[2] === 'members' && p[3]) return err('NotFound', 404)
     if (req.method === 'DELETE' && p[0] === 'servers' && p[2] === 'members' && p[3]) {
       if (!await canManageServer(me.id, p[1], 1n << 6n)) return err('MissingPermission', 403)
-      await db.from('st_members').delete().eq('server_id', p[1]).eq('user_id', p[3])
+      const { data: removed, error } = await db.from('st_members').delete()
+        .eq('server_id', p[1]).eq('user_id', p[3]).select('user_id').maybeSingle()
+      if (error) return err('InternalError', 500)
+      if (removed) {
+        await publishServerMemberEvent('ServerMemberLeave', p[1], p[3])
+        await publishMemberSystemMessage(p[1], 'user_kicked', p[3], me.id)
+      }
       return empty()
     }
     if (p[0] === 'servers' && p[2] === 'bans') {
@@ -1537,7 +1647,13 @@ Deno.serve(async (req: Request) => {
         if (!await canManageServer(me.id, serverId, 1n << 7n)) return err('MissingPermission', 403)
         const b = await bodyJson(req)
         await db.from('st_bans').upsert({ server_id: serverId, user_id: p[3], moderator_id: me.id, reason: b.reason ?? null }, { onConflict: 'server_id,user_id' })
-        await db.from('st_members').delete().eq('server_id', serverId).eq('user_id', p[3])
+        const { data: removed, error } = await db.from('st_members').delete()
+          .eq('server_id', serverId).eq('user_id', p[3]).select('user_id').maybeSingle()
+        if (error) return err('InternalError', 500)
+        if (removed) {
+          await publishServerMemberEvent('ServerMemberLeave', serverId, p[3])
+          await publishMemberSystemMessage(serverId, 'user_banned', p[3], me.id)
+        }
         return empty()
       }
       if (req.method === 'DELETE' && p[3]) {
@@ -1602,8 +1718,18 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'DELETE' && p[0] === 'servers' && p.length === 2) {
       const id = p[1], { data: s } = await db.from('st_servers').select('owner_id').eq('id', id).maybeSingle()
       if (!s) return err('NotFound', 404)
-      if (s.owner_id === me.id) await db.from('st_servers').delete().eq('id', id)
-      else await db.from('st_members').delete().eq('server_id', id).eq('user_id', me.id)
+      if (s.owner_id === me.id) {
+        await db.from('st_servers').delete().eq('id', id)
+      } else {
+        const leaveSilently = url.searchParams.get('leave_silently') === 'true'
+        const { data: removed, error } = await db.from('st_members').delete()
+          .eq('server_id', id).eq('user_id', me.id).select('user_id').maybeSingle()
+        if (error) return err('InternalError', 500)
+        if (removed) {
+          await publishServerMemberEvent('ServerMemberLeave', id, me.id)
+          if (!leaveSilently) await publishMemberSystemMessage(id, 'user_left', me.id, me.id)
+        }
+      }
       return empty()
     }
     if (req.method === 'POST' && p[0] === 'servers' && p[2] === 'channels') {
@@ -2125,8 +2251,23 @@ Deno.serve(async (req: Request) => {
       const serverId = invite.server_id
       const { data: banned } = await db.from('st_bans').select('user_id').eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
       if (banned) return err('Banned', 403)
-      await db.from('st_members').upsert({ server_id: serverId, user_id: me.id }, { onConflict: 'server_id,user_id', ignoreDuplicates: true })
-      await db.from('st_invites').update({ uses: (await db.from('st_invites').select('uses').eq('code', p[1]).single()).data?.uses + 1 }).eq('code', p[1])
+      const { data: existingMember, error: existingMemberError } = await db.from('st_members')
+        .select('user_id').eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+      if (existingMemberError) return err('InternalError', 500)
+      let justJoined = false
+      if (!existingMember) {
+        const { data: insertedMember, error: insertMemberError } = await db.from('st_members')
+          .upsert({ server_id: serverId, user_id: me.id }, { onConflict: 'server_id,user_id', ignoreDuplicates: true })
+          .select('user_id').maybeSingle()
+        if (insertMemberError) return err('InternalError', 500)
+        justJoined = !!insertedMember
+      }
+      if (justJoined) {
+        await publishServerMemberEvent('ServerMemberJoin', serverId, me.id)
+        await publishMemberSystemMessage(serverId, 'user_joined', me.id, me.id)
+        const { data: inviteUse } = await db.from('st_invites').select('uses').eq('code', p[1]).single()
+        if (inviteUse) await db.from('st_invites').update({ uses: Number(inviteUse.uses ?? 0) + 1 }).eq('code', p[1])
+      }
       const [{ data: s }, { data: cs }, { data: joinedMember }] = await Promise.all([
         db.from('st_servers').select('*').eq('id', serverId).single(),
         db.from('st_channels').select('*').eq('server_id', serverId),
