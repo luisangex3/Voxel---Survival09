@@ -796,6 +796,8 @@ function socket(req: Request) {
           send({ type: 'MessageUpdate', id: _id, channel, data })
         } else if (event.event_type === 'MessageDelete') {
           send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
+        } else if (event.event_type === 'PollUpdate') {
+          send({ type: 'PollUpdate', ...payload })
         }
       }
     } catch (e) {
