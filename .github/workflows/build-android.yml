@@ -63,6 +63,8 @@ jobs:
           PY
           python3 -m py_compile .github/overlay/apply-runtime-fixes.py
           python3 .github/overlay/apply-runtime-fixes.py
+          python3 -m py_compile .github/overlay/apply-composer-notifications.py
+          python3 .github/overlay/apply-composer-notifications.py
           python3 -m py_compile .github/overlay/apply-community-discovery.py
           python3 .github/overlay/apply-community-discovery.py
           if [ -f google-services.json ]; then
