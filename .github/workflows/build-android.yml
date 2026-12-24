@@ -69,6 +69,8 @@ jobs:
           python3 .github/overlay/apply-community-discovery.py
           python3 -m py_compile .github/overlay/apply-invite-performance.py
           python3 .github/overlay/apply-invite-performance.py
+          python3 -m py_compile .github/overlay/apply-extra-performance.py
+          python3 .github/overlay/apply-extra-performance.py
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
