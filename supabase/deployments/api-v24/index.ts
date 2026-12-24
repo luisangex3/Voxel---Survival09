@@ -297,26 +297,15 @@ function memberObject(m: any) {
     timeout: m.timeout_until ?? undefined,
   }
 }
-async function pollView(pollId: string, viewerId: string) {
-  const { data: poll, error: pollError } = await db.from('st_polls')
-    .select('*').eq('id', pollId).maybeSingle()
-  if (pollError || !poll) return null
-
-  const [{ data: options, error: optionError }, { data: votes, error: voteError }] = await Promise.all([
-    db.from('st_poll_options').select('*').eq('poll_id', pollId).order('position', { ascending: true }),
-    db.from('st_poll_votes').select('option_id,user_id').eq('poll_id', pollId),
-  ])
-  if (optionError || voteError) throw optionError ?? voteError
-
-  const rows = votes ?? []
+function pollViewFromRows(poll: any, options: any[], votes: any[], viewerId: string) {
   const counts = new Map<string, number>()
   const myVotes = new Set<string>()
   const voters = new Set<string>()
-  for (const vote of rows) {
-    const optionId = String((vote as any).option_id)
+  for (const vote of votes ?? []) {
+    const optionId = String(vote.option_id)
     counts.set(optionId, (counts.get(optionId) ?? 0) + 1)
-    voters.add(String((vote as any).user_id))
-    if ((vote as any).user_id === viewerId) myVotes.add(optionId)
+    voters.add(String(vote.user_id))
+    if (vote.user_id === viewerId) myVotes.add(optionId)
   }
 
   const expired = poll.expires_at ? new Date(poll.expires_at).getTime() <= Date.now() : false
@@ -340,28 +329,95 @@ async function pollView(pollId: string, viewerId: string) {
   }
 }
 
+async function pollView(pollId: string, viewerId: string) {
+  const { data: poll, error: pollError } = await db.from('st_polls')
+    .select('*').eq('id', pollId).maybeSingle()
+  if (pollError || !poll) return null
+
+  const [{ data: options, error: optionError }, { data: votes, error: voteError }] = await Promise.all([
+    db.from('st_poll_options').select('*').eq('poll_id', pollId).order('position', { ascending: true }),
+    db.from('st_poll_votes').select('option_id,user_id').eq('poll_id', pollId),
+  ])
+  if (optionError || voteError) throw optionError ?? voteError
+
+  return pollViewFromRows(poll, options ?? [], votes ?? [], viewerId)
+}
+
 async function hydrateMessagePolls(rows: any[], viewerId: string) {
   const messages = (rows ?? []).map(messageObject)
   const messageIds = (rows ?? []).map((row: any) => row.id).filter(Boolean)
   if (!messageIds.length) return messages
 
-  const { data: polls, error } = await db.from('st_polls')
-    .select('id,message_id').in('message_id', messageIds)
-  if (error || !polls?.length) return messages
+  const { data: polls, error: pollError } = await db.from('st_polls')
+    .select('*').in('message_id', messageIds)
+  if (pollError || !polls?.length) return messages
 
-  const pollByMessage = new Map<string, string>(polls.map((poll: any) => [poll.message_id, poll.id]))
-  return await Promise.all(messages.map(async (message: any) => {
-    const pollId = pollByMessage.get(message._id)
-    if (!pollId) return message
-    const poll = await pollView(pollId, viewerId)
+  const pollIds = polls.map((poll: any) => poll.id)
+  const votesPromise = (async () => {
+    const allVotes: any[] = []
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await db.from('st_poll_votes')
+        .select('poll_id,option_id,user_id')
+        .in('poll_id', pollIds)
+        .order('poll_id', { ascending: true })
+        .order('option_id', { ascending: true })
+        .order('user_id', { ascending: true })
+        .range(offset, offset + 999)
+      if (error) throw error
+      const page = data ?? []
+      allVotes.push(...page)
+      if (page.length < 1000) break
+    }
+    return allVotes
+  })()
+  const [
+    { data: options, error: optionError },
+    allVotes,
+  ] = await Promise.all([
+    db.from('st_poll_options').select('*').in('poll_id', pollIds).order('position', { ascending: true }),
+    votesPromise,
+  ])
+  if (optionError) throw optionError
+
+  const optionsByPoll = new Map<string, any[]>()
+  for (const option of options ?? []) {
+    const list = optionsByPoll.get(option.poll_id) ?? []
+    list.push(option)
+    optionsByPoll.set(option.poll_id, list)
+  }
+  const votesByPoll = new Map<string, any[]>()
+  for (const vote of votes ?? []) {
+    const list = votesByPoll.get(vote.poll_id) ?? []
+    list.push(vote)
+    votesByPoll.set(vote.poll_id, list)
+  }
+
+  const pollByMessage = new Map<string, any>(polls.map((poll: any) => [poll.message_id, poll]))
+  const viewsByPoll = new Map<string, any>()
+  for (const poll of polls) {
+    viewsByPoll.set(
+      poll.id,
+      pollViewFromRows(
+        poll,
+        optionsByPoll.get(poll.id) ?? [],
+        votesByPoll.get(poll.id) ?? [],
+        viewerId,
+      ),
+    )
+  }
+
+  return messages.map((message: any) => {
+    const poll = pollByMessage.get(message._id)
     if (!poll) return message
+    const pollView = viewsByPoll.get(poll.id)
+    if (!pollView) return message
     const embeds = Array.isArray(message.embeds) ? [...message.embeds] : []
-    const index = embeds.findIndex((embed: any) => embed?.type === 'poll' || embed?.poll?.id === pollId)
-    const pollEmbed = { type: 'poll', poll }
+    const index = embeds.findIndex((embed: any) => embed?.type === 'poll' || embed?.poll?.id === poll.id)
+    const pollEmbed = { type: 'poll', poll: pollView }
     if (index >= 0) embeds[index] = pollEmbed
     else embeds.push(pollEmbed)
     return { ...message, embeds }
-  }))
+  })
 }
 
 async function publishPollUpdate(channelId: string, pollId: string, viewerId: string) {

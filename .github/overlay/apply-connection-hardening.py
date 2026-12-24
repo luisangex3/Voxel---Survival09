@@ -61,25 +61,73 @@ replace_once(
 
 replace_once(
     api,
+    "import kotlinx.coroutines.coroutineScope\n",
+    "import kotlinx.coroutines.coroutineScope\n"
+    "import kotlinx.coroutines.supervisorScope\n",
+    "supervise websocket connection job failures",
+)
+
+replace_once(
+    api,
     """    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun connectOnce(token: String) = coroutineScope {
 """,
     """    @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun connectOnce(token: String): Boolean = coroutineScope {
+    private suspend fun connectOnce(token: String): Boolean = supervisorScope {
 """,
     "return connection stability",
 )
 replace_once(
     api,
+    """        val connection = async(realtimeContext) {
+            RealtimeSocket.connect(token) {
+                connectionReady.complete(Unit)
+            }
+        }
+
+        try {
+""",
+    """        val connection = async(realtimeContext) {
+            RealtimeSocket.connect(token) {
+                connectionReady.complete(Unit)
+            }
+        }
+        connection.invokeOnCompletion { cause ->
+            if (!connectionReady.isCompleted) {
+                connectionReady.completeExceptionally(
+                    cause ?: IllegalStateException("WebSocket ended before authentication.")
+                )
+            }
+        }
+
+        try {
+""",
+    "fail quickly when websocket ends before authentication",
+)
+
+replace_once(
+    api,
     """            connection.await()
         } finally {
             connection.cancelAndJoin()
+        }
 """,
     """            val connectedAt = TimeSource.Monotonic.markNow()
-            connection.await()
-            connectedAt.elapsedNow() >= 30.seconds
+            try {
+                connection.await()
+                connectedAt.elapsedNow() >= 30.seconds
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val wasStable = connectedAt.elapsedNow() >= 30.seconds
+                if (wasStable) {
+                    Logger.d { "WebSocket disconnected after stable uptime: ${e.message}" }
+                }
+                if (wasStable) true else throw e
+            }
         } finally {
             connection.cancelAndJoin()
+        }
 """,
     "measure websocket uptime before reset",
 )

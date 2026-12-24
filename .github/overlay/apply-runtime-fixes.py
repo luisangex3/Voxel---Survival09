@@ -1245,6 +1245,82 @@ replace_once(avatar_file,
     'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}",',
     'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}?width=144&height=144&quality=76&resize=cover",')
 
+replace_once(
+    avatar_file,
+    """        } else {
+            RemoteImage(
+                url = "$STOAT_BASE/users/${userId.ifBlank { "0".repeat(26) }}/default_avatar",
+                description = stringResource(Res.string.avatar_alt, username),
+                allowAnimation = allowAnimation,
+                modifier = Modifier
+                    .clip(shape)
+                    .size(size)
+                    .then(
+                        if (presence != null) {
+                            Modifier.bottomEndCircleCutout(presenceSize)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (onLongClick != null || onClick != null) {
+                            Modifier
+                                .combinedClickable(
+                                    onClick = { onClick?.invoke() },
+                                    onLongClick = { onLongClick?.invoke() }
+                                )
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+        }
+""",
+    """        } else {
+            val avatarBackground = when ((userId.hashCode() and 0x7fffffff) % 6) {
+                0 -> Color(0xFF6558D3)
+                1 -> Color(0xFF386C9E)
+                2 -> Color(0xFF23856F)
+                3 -> Color(0xFFB26A3C)
+                4 -> Color(0xFF9A548B)
+                else -> Color(0xFF596F95)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .size(size)
+                    .background(avatarBackground)
+                    .then(
+                        if (presence != null) {
+                            Modifier.bottomEndCircleCutout(presenceSize)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (onLongClick != null || onClick != null) {
+                            Modifier
+                                .combinedClickable(
+                                    onClick = { onClick?.invoke() },
+                                    onLongClick = { onLongClick?.invoke() }
+                                )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = username.firstOrNull()?.uppercase() ?: "?",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+""",
+    "generate local fallback avatars instead of unauthenticated default avatar requests",
+)
+
 print("Duper Performance 2.0 local cache, optimistic messaging, thumbnails and incremental sync applied.")
 
 
