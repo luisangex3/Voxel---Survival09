@@ -1,4 +1,5 @@
 name: Build Duper Android APK
+# The runtime overlay applies the Duper app branding and lightweight game activity.
 
 on:
   push:
