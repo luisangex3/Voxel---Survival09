@@ -51,7 +51,7 @@ def add_import(relative_path: str, package_line: str, import_line: str) -> None:
     # imports together and made Kotlin parse later imports as declarations.
     lines = source.splitlines(keepends=True)
     package_index = next(
-        (i for i, line in enumerate(lines) if line.rstrip("\\r\\n") == package_line.rstrip("\\r\\n")),
+        (i for i, line in enumerate(lines) if line.rstrip("\r\n") == package_line.rstrip("\r\n")),
         None,
     )
     if package_index is None:
@@ -63,7 +63,7 @@ def add_import(relative_path: str, package_line: str, import_line: str) -> None:
     while insert_at < len(lines) and lines[insert_at].lstrip().startswith("import "):
         insert_at += 1
 
-    newline = "\\r\\n" if any(line.endswith("\\r\\n") for line in lines) else "\\n"
+    newline = "\r\n" if any(line.endswith("\r\n") for line in lines) else "\\n"
     lines.insert(insert_at, import_line + newline)
     write(relative_path, "".join(lines))
 
