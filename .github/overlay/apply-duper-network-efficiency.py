@@ -59,21 +59,23 @@ new_mark = """    suspend fun markAsRead(channelId: String, messageId: String, s
         }
         if (sync) {
             ackMutex.withLock {
+                // Acknowledge only after the scroll/read burst has settled.
+                // Restarting the timer collapses dozens of adjacent message
+                // callbacks into one write containing the newest message ID.
                 pendingAcks[channelId] = messageId
-                if (ackJobs[channelId]?.isActive != true) {
-                    ackJobs[channelId] = ackScope.launch {
-                        delay(180)
-                        val latestMessageId = ackMutex.withLock {
-                            val latest = pendingAcks.remove(channelId)
-                            ackJobs.remove(channelId)
-                            latest
-                        }
-                        if (latestMessageId != null) {
-                            runCatching { ackChannel(channelId, latestMessageId) }
-                                .onFailure { error ->
-                                    Logger.e(error) { "Failed to acknowledge latest read position for $channelId" }
-                                }
-                        }
+                ackJobs[channelId]?.cancel()
+                ackJobs[channelId] = ackScope.launch {
+                    delay(250)
+                    val latestMessageId = ackMutex.withLock {
+                        val latest = pendingAcks.remove(channelId)
+                        ackJobs.remove(channelId)
+                        latest
+                    }
+                    if (latestMessageId != null) {
+                        runCatching { ackChannel(channelId, latestMessageId) }
+                            .onFailure { error ->
+                                Logger.e(error) { "Failed to acknowledge latest read position for $channelId" }
+                            }
                     }
                 }
             }
