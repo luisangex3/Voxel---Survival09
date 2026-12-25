@@ -1662,7 +1662,7 @@ if "private suspend fun fetchGazetteChangelog" not in gazette_source:
     if changelog_functions_start < 0:
         raise SystemExit("Could not locate Gazette changelog functions.")
 
-    changelog_functions = """private val DUPER_OFFLINE_CHANGELOG = GazetteChangelog(
+    changelog_functions = r'''private val DUPER_OFFLINE_CHANGELOG = GazetteChangelog(
     id = "duper-local-2026-12",
     title = "Novedades de Duper",
     markdownContent = """
@@ -1722,7 +1722,7 @@ suspend fun getChangelogById(id: String): GazetteChangelog {
     val requestedId = if (id == DUPER_OFFLINE_CHANGELOG.id) "latest" else id
     return fetchGazetteChangelog(requestedId) ?: DUPER_OFFLINE_CHANGELOG
 }
-"""
+'''
     gazette_source = gazette_source[:changelog_functions_start] + changelog_functions
     gazette_path.write_text(gazette_source, encoding="utf-8")
 else:
