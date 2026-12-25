@@ -693,26 +693,6 @@ replace_block(
 # the entire notification.
 # ---------------------------------------------------------------------------
 handler_file = "app/src/main/java/chat/stoat/c2dm/HandlerService.kt"
-replace_once(
-    handler_file,
-    """        val image = data["image"] ?: run {
-            Logger.withTag("HandlerService").w { "No image in message, abort" }
-            return
-        }
-""",
-    """        val image = data["image"]?.takeIf { it.isNotBlank() }
-""",
-    "make notification avatar optional",
-)
-replace_once(
-    handler_file,
-    """        val authorBitmap = runCatching { loadBitmap(image) }.getOrElse { generateLetterBitmap(authorName) }
-""",
-    """        val authorBitmap = image
-            ?.let { imageUrl -> runCatching { loadBitmap(imageUrl) }.getOrNull() }
-            ?: generateLetterBitmap(authorName)
-""",
-    "fallback to sender initials when avatar is unavailable",
-)
+# Push avatar fallback is already implemented by apply-composer-notifications.py.
 
 print("Duper chat polish applied: shorter swipe reply, lighter row measurement, inline image previews, role-name popups, Discord-style polls, and notification avatar fallback.")

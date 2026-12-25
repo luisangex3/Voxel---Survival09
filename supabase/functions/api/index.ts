@@ -480,11 +480,17 @@ async function hydrateMessagePolls(rows: any[], viewerId: string) {
     }
   }
 
-  const messageIds = (rows ?? []).map((row: any) => row.id).filter(Boolean)
-  if (!messageIds.length) return messages
+  // Most message pages contain no polls. Avoid a round-trip to st_polls
+  // unless a stored message actually carries the poll embed marker.
+  const pollMessageIds = (rows ?? [])
+    .filter((row: any) => Array.isArray(row.embeds) &&
+      row.embeds.some((embed: any) => embed?.type === 'poll' || typeof embed?.poll?.id === 'string'))
+    .map((row: any) => row.id)
+    .filter(Boolean)
+  if (!pollMessageIds.length) return messages
 
   const { data: polls, error: pollError } = await db.from('st_polls')
-    .select('*').in('message_id', messageIds)
+    .select('*').in('message_id', pollMessageIds)
   if (pollError || !polls?.length) return messages
 
   const pollIds = polls.map((poll: any) => poll.id)
@@ -642,12 +648,18 @@ function filterChannelsVisibleToMember(userId: string, server: any, member: any,
   })
 }
 async function getChannelAccess(userId: string, channelId: string): Promise<{ channel: any; permissions: bigint } | null> {
-  const { data: c } = await db.from('st_channels').select('*').eq('id', channelId).maybeSingle()
+  // Load the DM recipient relation with the channel itself. This avoids a
+  // second sequential PostgREST request each time someone opens or pages a DM.
+  const { data: c } = await db.from('st_channels')
+    .select('*,st_channel_recipients(user_id)')
+    .eq('id', channelId)
+    .maybeSingle()
   if (!c) return null
   if (!c.server_id) {
-    const { data: recipient } = await db.from('st_channel_recipients')
-      .select('user_id').eq('channel_id', channelId).eq('user_id', userId).maybeSingle()
-    return recipient ? { channel: c, permissions: (1n << 63n) - 1n } : null
+    const isRecipient = (c.st_channel_recipients ?? []).some(
+      (recipient: any) => recipient.user_id === userId
+    )
+    return isRecipient ? { channel: c, permissions: (1n << 63n) - 1n } : null
   }
 
   // Fetch the server and membership together. This replaces a separate
