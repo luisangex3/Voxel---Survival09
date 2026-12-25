@@ -1305,3 +1305,250 @@ replace_once(
     "import kotlin.time.Duration.Companion.seconds\n"
     "import kotlin.time.Duration.Companion.milliseconds\n",
 )
+
+
+# Add a small, on-demand game-activity client and a profile card. The Android
+# app never runs a background polling service; it reads activity only when a
+# profile is opened. Games can use the same authenticated API contract later.
+game_activity_api_file = ROOT / "core/api/src/commonMain/kotlin/chat/stoat/api/routes/user/GameActivity.kt"
+game_activity_api_source = """package chat.stoat.api.routes.user
+
+import chat.stoat.api.StoatAPIError
+import chat.stoat.api.StoatHttp
+import chat.stoat.api.StoatJson
+import chat.stoat.api.api
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class GameActivity(
+    @SerialName("user_id") val userId: String,
+    @SerialName("game_name") val gameName: String,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("last_seen_at") val lastSeenAt: String,
+)
+
+@Serializable
+private data class GameActivityResponse(
+    val activity: GameActivity? = null,
+)
+
+@Serializable
+private data class PublishGameActivityRequest(
+    @SerialName("game_name") val gameName: String,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("started_at") val startedAtEpochMillis: Long,
+)
+
+private fun gameActivityRequestError(body: String, status: Int): Nothing {
+    val apiError = runCatching {
+        StoatJson.decodeFromString(StoatAPIError.serializer(), body)
+    }.getOrNull()
+    throw IllegalStateException(
+        apiError?.type ?: ("Game activity request failed (HTTP " + status + ").")
+    )
+}
+
+/** Reads one user's currently-valid activity. The API returns null for stale or hidden activity. */
+suspend fun fetchGameActivity(userId: String): GameActivity? {
+    if (userId.isBlank()) return null
+    val response = StoatHttp.get(("/game-activity/" + userId).api())
+    if (response.status.value == 404) return null
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+    return StoatJson.decodeFromString(GameActivityResponse.serializer(), body).activity
+}
+
+/**
+ * Publishes or refreshes the signed-in user's activity.
+ * Reuse the original startedAtEpochMillis for every heartbeat so the timer remains stable.
+ */
+suspend fun publishGameActivity(
+    gameName: String,
+    packageName: String,
+    startedAtEpochMillis: Long,
+) {
+    val response = StoatHttp.post("/game-activity".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(
+            PublishGameActivityRequest(
+                gameName = gameName,
+                packageName = packageName,
+                startedAtEpochMillis = startedAtEpochMillis,
+            )
+        )
+    }
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+}
+
+/** Clears the signed-in user's activity when the game session ends cleanly. */
+suspend fun clearGameActivity() {
+    val response = StoatHttp.delete("/game-activity".api())
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+}
+"""
+if game_activity_api_file.exists():
+    if game_activity_api_file.read_text(encoding="utf-8") != game_activity_api_source:
+        raise SystemExit("Game activity API file already exists with different content.")
+else:
+    game_activity_api_file.write_text(game_activity_api_source, encoding="utf-8")
+
+game_activity_card_file = ROOT / "shared/src/commonMain/kotlin/chat/stoat/sheets/GameActivityCard.kt"
+game_activity_card_source = """package chat.stoat.sheets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.stoat.api.routes.user.GameActivity
+import chat.stoat.core.designsystem.icons.StoatIcons
+import chat.stoat.core.designsystem.icons.painter
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+@Composable
+internal fun GameActivityCard(activity: GameActivity) {
+    val elapsed = remember(activity.startedAt) {
+        val startedAt = runCatching {
+            Instant.parse(activity.startedAt).epochSeconds
+        }.getOrNull()
+        if (startedAt == null) {
+            "En curso"
+        } else {
+            val minutes = ((Clock.System.now().epochSeconds - startedAt).coerceAtLeast(0L)) / 60L
+            when {
+                minutes < 1L -> "Menos de 1 min"
+                minutes < 60L -> minutes.toString() + " min"
+                else -> (minutes / 60L).toString() + " h " +
+                    (minutes % 60L).toString().padStart(2, '0') + " min"
+            }
+        }
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Icon(
+                    painter = StoatIcons.Play.painter(),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "JUGANDO A",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = activity.gameName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Jugando durante " + elapsed,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+"""
+if game_activity_card_file.exists():
+    if game_activity_card_file.read_text(encoding="utf-8") != game_activity_card_source:
+        raise SystemExit("Game activity card file already exists with different content.")
+else:
+    game_activity_card_file.write_text(game_activity_card_source, encoding="utf-8")
+
+# Load activity only while the profile is open. There is deliberately no
+# foreground service, repeating worker, or background heartbeat in Voxel.
+user_file = "shared/src/commonMain/kotlin/chat/stoat/sheets/UserInfoSheet.kt"
+replace_once(
+    user_file,
+    "import chat.stoat.api.routes.user.fetchUser\n",
+    "import chat.stoat.api.routes.user.fetchUser\n"
+    "import chat.stoat.api.routes.user.GameActivity\n"
+    "import chat.stoat.api.routes.user.fetchGameActivity\n",
+)
+replace_once(
+    user_file,
+    "    val member = serverId?.let { StoatAPI.members.getMember(it, userId) }\n",
+    "    val member = serverId?.let { StoatAPI.members.getMember(it, userId) }\n"
+    "    var gameActivity by remember(userId) { mutableStateOf<GameActivity?>(null) }\n\n"
+    "    LaunchedEffect(userId) {\n"
+    "        try {\n"
+    "            gameActivity = fetchGameActivity(userId)\n"
+    "        } catch (error: CancellationException) {\n"
+    "            throw error\n"
+    "        } catch (_: Exception) {\n"
+    "            gameActivity = null\n"
+    "        }\n"
+    "    }\n",
+)
+replace_once(
+    user_file,
+    "        item(key = \\"actions\\") {\n",
+    "        gameActivity?.let { activity ->\n"
+    "            item(key = \\"game-activity\\") {\n"
+    "                GameActivityCard(activity = activity)\n"
+    "            }\n"
+    "        }\n\n"
+    "        item(key = \\"actions\\") {\n",
+)
