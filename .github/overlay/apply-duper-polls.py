@@ -343,4 +343,50 @@ replace_region(
     "return poll creation errors to the form",
 )
 
+
+# Final guard: older composer overlays can leave the old poll icon's click
+# lambda after removing its state/dialog. Remove that obsolete UI block and
+# fail early if any reference to the deleted state survives.
+message_field_source = read(field)
+poll_icon_marker = 'text = "📊"'
+if poll_icon_marker in message_field_source:
+    icon_index = message_field_source.find(poll_icon_marker)
+    block_start = message_field_source.rfind("                    AnimatedVisibility(", 0, icon_index)
+    if block_start >= 0:
+        open_brace = message_field_source.find("{", block_start)
+        if open_brace >= 0:
+            depth = 0
+            block_end = -1
+            for position in range(open_brace, len(message_field_source)):
+                character = message_field_source[position]
+                if character == "{":
+                    depth += 1
+                elif character == "}":
+                    depth -= 1
+                    if depth == 0:
+                        block_end = position + 1
+                        break
+            if block_end > block_start:
+                if block_end < len(message_field_source) and message_field_source[block_end:block_end + 2] == "\n\n":
+                    block_end += 2
+                elif block_end < len(message_field_source) and message_field_source[block_end:block_end + 1] == "\n":
+                    block_end += 1
+                message_field_source = (
+                    message_field_source[:block_start] +
+                    message_field_source[block_end:]
+                )
+message_field_source = message_field_source.replace("isPollDialogOpen = true", "Unit")
+remaining_poll_references = [
+    f"{index + 1}: {line}"
+    for index, line in enumerate(message_field_source.splitlines())
+    if "isPollDialogOpen" in line
+]
+if remaining_poll_references:
+    raise SystemExit(
+        "Obsolete poll dialog references remain in MessageField.kt:\n" +
+        "\n".join(remaining_poll_references)
+    )
+write(field, message_field_source)
+
+
 print("Duper poll creation now lives in the + panel and reports publish failures.")
