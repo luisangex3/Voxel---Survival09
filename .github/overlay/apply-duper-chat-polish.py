@@ -394,9 +394,24 @@ else:
             "Could not identify the transformed role icon block. Context:\\n" +
             source[start:start + 1600]
         )
-    start = source.rfind("\\n", 0, role_start) + 1
-    end = source.rfind("\\n", 0, badges_position) + 1
+    # Use actual line boundaries and guard the package/import header. This
+    # fallback must never prepend composable code before the Kotlin package.
+    start = source.rfind("\n", 0, role_start) + 1
+    end = source.rfind("\n", 0, badges_position) + 1
+    package_marker = "package chat.stoat.composables.chat"
+    if (
+        source.splitlines()[0].strip() != package_marker
+        or start <= source.find("\nimport ")
+        or end <= start
+        or "InlineBadges(" not in source[end:]
+    ):
+        raise SystemExit("Role icon fallback boundaries are unsafe; refusing to rewrite Message.kt.")
     source = source[:start] + new_role_icon + source[end:]
+    if (
+        source.splitlines()[0].strip() != package_marker
+        or source.count("val roleIcon = roleForMessage?.icon") != 1
+    ):
+        raise SystemExit("Role icon fallback damaged the Message.kt header or generated duplicate code.")
 write(message_file, source)
 
 # ---------------------------------------------------------------------------
