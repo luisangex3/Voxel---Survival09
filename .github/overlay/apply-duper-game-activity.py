@@ -93,11 +93,11 @@ for import_line in (
     "import kotlinx.coroutines.delay",
     "import kotlinx.coroutines.isActive",
 ):
-    if import_line + "\\n" not in vm_source:
-        marker = "import kotlinx.coroutines.flow.MutableSharedFlow\\n"
+    if import_line + "\n" not in vm_source:
+        marker = "import kotlinx.coroutines.flow.MutableSharedFlow\n"
         if marker not in vm_source:
             raise SystemExit("Could not find coroutine import point in AppEntrypointViewModel.")
-        vm_source = vm_source.replace(marker, import_line + "\\n" + marker, 1)
+        vm_source = vm_source.replace(marker, import_line + "\n" + marker, 1)
 write_existing(vm, vm_source)
 
 replace_once(
