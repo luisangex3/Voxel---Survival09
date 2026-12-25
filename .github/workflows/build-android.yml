@@ -103,6 +103,10 @@ jobs:
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
           # The debug Gradle variant overrides app_name from this property.
           sed -i 's/^build.debug.app_name=.*/build.debug.app_name=Duper/' for-android/stoatbuild.properties
+          echo "=== Generated Message.kt lines 1-140 ==="
+          nl -ba for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | sed -n '1,140p'
+          echo "=== Generated Message.kt imports and declarations ==="
+          grep -nE '^(package |import |@Composable|fun |class |data class )' for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | head -n 100
 
       - name: Configure Duper Google web client ID
         env:
