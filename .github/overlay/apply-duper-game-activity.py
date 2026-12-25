@@ -147,16 +147,6 @@ replace_once(
     val isReady = MutableStateFlow(false)
     private var sessionRecoveryJob: Job? = null
 """,
-    """class AppEntrypointViewModel(
-    private val kvStorage: KVStorage,
-    private val networkStatus: NetworkStatus,
-    private val gameActivityController: GameActivityController,
-) : ViewModel() {
-    val nextDestination = MutableStateFlow<Route?>(null)
-    var isConnected = MutableStateFlow(true)
-    val isReady = MutableStateFlow(false)
-    private var sessionRecoveryJob: Job? = null
-""",
     "cached-first start and game tracking dependency",
 )
 start = "    fun checkLoggedInState() {"
