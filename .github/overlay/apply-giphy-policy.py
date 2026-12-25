@@ -81,7 +81,7 @@ for platform in ("jvmMain", "iosMain"):
     replace_once(
         image_path,
         "import coil3.request.ImageRequest\n",
-        "import coil3.request.CachePolicy\nimport coil3.request.ImageRequest\n",
+        "import coil3.request.CachePolicy\nimport coil3.request.ImageRequest\nimport coil3.request.diskCachePolicy\nimport coil3.request.memoryCachePolicy\n",
         "import Coil cache policy for " + platform,
     )
     replace_once(
