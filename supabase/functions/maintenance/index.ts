@@ -39,20 +39,19 @@ Deno.serve(async (req) => {
     let deletedEvents = 0
 
     try {
-      // Delete messages older than 14 days in bounded batches to avoid large transactions.
+      // Only server text-channel messages are eligible. Direct messages,
+      // group conversations, pinned messages, and active polls are preserved.
+      // The database function enforces the scope before any IDs reach this worker.
       for (;;) {
-        const { data: rows, error: readError } = await supabase
-          .from('st_messages')
-          .select('id')
-          .lt('created_at', cutoff)
-          .eq('pinned', false)
-          .order('created_at', { ascending: true })
-          .limit(500)
+        const { data: rows, error: readError } = await supabase.rpc(
+          'get_duper_expired_server_message_ids',
+          { p_before: cutoff, p_limit: 500 },
+        )
 
         if (readError) throw readError
         if (!rows?.length) break
 
-        const ids = rows.map((row) => row.id)
+        const ids = rows.map((row: { id: string }) => row.id)
         const { error: deleteError } = await supabase
           .from('st_messages')
           .delete()
@@ -62,8 +61,8 @@ Deno.serve(async (req) => {
         deletedMessages += ids.length
       }
 
-      // Find files that are now unreferenced by every remaining message.
-      // Only the "attachments" tag is eligible; avatars, server icons and profile art stay.
+      // Delete only old attachment objects that are unreferenced by every
+      // remaining message. Profile images, icons, banners and backgrounds stay.
       // Always request the first page: each processed batch is deleted, so offset paging
       // would skip records as the remaining result set shrinks.
       for (;;) {
@@ -93,7 +92,7 @@ Deno.serve(async (req) => {
         }
       }
 
-      // The event table is only a realtime delivery queue/history, not a permanent archive.
+      // Events are a temporary realtime delivery queue, not conversation history.
       const { count: eventCount, error: eventError } = await supabase
         .from('st_events')
         .delete({ count: 'exact' })
@@ -105,6 +104,11 @@ Deno.serve(async (req) => {
       const result = {
         cutoff,
         retention_days: 14,
+        retention_scope: 'server_text_channels_only',
+        private_direct_messages_preserved: true,
+        group_conversations_preserved: true,
+        pinned_messages_preserved: true,
+        active_polls_preserved: true,
         deleted_messages: deletedMessages,
         deleted_attachment_files: deletedFiles,
         deleted_realtime_events: deletedEvents,
