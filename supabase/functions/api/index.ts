@@ -1479,6 +1479,64 @@ Deno.serve(async (req: Request) => {
     }
 
     const p = path.split('/').filter(Boolean)
+
+    // Game activity is stored separately from the user's custom status.
+    // Only the account owner can publish/clear it; friends can read it.
+    if (route === 'POST /game-activity') {
+      const b = await bodyJson(req)
+      const gameName = String(b.game_name ?? '').trim().slice(0, 80)
+      const packageName = String(b.package_name ?? '').trim().slice(0, 255)
+      const startedAtMs = typeof b.started_at === 'number'
+        ? b.started_at
+        : Date.parse(String(b.started_at ?? ''))
+      if (
+        !gameName ||
+        !/^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$/.test(packageName) ||
+        !Number.isFinite(startedAtMs) ||
+        startedAtMs > Date.now() + 60_000 ||
+        startedAtMs < Date.now() - 7 * 24 * 60 * 60 * 1000
+      ) return err('InvalidFormData')
+      const now = new Date().toISOString()
+      const { data, error } = await db.from('st_game_activity').upsert({
+        user_id: me.id,
+        game_name: gameName,
+        package_name: packageName,
+        started_at: new Date(startedAtMs).toISOString(),
+        last_seen_at: now,
+      }, { onConflict: 'user_id' })
+        .select('user_id,game_name,package_name,started_at,last_seen_at')
+        .single()
+      if (error) {
+        console.error('Game activity publish failed', error)
+        return err('InternalError', 500)
+      }
+      return json({ activity: data })
+    }
+    if (route === 'DELETE /game-activity') {
+      const { error } = await db.from('st_game_activity').delete().eq('user_id', me.id)
+      if (error) {
+        console.error('Game activity clear failed', error)
+        return err('InternalError', 500)
+      }
+      return empty()
+    }
+    if (req.method === 'GET' && p[0] === 'game-activity' && p[1] && p.length === 2) {
+      const targetUserId = p[1]
+      if (targetUserId !== me.id && await relationStatus(me.id, targetUserId) !== 'Friend') {
+        return err('NotFound', 404)
+      }
+      const cutoff = new Date(Date.now() - 180_000).toISOString()
+      const { data, error } = await db.from('st_game_activity')
+        .select('user_id,game_name,package_name,started_at,last_seen_at')
+        .eq('user_id', targetUserId)
+        .gt('last_seen_at', cutoff)
+        .maybeSingle()
+      if (error) {
+        console.error('Game activity read failed', error)
+        return err('InternalError', 500)
+      }
+      return json({ activity: data ?? null })
+    }
     // Duper community discovery. Only explicitly published servers are visible.
     if (req.method === 'GET' && p[0] === 'discover' && p[1] === 'servers' && p.length === 2) {
       const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 24))
