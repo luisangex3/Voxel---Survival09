@@ -431,6 +431,55 @@ async function pollView(pollId: string, viewerId: string) {
 
 async function hydrateMessagePolls(rows: any[], viewerId: string) {
   const messages = (rows ?? []).map(messageObject)
+
+  // Stored messages keep compact attachment IDs. Resolve filename, MIME type and
+  // size in batches so the Android client can render images inline instead of
+  // treating every upload as an opaque file.
+  const attachmentIds = [...new Set((rows ?? []).flatMap((row: any) =>
+    (row.attachments ?? [])
+      .map((item: any) => typeof item === 'string' ? item : item?._id ?? item?.id)
+      .filter((id: any) => typeof id === 'string' && id.length > 0)
+  ))]
+  if (attachmentIds.length) {
+    const filesById = new Map<string, any>()
+    for (let offset = 0; offset < attachmentIds.length; offset += 200) {
+      const batch = attachmentIds.slice(offset, offset + 200)
+      const { data: files, error: fileError } = await db.from('st_files')
+        .select('id,tag,filename,content_type,size')
+        .eq('tag', 'attachments')
+        .in('id', batch)
+      if (fileError) {
+        console.error('Message attachment metadata lookup failed', fileError)
+        continue
+      }
+      for (const file of files ?? []) filesById.set(file.id, file)
+    }
+
+    for (let index = 0; index < messages.length; index++) {
+      const row = rows[index]
+      messages[index].attachments = (row.attachments ?? []).map((item: any) => {
+        const id = typeof item === 'string' ? item : item?._id ?? item?.id
+        const file = typeof id === 'string' ? filesById.get(id) : null
+        const existing = typeof item === 'string' ? resource(item, 'attachments') : (item ?? {})
+        if (!file) return existing
+        const contentType = String(file.content_type ?? 'application/octet-stream').toLowerCase()
+        const type = contentType.startsWith('image/') ? 'Image'
+          : contentType.startsWith('video/') ? 'Video'
+          : contentType.startsWith('audio/') ? 'Audio'
+          : undefined
+        return {
+          ...existing,
+          _id: file.id,
+          tag: 'attachments',
+          filename: file.filename,
+          content_type: contentType,
+          size: Number(file.size ?? 0),
+          ...(type ? { metadata: { ...(existing.metadata ?? {}), type } } : {}),
+        }
+      })
+    }
+  }
+
   const messageIds = (rows ?? []).map((row: any) => row.id).filter(Boolean)
   if (!messageIds.length) return messages
 
@@ -723,35 +772,91 @@ async function sendMessagePush(channel: any, message: any) {
     return
   }
 
+  const messageText = String(message.content ?? '')
+  const everyoneMention = /(?:^|\s)@everyone\b|<@EVERYONE>/i.test(messageText)
+  const onlineMention = /(?:^|\s)@online\b|<@ONLINE>/i.test(messageText)
+
   let targetIds: string[]
   if (channel.server_id) {
-    const mentionedIds = [...new Set((message.mentions ?? []).filter((id: any) =>
-      typeof id === 'string' && id.length > 0 && id !== message.author_id
-    ))]
-    if (!mentionedIds.length) return
-    const { data: members, error: memberError } = await db.from('st_members')
-      .select('user_id').eq('server_id', channel.server_id).in('user_id', mentionedIds)
-    if (memberError) {
-      console.error('FCM mention recipient lookup failed', memberError)
-      return
+    if (everyoneMention || onlineMention) {
+      const [{ data: server, error: serverError }, { data: members, error: memberError }] = await Promise.all([
+        db.from('st_servers').select('*').eq('id', channel.server_id).maybeSingle(),
+        db.from('st_members').select('user_id,roles,timeout_until').eq('server_id', channel.server_id),
+      ])
+      if (serverError || memberError || !server) {
+        console.error('FCM mass-mention recipient lookup failed', serverError ?? memberError)
+        return
+      }
+
+      // Include only members who can actually view the channel (including
+      // channel role overwrites), and never notify the message author.
+      targetIds = (members ?? [])
+        .filter((member: any) =>
+          filterChannelsVisibleToMember(member.user_id, server, member, [channel]).length > 0
+        )
+        .map((member: any) => String(member.user_id))
+
+      if (server.owner_id) targetIds.push(String(server.owner_id))
+
+      if (onlineMention && targetIds.length) {
+        const { data: users, error: usersError } = await db.from('st_users')
+          .select('id,auth_id').in('id', targetIds)
+        if (usersError) {
+          console.error('FCM online-mention user lookup failed', usersError)
+          return
+        }
+        const authIds = [...new Set((users ?? []).map((user: any) => user.auth_id).filter(Boolean))]
+        const activeAuthIds = new Set<string>()
+        for (let offset = 0; offset < authIds.length; offset += 200) {
+          const { data: sessions, error: sessionError } = await db.from('st_sessions')
+            .select('auth_id')
+            .in('auth_id', authIds.slice(offset, offset + 200))
+            .gte('last_active_at', new Date(Date.now() - 90_000).toISOString())
+          if (sessionError) {
+            console.error('FCM online-mention presence lookup failed', sessionError)
+            return
+          }
+          for (const session of sessions ?? []) activeAuthIds.add(String(session.auth_id))
+        }
+        targetIds = (users ?? [])
+          .filter((user: any) => user.auth_id && activeAuthIds.has(String(user.auth_id)))
+          .map((user: any) => String(user.id))
+      }
+    } else {
+      const mentionedIds = [...new Set((message.mentions ?? []).filter((id: any) =>
+        typeof id === 'string' && id.length > 0 && id !== message.author_id
+      ))]
+      if (!mentionedIds.length) return
+      const { data: members, error: memberError } = await db.from('st_members')
+        .select('user_id').eq('server_id', channel.server_id).in('user_id', mentionedIds)
+      if (memberError) {
+        console.error('FCM mention recipient lookup failed', memberError)
+        return
+      }
+      targetIds = (members ?? []).map((member: any) => member.user_id)
     }
-    targetIds = (members ?? []).map((member: any) => member.user_id)
   } else {
     targetIds = (await recipients(channel.id)).filter((id: string) => id !== message.author_id)
   }
   targetIds = [...new Set(targetIds)].filter((id) => id !== message.author_id)
   if (!targetIds.length) return
 
-  const [{ data: subscriptions, error: subscriptionError }, { data: author }] = await Promise.all([
-    db.from('st_push_subscriptions').select('user_id,auth_secret')
-      .eq('endpoint', 'fcm').in('user_id', targetIds),
-    db.from('st_users').select('username,display_name').eq('id', message.author_id).maybeSingle(),
-  ])
-  if (subscriptionError) {
-    console.error('FCM subscription lookup failed', subscriptionError)
-    return
+  const subscriptions: any[] = []
+  for (let offset = 0; offset < targetIds.length; offset += 200) {
+    const { data, error } = await db.from('st_push_subscriptions').select('user_id,auth_secret')
+      .eq('endpoint', 'fcm').in('user_id', targetIds.slice(offset, offset + 200))
+    if (error) {
+      console.error('FCM subscription lookup failed', error)
+      return
+    }
+    subscriptions.push(...(data ?? []))
   }
-  const targets = (subscriptions ?? []).filter((row: any) =>
+  const { data: author } = await db.from('st_users')
+    .select('username,display_name,avatar_id')
+    .eq('id', message.author_id)
+    .maybeSingle()
+
+  const targets = subscriptions.filter((row: any) =>
     typeof row.auth_secret === 'string' && row.auth_secret.length > 20
   )
   if (!targets.length) return
@@ -767,38 +872,63 @@ async function sendMessagePush(channel: any, message: any) {
   const authorName = String(author?.display_name || author?.username || 'Duper')
   const body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
+
+  // Notification avatars use a one-hour signed Storage URL because the API
+  // media endpoint is authenticated and Android's notification worker has no
+  // foreground session header available.
+  let authorImage = ''
+  if (author?.avatar_id) {
+    const { data: avatar } = await db.from('st_files').select('object_path')
+      .eq('id', author.avatar_id).eq('tag', 'avatars').maybeSingle()
+    if (avatar?.object_path) {
+      const { data: signedAvatar, error: signedAvatarError } = await db.storage
+        .from(BUCKET)
+        .createSignedUrl(avatar.object_path, 3600)
+      if (signedAvatarError) {
+        console.warn('Could not sign author avatar for FCM notification', signedAvatarError)
+      } else {
+        authorImage = signedAvatar?.signedUrl ?? ''
+      }
+    }
+  }
+
   const data = {
     type: 'push.message',
     author: String(message.author_id),
     body: body.slice(0, 1800),
     author_name: authorName.slice(0, 120),
+    image: authorImage,
     channel: String(channel.id),
     message: String(message.id),
   }
   const endpoint = 'https://fcm.googleapis.com/v1/projects/' +
     encodeURIComponent(projectId) + '/messages:send'
 
-  await Promise.allSettled(targets.map(async (target: any) => {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + accessToken,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        message: {
-          token: target.auth_secret,
-          data,
-          android: { priority: 'HIGH', ttl: '3600s' },
+  // Bound concurrent FCM requests so one @everyone mention cannot flood
+  // the worker or starve normal message delivery.
+  for (let offset = 0; offset < targets.length; offset += 25) {
+    await Promise.allSettled(targets.slice(offset, offset + 25).map(async (target: any) => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + accessToken,
+          'content-type': 'application/json',
         },
-      }),
-    })
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '')
-      console.warn('FCM send failed for user ' + target.user_id + ': ' +
-        response.status + ' ' + detail.slice(0, 240))
-    }
-  }))
+        body: JSON.stringify({
+          message: {
+            token: target.auth_secret,
+            data,
+            android: { priority: 'HIGH', ttl: '3600s' },
+          },
+        }),
+      })
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '')
+        console.warn('FCM send failed for user ' + target.user_id + ': ' +
+          response.status + ' ' + detail.slice(0, 240))
+      }
+    }))
+  }
 }
 
 function queueMessagePush(channel: any, message: any) {
@@ -958,11 +1088,14 @@ function socket(req: Request) {
         if (event.event_type === 'UserRelationship') {
           send({ type: 'UserRelationship', ...payload })
         } else if (event.event_type === 'Message') {
-          send({ type: 'Message', ...messageObject(payload) })
+          const [msg] = await hydrateMessagePolls([payload], userId)
+          if (msg) send({ type: 'Message', ...msg })
         } else if (event.event_type === 'MessageUpdate') {
-          const msg = messageObject(payload)
-          const { _id, channel, ...data } = msg
-          send({ type: 'MessageUpdate', id: _id, channel, data })
+          const [msg] = await hydrateMessagePolls([payload], userId)
+          if (msg) {
+            const { _id, channel, ...data } = msg
+            send({ type: 'MessageUpdate', id: _id, channel, data })
+          }
         } else if (event.event_type === 'MessageDelete') {
           send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
         } else if (event.event_type === 'PollUpdate') {
@@ -1957,6 +2090,14 @@ Deno.serve(async (req: Request) => {
         if ((access.permissions & (1n << 22n)) === 0n) return err('MissingPermission', 403)
         const b = await bodyJson(req), content = String(b.content ?? '').trim()
         if (content.length > 2000) return err('MessageTooLong')
+        const hasMassMention = /(?:^|\s)@(everyone|online)\b|<@(EVERYONE|ONLINE)>/i.test(content)
+        const hasRoleMention = /<@&[A-Z0-9]{26}>/.test(content)
+        if (c.server_id && hasMassMention && (access.permissions & (1n << 37n)) === 0n) {
+          return err('MissingPermission', 403)
+        }
+        if (c.server_id && hasRoleMention && (access.permissions & (1n << 38n)) === 0n) {
+          return err('MissingPermission', 403)
+        }
         const parsedEmbeds = sanitizeEmbedPayloads(b.embeds)
         if (parsedEmbeds.error) return err(parsedEmbeds.error)
         const embeds = parsedEmbeds.embeds ?? []
@@ -1977,14 +2118,18 @@ Deno.serve(async (req: Request) => {
           if (nonce && error.code === '23505') {
             const { data: duplicate, error: duplicateError } = await db.from('st_messages')
               .select('*').eq('channel_id', p[1]).eq('author_id', me.id).eq('nonce', nonce).maybeSingle()
-            if (!duplicateError && duplicate) return json(messageObject(duplicate))
+            if (!duplicateError && duplicate) {
+              const [hydratedDuplicate] = await hydrateMessagePolls([duplicate], me.id)
+              return json(hydratedDuplicate ?? messageObject(duplicate))
+            }
           }
           console.error('Message insert failed', error)
           return err('InternalError', 500)
         }
         await db.from('st_channels').update({ last_message_id: row.id }).eq('id', p[1])
         queueMessagePush(c, data)
-        return json(messageObject(data))
+        const [hydratedMessage] = await hydrateMessagePolls([data], me.id)
+        return json(hydratedMessage ?? messageObject(data))
       }
       if (req.method === 'GET') {
         const c = await canReadChannel(me.id, p[1])
@@ -2040,7 +2185,9 @@ Deno.serve(async (req: Request) => {
         const { data: old } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
         const { data, error } = await db.from('st_messages').update({ content: b.content ?? '', edited_at: new Date().toISOString() }).eq('id', messageId).select('*').single()
-        return error ? err('InternalError', 500) : json(messageObject(data))
+        if (error) return err('InternalError', 500)
+        const [hydratedMessage] = await hydrateMessagePolls([data], me.id)
+        return json(hydratedMessage ?? messageObject(data))
       }
       if (req.method === 'DELETE') {
         const { data: old } = await db.from('st_messages').select('author_id').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()

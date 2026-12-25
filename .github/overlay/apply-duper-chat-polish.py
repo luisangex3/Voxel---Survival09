@@ -1,0 +1,692 @@
+from pathlib import Path
+
+ROOT = Path("for-android")
+
+
+def read(relative_path: str) -> str:
+    return (ROOT / relative_path).read_text(encoding="utf-8")
+
+
+def write(relative_path: str, source: str) -> None:
+    (ROOT / relative_path).write_text(source, encoding="utf-8")
+
+
+def replace_once(relative_path: str, old: str, new: str, label: str) -> None:
+    source = read(relative_path)
+    if new in source:
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"Expected one patch point for {label} in {relative_path}, found {count}."
+        )
+    write(relative_path, source.replace(old, new, 1))
+
+
+def replace_block(relative_path: str, start_marker: str, end_marker: str, replacement: str, label: str) -> None:
+    source = read(relative_path)
+    if replacement.rstrip() in source:
+        return
+    if source.count(start_marker) != 1:
+        raise SystemExit(f"Expected one start marker for {label} in {relative_path}.")
+    start = source.index(start_marker)
+    end = source.find(end_marker, start + len(start_marker))
+    if end < 0:
+        raise SystemExit(f"Could not find end marker for {label} in {relative_path}.")
+    source = source[:start] + replacement.rstrip() + source[end:]
+    write(relative_path, source)
+
+
+def add_import(relative_path: str, package_line: str, import_line: str) -> None:
+    source = read(relative_path)
+    if import_line in source:
+        return
+    if package_line not in source:
+        raise SystemExit(f"Could not find package line in {relative_path}.")
+    write(relative_path, source.replace(package_line, package_line + "\n" + import_line, 1))
+
+
+# ---------------------------------------------------------------------------
+# Fast swipe-to-reply: the previous 450 px threshold was too large on phones.
+# Remove the per-message size state and let the overlay match the measured row.
+# ---------------------------------------------------------------------------
+regular = "shared/src/commonMain/kotlin/chat/stoat/composables/screens/chat/atoms/RegularMessage.kt"
+replace_once(
+    regular,
+    "const val SWIPE_TO_REPLY_THRESHOLD = -450f",
+    "const val SWIPE_TO_REPLY_THRESHOLD = -112f",
+    "shorten swipe-to-reply gesture distance",
+)
+add_import(
+    regular,
+    "package chat.stoat.composables.screens.chat.atoms\n",
+    "import androidx.compose.foundation.layout.fillMaxSize",
+)
+add_import(
+    regular,
+    "package chat.stoat.composables.screens.chat.atoms\n",
+    "import androidx.compose.foundation.layout.matchParentSize",
+)
+replace_once(
+    regular,
+    "    var messageHeight by remember { mutableIntStateOf(0) }\n",
+    "",
+    "remove redundant measured message-height state",
+)
+replace_once(
+    regular,
+    """                .onSizeChanged {
+                    // FIXME:
+                    // This whole onSizeChanged pattern is, technically a workaround. LazyColumn
+                    // doesn't support the usual idiomatic ways to make an item as tall as the
+                    // tallest item in the row (intrinsic sizing; fill parent etc.)
+                    // This workaround may bite us performance-wise!
+                    if (messageHeight != it.height) messageHeight = it.height
+                }
+""",
+    "",
+    "remove per-row size-change recomposition",
+)
+old_indicator = """        with(LocalDensity.current) {
+            val msgHeightAsDp = messageHeight.toDp()
+            BoxWithConstraints(Modifier.height(msgHeightAsDp)) {
+                Row(
+                    Modifier
+                        .height(msgHeightAsDp)
+                        .requiredHeightIn(max = msgHeightAsDp) // must not cause message to be taller
+                        .offset(
+                            x = with(LocalDensity.current) {
+                                maxWidth - abs(
+                                    animOffsetX
+                                ).toDp()
+                            }
+                        )
+                        .background(indicatorBackground)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp,
+                        Alignment.Start
+                    )
+                ) {
+                    Icon(
+                        painter = StoatIcons.Reply.painter(),
+                        contentDescription = null,
+                        modifier = Modifier.size(
+                            min(
+                                msgHeightAsDp - 4.dp,
+                                24.dp
+                            )
+                        ),
+                        tint = indicatorForeground
+                    )
+                    AnimatedContent(
+                        targetState = canReleaseToSend,
+                        transitionSpec = {
+                            fadeIn(animationSpec = spring()) togetherWith
+                                    fadeOut(animationSpec = spring())
+                        },
+                        label = "Swipe to Reply indicator label"
+                    ) {
+                        Text(
+                            when (it) {
+                                true -> stringResource(
+                                    Res.string.swipe_to_reply_release
+                                )
+
+                                else -> stringResource(
+                                    Res.string.swipe_to_reply_keep_swiping
+                                )
+                            },
+                            color = indicatorForeground,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+"""
+new_indicator = """        BoxWithConstraints(Modifier.matchParentSize()) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .offset(
+                        x = with(LocalDensity.current) {
+                            maxWidth - abs(animOffsetX).toDp()
+                        }
+                    )
+                    .background(indicatorBackground)
+                    .padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)
+            ) {
+                Icon(
+                    painter = StoatIcons.Reply.painter(),
+                    contentDescription = null,
+                    modifier = Modifier.size(min(maxHeight - 4.dp, 24.dp)),
+                    tint = indicatorForeground
+                )
+                AnimatedContent(
+                    targetState = canReleaseToSend,
+                    transitionSpec = {
+                        fadeIn(animationSpec = spring()) togetherWith
+                            fadeOut(animationSpec = spring())
+                    },
+                    label = "Swipe to Reply indicator label"
+                ) {
+                    Text(
+                        when (it) {
+                            true -> stringResource(Res.string.swipe_to_reply_release)
+                            else -> stringResource(Res.string.swipe_to_reply_keep_swiping)
+                        },
+                        color = indicatorForeground,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+"""
+replace_once(regular, old_indicator, new_indicator, "measure swipe indicator from its parent row")
+
+# ---------------------------------------------------------------------------
+# Inline image previews: use a safe aspect-ratio fallback when old files do
+# not have dimensions. MIME metadata is attached by the API below.
+# ---------------------------------------------------------------------------
+attachment_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageAttachment.kt"
+new_image_attachment = """@Composable
+fun ImageAttachment(attachment: AutumnResource) {
+    val url = "$STOAT_FILES/attachments/" + attachment.id + "/" + (attachment.filename ?: "")
+    var spoilerShown by remember { mutableStateOf(false) }
+    val isSpoiler = attachment.filename?.startsWith("SPOILER_") == true
+    val imageWidth = attachment.metadata?.width?.toInt()?.takeIf { it > 0 }
+    val imageHeight = attachment.metadata?.height?.toInt()?.takeIf { it > 0 }
+    val imageAspectRatio = if (imageWidth != null && imageHeight != null) {
+        (imageWidth.toFloat() / imageHeight.toFloat()).coerceIn(0.45f, 2.4f)
+    } else {
+        4f / 3f
+    }
+
+    val previewModifier = Modifier
+        .fillMaxWidth()
+        .aspectRatio(imageAspectRatio)
+        .clip(MaterialTheme.shapes.medium)
+
+    Box {
+        RemoteImage(
+            url = url,
+            contentScale = ContentScale.Fit,
+            modifier = previewModifier,
+            description = attachment.filename ?: "Image",
+            blurred = isSpoiler && !spoilerShown
+        )
+        if (isSpoiler && !spoilerShown) {
+            Box(
+                modifier = previewModifier
+                    .clickable { spoilerShown = true }
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(8.dp)
+                ) {
+                    Text(stringResource(Res.string.attachment_spoiler))
+                }
+            }
+        }
+    }
+}
+
+"""
+replace_block(
+    attachment_file,
+    "@Composable\nfun ImageAttachment(attachment: AutumnResource) {",
+    "\n@Composable\nfun VideoPlayButton()",
+    new_image_attachment,
+    "make image previews responsive and safe without dimensions",
+)
+
+# ---------------------------------------------------------------------------
+# Role icon tap: cache the highest-role calculation per message identity and
+# open a small name popup when the role artwork is tapped, like Discord.
+# ---------------------------------------------------------------------------
+message_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+add_import(message_file, "package chat.stoat.composables.chat\n", "import androidx.compose.material3.DropdownMenu")
+add_import(message_file, "package chat.stoat.composables.chat\n", "import androidx.compose.material3.DropdownMenuItem")
+add_import(message_file, "package chat.stoat.composables.chat\n", "import chat.stoat.core.model.schemas.Role")
+
+new_role_helpers = """@Composable
+fun authorRole(message: MessageSchema): Role? {
+    val serverId = StoatAPI.channelCache[message.channel]?.server ?: return null
+    val authorId = message.author ?: return null
+    val serverRoles = StoatAPI.serverCache[serverId]?.roles
+    val memberRoles = StoatAPI.members.getMember(serverId, authorId)?.roles
+    return remember(serverId, authorId, serverRoles, memberRoles) {
+        Roles.resolveHighestRole(serverId, authorId)
+    }
+}
+
+@Composable
+fun authorColour(message: MessageSchema, highestRole: Role?): Brush {
+    if (message.masquerade?.colour != null) {
+        return BrushCompat.parseColour(message.masquerade!!.colour!!)
+    }
+
+    return highestRole?.colour?.let { BrushCompat.parseColour(it) }
+        ?: Brush.solidColor(LocalContentColor.current)
+}
+"""
+replace_block(
+    message_file,
+    "@Composable\nfun authorColour(message: MessageSchema): Brush {",
+    "\n@Composable\nfun displayNameInChannel(",
+    new_role_helpers,
+    "memoize author highest-role lookup",
+)
+replace_once(
+    message_file,
+    "                            Row(verticalAlignment = Alignment.CenterVertically) {\n                                Text(\n",
+    "                            Row(verticalAlignment = Alignment.CenterVertically) {\n                                val roleForMessage = authorRole(message)\n                                Text(\n",
+    "resolve one author role for name colour and icon",
+)
+replace_once(
+    message_file,
+    "                                        brush = authorColour(message)\n",
+    "                                        brush = authorColour(message, roleForMessage)\n",
+    "reuse cached role colour",
+)
+old_role_icon = """                                val roleIcon = authorRoleIcon(message)
+                                if (roleIcon != null) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+
+                                    RemoteImage(
+                                        url = "$STOAT_FILES/icons/" + roleIcon.id,
+                                        contentScale = ContentScale.Fit,
+                                        description = null,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                    )
+                                }
+"""
+new_role_icon = """                                val roleIcon = roleForMessage?.icon
+                                val roleName = roleForMessage?.name?.takeIf { it.isNotBlank() }
+                                var showRoleName by remember(roleIcon?.id, roleName) {
+                                    mutableStateOf(false)
+                                }
+                                if (roleIcon != null) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Box {
+                                        RemoteImage(
+                                            url = "$STOAT_FILES/icons/" + roleIcon.id,
+                                            contentScale = ContentScale.Fit,
+                                            description = roleName ?: "Role",
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(MaterialTheme.shapes.small)
+                                                .clickable { showRoleName = !showRoleName }
+                                        )
+                                        DropdownMenu(
+                                            expanded = showRoleName,
+                                            onDismissRequest = { showRoleName = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(roleName ?: "Rol") },
+                                                onClick = { showRoleName = false }
+                                            )
+                                        }
+                                    }
+                                }
+"""
+replace_once(message_file, old_role_icon, new_role_icon, "show role name when role icon is tapped")
+
+# ---------------------------------------------------------------------------
+# Poll card: Discord-inspired answer rows, selection controls, live result
+# bars, clear status, and Vote / Show results actions.
+# ---------------------------------------------------------------------------
+embed_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
+for import_line in [
+    "import androidx.compose.foundation.border",
+    "import androidx.compose.foundation.layout.Box",
+    "import androidx.compose.foundation.layout.fillMaxHeight",
+    "import androidx.compose.foundation.layout.fillMaxSize",
+    "import androidx.compose.foundation.layout.weight",
+    "import androidx.compose.foundation.shape.CircleShape",
+    "import androidx.compose.material3.Button",
+]:
+    add_import(embed_file, "package chat.stoat.composables.chat\n", import_line)
+
+discord_poll_card = """@Composable
+fun PollCard(
+    poll: MessagePoll,
+    canEnd: Boolean,
+    onVote: suspend (String) -> MessagePoll,
+    onRemoveVote: suspend (String) -> MessagePoll,
+    onEnd: suspend () -> MessagePoll,
+) {
+    val scope = rememberCoroutineScope()
+    var currentPoll by remember(poll.id) { mutableStateOf(poll) }
+    var selectedOptionIds by remember(poll.id) { mutableStateOf(poll.myVotes.toSet()) }
+    var isBusy by remember(poll.id) { mutableStateOf(false) }
+    var showResults by remember(poll.id) {
+        mutableStateOf(poll.isClosed || poll.myVotes.isNotEmpty())
+    }
+    var errorText by remember(poll.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(poll) {
+        if (poll.id == currentPoll.id && !isBusy &&
+            poll.totalVotes >= currentPoll.totalVotes
+        ) {
+            currentPoll = poll
+            selectedOptionIds = poll.myVotes.toSet()
+            if (poll.isClosed || poll.myVotes.isNotEmpty()) showResults = true
+        }
+    }
+
+    fun submitVote() {
+        if (isBusy || currentPoll.isClosed) return
+        val previous = currentPoll.myVotes.toSet()
+        val next = selectedOptionIds
+        if (previous == next) {
+            if (previous.isNotEmpty()) showResults = true
+            return
+        }
+
+        scope.launch {
+            isBusy = true
+            errorText = null
+            try {
+                var updated = currentPoll
+                (previous - next).forEach { optionId ->
+                    updated = onRemoveVote(optionId)
+                }
+                (next - previous).forEach { optionId ->
+                    updated = onVote(optionId)
+                }
+                currentPoll = updated
+                selectedOptionIds = updated.myVotes.toSet()
+                showResults = true
+            } catch (e: Exception) {
+                errorText = e.message ?: "No se pudo actualizar la encuesta."
+            } finally {
+                isBusy = false
+            }
+        }
+    }
+
+    fun finishPoll() {
+        if (isBusy || currentPoll.isClosed) return
+        scope.launch {
+            isBusy = true
+            errorText = null
+            try {
+                currentPoll = onEnd()
+                showResults = true
+            } catch (e: Exception) {
+                errorText = e.message ?: "No se pudo cerrar la encuesta."
+            } finally {
+                isBusy = false
+            }
+        }
+    }
+
+    val resultsVisible = showResults || currentPoll.isClosed
+    val previousVotes = currentPoll.myVotes.toSet()
+    val voteChanged = selectedOptionIds != previousVotes
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "ENCUESTA",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (currentPoll.allowMultiselect) "Varias respuestas" else "Una respuesta",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+
+        Text(
+            text = currentPoll.question,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+
+        currentPoll.options.sortedBy { it.position }.forEach { option ->
+            val selected = option.id in selectedOptionIds
+            val percentage = if (currentPoll.totalVotes > 0) {
+                (option.votes.toFloat() / currentPoll.totalVotes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val percentLabel = (percentage * 100).toInt()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(9.dp),
+                    )
+                    .clickable(enabled = !currentPoll.isClosed && !isBusy) {
+                        selectedOptionIds = if (currentPoll.allowMultiselect) {
+                            if (selected) selectedOptionIds - option.id
+                            else selectedOptionIds + option.id
+                        } else {
+                            if (selected) emptySet() else setOf(option.id)
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .border(
+                                1.5.dp,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline,
+                                CircleShape,
+                            )
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surface,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Text(
+                                text = "✓",
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = option.text,
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    if (resultsVisible) {
+                        Text(
+                            text = "$percentLabel%",
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                if (resultsVisible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        if (percentage > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(percentage)
+                                    .fillMaxHeight()
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.secondary,
+                                    ),
+                            )
+                        }
+                    }
+                    Text(
+                        text = option.votes.toString() + " votos",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = currentPoll.totalVotes.toString() + " votos",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = if (currentPoll.isClosed) "Encuesta cerrada" else "Encuesta abierta",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.weight(1f))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                enabled = !isBusy,
+                onClick = { showResults = !showResults },
+            ) {
+                Text(if (resultsVisible) "Ocultar resultados" else "Mostrar resultados")
+            }
+            if (canEnd && !currentPoll.isClosed) {
+                TextButton(
+                    enabled = !isBusy,
+                    onClick = { finishPoll() },
+                ) {
+                    Text("Finalizar")
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Button(
+                enabled = !isBusy && !currentPoll.isClosed &&
+                    (voteChanged || currentPoll.myVotes.isNotEmpty()),
+                onClick = { submitVote() },
+            ) {
+                Text(if (currentPoll.myVotes.isEmpty()) "Votar" else "Actualizar voto")
+            }
+        }
+
+        if (isBusy) {
+            Text(
+                text = "Guardando voto…",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        errorText?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+"""
+replace_block(
+    embed_file,
+    "@Composable\nfun PollCard(",
+    "\n@Composable\nfun Embed(",
+    discord_poll_card,
+    "replace basic poll placeholder with Discord-style voting card",
+)
+
+# ---------------------------------------------------------------------------
+# FCM profile pictures: the server now sends a short-lived Storage signed URL.
+# A missing/expired URL falls back to the sender's initials instead of dropping
+# the entire notification.
+# ---------------------------------------------------------------------------
+handler_file = "app/src/main/java/chat/stoat/c2dm/HandlerService.kt"
+replace_once(
+    handler_file,
+    """        val image = data["image"] ?: run {
+            Logger.withTag("HandlerService").w { "No image in message, abort" }
+            return
+        }
+""",
+    """        val image = data["image"]?.takeIf { it.isNotBlank() }
+""",
+    "make notification avatar optional",
+)
+replace_once(
+    handler_file,
+    """        val authorBitmap = runCatching { loadBitmap(image) }.getOrElse { generateLetterBitmap(authorName) }
+""",
+    """        val authorBitmap = image
+            ?.let { imageUrl -> runCatching { loadBitmap(imageUrl) }.getOrNull() }
+            ?: generateLetterBitmap(authorName)
+""",
+    "fallback to sender initials when avatar is unavailable",
+)
+
+print("Duper chat polish applied: shorter swipe reply, lighter row measurement, inline image previews, role-name popups, Discord-style polls, and notification avatar fallback.")
