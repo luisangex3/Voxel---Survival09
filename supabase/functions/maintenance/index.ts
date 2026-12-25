@@ -39,26 +39,26 @@ Deno.serve(async (req) => {
     let deletedEvents = 0
 
     try {
-      // Only server text-channel messages are eligible. Direct messages,
-      // group conversations, pinned messages, and active polls are preserved.
-      // The database function enforces the scope before any IDs reach this worker.
+      // The database performs the deletion atomically and re-checks retention
+      // rules in the same transaction. DMs and group conversations are never eligible.
       for (;;) {
-        const { data: rows, error: readError } = await supabase.rpc(
-          'get_duper_expired_server_message_ids',
-          { p_before: cutoff, p_limit: 500 },
+        const { data: batchDeleted, error: pruneError } = await supabase.rpc(
+          'duper_prune_old_server_messages',
+          {
+            p_before: cutoff,
+            p_keep_recent: 100,
+            p_batch_size: 500,
+          },
         )
 
-        if (readError) throw readError
-        if (!rows?.length) break
+        if (pruneError) throw pruneError
+        const batchCount = Number(batchDeleted ?? 0)
+        if (!Number.isSafeInteger(batchCount) || batchCount < 0) {
+          throw new Error('The message-retention routine returned an invalid row count.')
+        }
 
-        const ids = rows.map((row: { id: string }) => row.id)
-        const { error: deleteError } = await supabase
-          .from('st_messages')
-          .delete()
-          .in('id', ids)
-
-        if (deleteError) throw deleteError
-        deletedMessages += ids.length
+        deletedMessages += batchCount
+        if (batchCount < 500) break
       }
 
       // Delete only old attachment objects that are unreferenced by every
@@ -109,6 +109,8 @@ Deno.serve(async (req) => {
         group_conversations_preserved: true,
         pinned_messages_preserved: true,
         active_polls_preserved: true,
+        system_messages_preserved: true,
+        newest_per_channel_preserved: 100,
         deleted_messages: deletedMessages,
         deleted_attachment_files: deletedFiles,
         deleted_realtime_events: deletedEvents,
