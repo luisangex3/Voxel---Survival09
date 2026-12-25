@@ -308,6 +308,10 @@ fun authorColour(message: MessageSchema, highestRole: Role?): Brush {
     return highestRole?.colour?.let { BrushCompat.parseColour(it) }
         ?: Brush.solidColor(LocalContentColor.current)
 }
+
+@Composable
+fun authorColour(message: MessageSchema): Brush =
+    authorColour(message, authorRole(message))
 """
 replace_block(
     message_file,
