@@ -193,10 +193,7 @@ add_import(activity, "package chat.stoat.activities\n", "import android.app.Acti
 add_import(activity, "package chat.stoat.activities\n", "import chat.stoat.internals.DuperPerformanceSettings")
 replace_once(
     activity,
-    """        super.onCreate(savedInstanceState)
-
-        SentryAndroid.init(this) { options ->
-""",
+    "        super.onCreate(savedInstanceState)\\n",
     """        super.onCreate(savedInstanceState)
 
         val activityManager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -204,8 +201,6 @@ replace_once(
             activityManager?.isLowRamDevice == true ||
                 (activityManager?.memoryClass ?: Int.MAX_VALUE) <= 192
         )
-
-        SentryAndroid.init(this) { options ->
 """,
     "detect low-memory Android devices before Compose starts",
 )
