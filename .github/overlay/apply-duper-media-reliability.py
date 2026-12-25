@@ -13,7 +13,7 @@ def write(relative_path: str, source: str) -> None:
 
 def replace_once(relative_path: str, old: str, new: str, label: str) -> None:
     source = read(relative_path)
-    if new in source:
+    if new and new in source:
         return
     count = source.count(old)
     if count != 1:
@@ -321,7 +321,18 @@ if "val markGestureInvalidState" in regular_source:
         raise SystemExit("Could not locate the old reply swipe movement handler.")
     regular_source = regular_source[:start] + regular_source[end:]
 
-new_move_handler = """    var hapticFeedbackPerformed by remember { mutableStateOf(false) }
+new_move_handler = """    val canReleaseToSend = remember(offsetX) { offsetX <= SWIPE_TO_REPLY_THRESHOLD }
+    val indicatorBackground by animateColorAsState(
+        if (canReleaseToSend) MaterialTheme.colorScheme.inversePrimary
+        else MaterialTheme.colorScheme.primaryContainer,
+        label = "Swipe to Reply indicator background"
+    )
+    val indicatorForeground by animateColorAsState(
+        if (canReleaseToSend) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onPrimaryContainer,
+        label = "Swipe to Reply indicator foreground"
+    )
+    var hapticFeedbackPerformed by remember { mutableStateOf(false) }
     val onFingerMoveHandler: (Float) -> Unit = { deltaX ->
         if (!drawerIsOpen && (deltaX < 0f || offsetX < 0f)) {
             offsetX = (offsetX + deltaX).coerceAtMost(0f)
