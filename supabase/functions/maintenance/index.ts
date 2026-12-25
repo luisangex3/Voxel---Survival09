@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
           .from('st_messages')
           .select('id')
           .lt('created_at', cutoff)
+          .eq('pinned', false)
           .order('created_at', { ascending: true })
           .limit(500)
 
