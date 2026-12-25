@@ -1847,7 +1847,7 @@ replace_once(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = if (author.url.isNullOrBlank()) Modifier
-                        else Modifier.clickable { onLinkClick(author.url) },
+                        else Modifier.clickable { author.url?.let(onLinkClick) },
                     )
                 }
             }
@@ -2166,18 +2166,20 @@ replace_once(
                 "STRONG" -> {
                     val raw = child.getTextInNode(content).toString()
                     if (raw.startsWith("__") && raw.endsWith("__") && raw.length >= 4) {
-                        val underlineContent = buildMarkdownAnnotatedString(
-                            content = content,
-                            children = child.children.drop(1).dropLast(1),
-                            annotatorSettings = DefaultAnnotatorSettings(
-                                linkTextSpanStyle = textLinkStyle,
-                                codeSpanStyle = codeSpanStyle,
-                                annotator = spoilerAwareAnnotator,
-                            ),
-                        )
-                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
-                            append(underlineContent)
+                        val underlineContent = buildAnnotatedString {
+                            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                                buildMarkdownAnnotatedString(
+                                    content = content,
+                                    children = child.children.drop(1).dropLast(1),
+                                    annotatorSettings = DefaultAnnotatorSettings(
+                                        linkTextSpanStyle = textLinkStyle,
+                                        codeSpanStyle = codeSpanStyle,
+                                        annotator = spoilerAwareAnnotator,
+                                    ),
+                                )
+                            }
                         }
+                        append(underlineContent)
                         true
                     } else {
                         false
