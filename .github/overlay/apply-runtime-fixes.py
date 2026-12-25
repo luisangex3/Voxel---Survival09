@@ -1691,7 +1691,7 @@ if "private suspend fun fetchGazetteChangelog" not in gazette_source:
 )
 
 /**
- * Changelogs are public. Explicitly suppress the session header so the user's
+ * Changelogs are public. Explicitly suppress the session header so the account
  * private account token is never sent to the separate Gazette service.
  */
 private suspend fun fetchGazetteChangelog(id: String): GazetteChangelog? {
