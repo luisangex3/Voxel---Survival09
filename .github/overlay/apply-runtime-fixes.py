@@ -1636,3 +1636,94 @@ if _brand_remaining:
         + ", ".join(_brand_remaining[:20])
     )
 print("Duper visible branding updated in XML resources.")
+
+
+# Make the Duper changelog usable even when the public Gazette service is unavailable.
+# Keep live changelogs when available, but never leave the Novedades screen empty
+# when the public service is offline, rate-limited, or returns an incompatible payload.
+gazette_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/microservices/gazette/Gazette.kt"
+gazette_path = ROOT / gazette_file
+gazette_source = gazette_path.read_text(encoding="utf-8")
+
+if "private suspend fun fetchGazetteChangelog" not in gazette_source:
+    gazette_source = gazette_source.replace(
+        "import chat.stoat.api.HitRateLimitException\\n",
+        "import chat.stoat.api.StoatAPI\\n",
+    )
+    gazette_source = gazette_source.replace(
+        "import io.ktor.http.HttpStatusCode\\n",
+        "import io.ktor.http.HttpStatusCode\\n"
+        "import kotlinx.coroutines.CancellationException\\n",
+    )
+
+    changelog_functions_start = gazette_source.find(
+        "suspend fun getLatestChangelog(): GazetteChangelog {"
+    )
+    if changelog_functions_start < 0:
+        raise SystemExit("Could not locate Gazette changelog functions.")
+
+    changelog_functions = """private val DUPER_OFFLINE_CHANGELOG = GazetteChangelog(
+    id = "duper-local-2026-12",
+    title = "Novedades de Duper",
+    markdownContent = """
+        # Novedades de Duper
+
+        Este es un resumen guardado en la aplicación para que esta sección siga funcionando
+        aunque el servicio de novedades no esté disponible.
+
+        ## Cambios incluidos
+
+        - **Marca Duper:** se actualizan los textos visibles de la aplicación.
+        - **Actividad de juego:** los perfiles pueden mostrar el juego activo cuando el propio
+          juego publica su estado.
+        - **Estabilidad y conexión:** se incluyen ajustes de compatibilidad y mejoras internas
+          del cliente Android.
+
+        Cuando el servicio de publicaciones vuelva a estar disponible, la aplicación cargará
+        automáticamente las novedades remotas más recientes.
+    """.trimIndent(),
+    iosVersion = "",
+    androidVersion = "",
+    webVersion = "",
+    publishedAt = "2026-12-25T00:00:00Z",
+    createdAt = "2026-12-25T00:00:00Z",
+    updatedAt = "2026-12-25T00:00:00Z",
+)
+
+/**
+ * Changelogs are public. Explicitly suppress the session header so the user's
+ * private account token is never sent to the separate Gazette service.
+ */
+private suspend fun fetchGazetteChangelog(id: String): GazetteChangelog? {
+    return try {
+        val response = StoatHttp.get("$STOAT_CHANGELOG/v1/changelogs/$id") {
+            header("User-Agent", buildUserAgent())
+            header(StoatAPI.TOKEN_HEADER_NAME, "")
+        }
+
+        when (response.status) {
+            HttpStatusCode.OK -> StoatJson.decodeFromString(response.bodyAsText())
+            HttpStatusCode.NotFound -> null
+            else -> null
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+}
+
+suspend fun getLatestChangelog(): GazetteChangelog {
+    return fetchGazetteChangelog("latest") ?: DUPER_OFFLINE_CHANGELOG
+}
+
+suspend fun getChangelogById(id: String): GazetteChangelog {
+    // A retry from the local fallback should check the live "latest" endpoint again.
+    val requestedId = if (id == DUPER_OFFLINE_CHANGELOG.id) "latest" else id
+    return fetchGazetteChangelog(requestedId) ?: DUPER_OFFLINE_CHANGELOG
+}
+"""
+    gazette_source = gazette_source[:changelog_functions_start] + changelog_functions
+    gazette_path.write_text(gazette_source, encoding="utf-8")
+else:
+    print("Duper Gazette fallback already applied.")
