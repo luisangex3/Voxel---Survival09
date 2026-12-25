@@ -1831,7 +1831,7 @@ fun PollCard(
     var errorText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(poll) {
-        if (poll.id == currentPoll.id && poll.totalVotes >= currentPoll.totalVotes) {
+        if (poll.id == currentPoll.id) {
             val selected = currentPoll.myVotes
             currentPoll = poll.copy(
                 myVotes = selected,
