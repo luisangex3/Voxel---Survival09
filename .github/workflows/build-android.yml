@@ -93,6 +93,8 @@ jobs:
           python3 .github/overlay/apply-giphy-policy.py
           python3 -m py_compile .github/overlay/apply-duper-compile-invariants.py
           python3 .github/overlay/apply-duper-compile-invariants.py
+          python3 -m py_compile .github/overlay/apply-duper-media-reliability.py
+          python3 .github/overlay/apply-duper-media-reliability.py
           # Keep final Duper storage/network fixes after every feature overlay.
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
