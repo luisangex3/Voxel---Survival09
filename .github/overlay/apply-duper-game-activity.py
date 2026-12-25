@@ -111,7 +111,7 @@ remove_once(vm, "import io.ktor.client.request.get\n", "unused health probe GET 
 replace_once(
     vm,
     "import chat.stoat.core.model.schemas.HealthNotice\n",
-    "import chat.stoat.core.model.schemas.HealthNotice\nimport chat.stoat.core.model.schemas.User\n",
+    "import chat.stoat.core.model.schemas.HealthNotice\nimport chat.stoat.core.model.schemas.User\nimport chat.stoat.platform.GameActivityController\n",
     "cached offline user import",
 )
 remove_once(
@@ -131,8 +131,30 @@ remove_once(
 replace_once(
     vm,
     "    var isConnected = MutableStateFlow(false)\n",
-    "    var isConnected = MutableStateFlow(true)\n",
-    "avoid an initial false offline-screen flash",
+    "    var isConnected = MutableStateFlow(true)\n    private var sessionRecoveryJob: Job? = null\n",
+    "avoid an initial false offline-screen flash and keep one background retry worker",
+)
+replace_once(
+    vm,
+    """class AppEntrypointViewModel(
+    private val kvStorage: KVStorage,
+    private val networkStatus: NetworkStatus,
+) : ViewModel() {
+    val nextDestination = MutableStateFlow<Route?>(null)
+    var isConnected = MutableStateFlow(false)
+    val isReady = MutableStateFlow(false)
+""",
+    """class AppEntrypointViewModel(
+    private val kvStorage: KVStorage,
+    private val networkStatus: NetworkStatus,
+    private val gameActivityController: GameActivityController,
+) : ViewModel() {
+    val nextDestination = MutableStateFlow<Route?>(null)
+    var isConnected = MutableStateFlow(true)
+    val isReady = MutableStateFlow(false)
+    private var sessionRecoveryJob: Job? = null
+""",
+    "cached-first start and game tracking dependency",
 )
 start = "    fun checkLoggedInState() {"
 end = "\n    fun logOut() {"
@@ -142,51 +164,52 @@ end_index = source.find(end, start_index + len(start))
 if start_index < 0 or end_index < 0:
     raise SystemExit("Could not locate AppEntrypointViewModel.checkLoggedInState.")
 new_method = """    fun checkLoggedInState() {
+        sessionRecoveryJob?.cancel()
         viewModelScope.launch {
-            Logger.withTag("AppEntrypoint").d("Checking cached sign-in and network state")
+            Logger.withTag("AppEntrypoint").d("Restoring cached session before network synchronization")
             val token = kvStorage.get("sessionToken")
-            val online = networkStatus.isOnline()
+            val id = kvStorage.get("sessionId") ?: ""
+            val cachedSelfId = kvStorage.get("selfId")
 
-            if (!online) {
-                val cachedSelfId = kvStorage.get("selfId")
-                if (!token.isNullOrBlank() && !cachedSelfId.isNullOrBlank()) {
-                    // Restore enough identity to render cached channels while offline.
-                    StoatAPI.setSessionHeader(token)
-                    StoatAPI.setSessionId(kvStorage.get("sessionId") ?: "")
-                    StoatAPI.selfId = cachedSelfId
-                    if (StoatAPI.userCache[cachedSelfId] == null) {
-                        StoatAPI.userCache[cachedSelfId] = User.getPlaceholder(cachedSelfId)
-                    }
-                    isConnected.emit(true)
-                    startWithDestination(
-                        if (Experiments.usePolar.isEnabled) Route.Main.Home else Route.Chat
-                    )
-                } else {
-                    isConnected.emit(false)
-                    startWithoutDestination()
+            // First paint uses the last local session and cached conversations.
+            // Authentication, realtime and unread synchronization happen after it.
+            if (!token.isNullOrBlank() && !cachedSelfId.isNullOrBlank()) {
+                StoatAPI.setSessionHeader(token)
+                StoatAPI.setSessionId(id)
+                StoatAPI.selfId = cachedSelfId
+                if (StoatAPI.userCache[cachedSelfId] == null) {
+                    StoatAPI.userCache[cachedSelfId] = User.getPlaceholder(cachedSelfId)
+                }
+                isConnected.emit(true)
+                startWithDestination(
+                    if (Experiments.usePolar.isEnabled) Route.Main.Home else Route.Chat
+                )
+                sessionRecoveryJob = viewModelScope.launch {
+                    recoverSavedSession(token, id)
                 }
                 return@launch
             }
 
-            isConnected.emit(true)
+            val online = networkStatus.isOnline()
+            isConnected.emit(online)
+            if (!online) {
+                startWithoutDestination()
+                return@launch
+            }
             if (token.isNullOrBlank()) {
                 startWithDestination(Route.Login.Greeting)
                 return@launch
             }
 
-            val id = kvStorage.get("sessionId") ?: ""
             try {
-                // This authenticated request also detects unfinished onboarding.
-                // A separate API health check and a separate token validation
-                // duplicated network round-trips before the actual login.
                 if (needsOnboarding(token)) {
                     startWithDestination(Route.Register.Onboarding)
                     return@launch
                 }
-
                 StoatAPI.loginAs(token)
                 StoatAPI.setSessionId(id)
                 StoatAPI.selfId?.let { kvStorage.set("selfId", it) }
+                gameActivityController.refresh()
                 startWithDestination(
                     if (Experiments.usePolar.isEnabled) Route.Main.Home else Route.Chat
                 )
@@ -196,8 +219,36 @@ new_method = """    fun checkLoggedInState() {
                 startWithoutDestination()
             } catch (e: Exception) {
                 Logger.withTag("AppEntrypoint").e("Failed to restore the saved session", e)
-                couldNotLogIn.emit(true)
+                isConnected.emit(false)
+                startWithoutDestination()
             }
+        }
+    }
+
+    private suspend fun recoverSavedSession(token: String, id: String) {
+        while (isActive) {
+            if (networkStatus.isOnline()) {
+                try {
+                    if (needsOnboarding(token)) {
+                        startWithDestination(Route.Register.Onboarding)
+                        return
+                    }
+                    StoatAPI.loginAs(token)
+                    StoatAPI.setSessionId(id)
+                    StoatAPI.selfId?.let { kvStorage.set("selfId", it) }
+                    gameActivityController.refresh()
+                    couldNotLogIn.emit(false)
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: HitRateLimitException) {
+                    Logger.withTag("AppEntrypoint").w("Rate limited during session recovery", e)
+                    toasts.tryEmit(getString(Res.string.rate_limit_toast))
+                } catch (e: Exception) {
+                    Logger.withTag("AppEntrypoint").w("Session recovery will retry", e)
+                }
+            }
+            delay(15_000)
         }
     }
 """
@@ -623,7 +674,7 @@ class GameActivityService : Service() {
         if (packageName in AndroidGameActivityController.selectedPackages(this)) return true
         return runCatching {
             val info = packageManager.getApplicationInfo(packageName, 0)
-            info.category == ApplicationInfo.CATEGORY_GAME
+            Build.VERSION.SDK_INT >= 26 && info.category == ApplicationInfo.CATEGORY_GAME
         }.getOrDefault(false)
     }
 
