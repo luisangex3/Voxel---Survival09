@@ -39,6 +39,8 @@ jobs:
 
       - name: Apply Duper changes and Kotlin compatibility fix
         shell: bash
+        env:
+          DUPER_GIPHY_ANDROID_API_KEY: ${{ secrets.DUPER_GIPHY_ANDROID_API_KEY }}
         run: |
           set -euo pipefail
           cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper-base.patch.xz.b64"
@@ -85,6 +87,8 @@ jobs:
           python3 .github/overlay/apply-duper-network-efficiency.py
           python3 -m py_compile .github/overlay/apply-duper-chat-polish.py
           python3 .github/overlay/apply-duper-chat-polish.py
+          python3 -m py_compile .github/overlay/apply-external-gif-providers.py
+          python3 .github/overlay/apply-external-gif-providers.py
           python3 -m py_compile .github/overlay/apply-duper-compile-invariants.py
           python3 .github/overlay/apply-duper-compile-invariants.py
           # Keep final Duper storage/network fixes after every feature overlay.
