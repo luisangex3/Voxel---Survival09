@@ -332,6 +332,12 @@ new_send_poll = """    suspend fun sendPoll(
         }
     }
 """
-replace_once(vm, old_send_poll, new_send_poll, "return poll creation errors to the form")
+replace_region(
+    vm,
+    "    fun sendPoll(",
+    "\n    /**\n     * Sends [attachment]",
+    new_send_poll,
+    "return poll creation errors to the form",
+)
 
 print("Duper poll creation now lives in the + panel and reports publish failures.")
