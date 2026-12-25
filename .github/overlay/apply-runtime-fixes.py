@@ -1729,3 +1729,473 @@ suspend fun getChangelogById(id: String): GazetteChangelog {
 }
 '''
 gazette_path.write_text(gazette_source, encoding="utf-8")
+
+
+# Discord-style chat formatting and rich embed rendering.
+# The base renderer already supports CommonMark/GFM (bold, italic, strike-through,
+# code, lists, headings, block quotes and masked links) plus custom spoilers,
+# mentions, timestamps and emotes. Add Discord's underline and multiline quote
+# syntax, and make angle-bracket links suppress their generated preview.
+
+messages_schema_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Messages.kt"
+replace_once(
+    messages_schema_file,
+    """    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+
+@Serializable
+data class Image(""",
+    """    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null,
+    @SerialName("author") val author: EmbedAuthor? = null,
+    val fields: List<EmbedField>? = null,
+    val footer: EmbedFooter? = null,
+    val timestamp: String? = null,
+    val thumbnail: Image? = null,
+    @SerialName("color") val discordColor: Long? = null
+)
+
+@Serializable
+data class EmbedAuthor(
+    val name: String? = null,
+    val url: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedField(
+    val name: String = "",
+    val value: String = "",
+    val inline: Boolean = false,
+)
+
+@Serializable
+data class EmbedFooter(
+    val text: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class Image(""",
+)
+
+# Render Discord-like author, thumbnails, fields, footer and timestamp when
+# these are supplied by the embed provider. Older API payloads remain valid.
+embed_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
+replace_once(
+    embed_file,
+    "import androidx.compose.foundation.layout.height\n",
+    "import androidx.compose.foundation.layout.height\n"
+    "import androidx.compose.foundation.layout.heightIn\n",
+)
+replace_once(
+    embed_file,
+    "import chat.stoat.core.model.schemas.Embed\n",
+    "import chat.stoat.core.model.schemas.Embed\n"
+    "import chat.stoat.core.model.schemas.EmbedField\n",
+)
+replace_once(
+    embed_file,
+    """    val stripeBrush = embed.colour?.let { BrushCompat.parseColour(it) }
+        ?: defaultSpecialAccentColour(embed.special)?.let { Brush.solidColor(it) }
+        ?: Brush.solidColor(MaterialTheme.colorScheme.primary)""",
+    """    val stripeBrush = embed.colour?.let { BrushCompat.parseColour(it) }
+        ?: embed.discordColor?.let {
+            BrushCompat.parseColour("#" + it.toString(16).padStart(6, '0').takeLast(6))
+        }
+        ?: defaultSpecialAccentColour(embed.special)?.let { Brush.solidColor(it) }
+        ?: Brush.solidColor(MaterialTheme.colorScheme.primary)""",
+)
+replace_once(
+    embed_file,
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Site / creator row""",
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Discord-style author row.
+        embed.author?.takeIf { !it.name.isNullOrBlank() || !it.iconURL.isNullOrBlank() }?.let { author ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 7.dp),
+            ) {
+                author.iconURL?.takeIf {
+                    it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+                }?.let { icon ->
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(icon),
+                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                }
+                author.name?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (author.url.isNullOrBlank()) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (author.url.isNullOrBlank()) Modifier
+                        else Modifier.clickable { onLinkClick(author.url) },
+                    )
+                }
+            }
+        }
+
+        // Site / creator row""",
+)
+replace_once(
+    embed_file,
+    """                    Text(
+                        text = it,
+                        fontWeight = FontWeight.Bold
+                    )""",
+    """                    Text(
+                        text = it,
+                        fontWeight = FontWeight.Bold,
+                        color = if (embedLink != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )""",
+)
+replace_once(
+    embed_file,
+    """        // Description
+        val hasDescription = !embed.description.isNullOrBlank()
+        if (hasDescription) {
+            ChatMarkdown(
+                content = embed.description!!,
+                serverId = serverId,
+                modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp)
+            )
+        }
+
+        // Image""",
+    """        // Description and Discord-style thumbnail.
+        val hasDescription = !embed.description.isNullOrBlank()
+        val thumbnailUrl = embed.thumbnail?.url?.takeIf {
+            it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+        }
+        if (hasDescription && thumbnailUrl != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    ChatMarkdown(
+                        content = embed.description!!,
+                        serverId = serverId,
+                    )
+                }
+                RemoteImage(
+                    url = asJanuaryProxyUrl(thumbnailUrl),
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { embedLink?.let(onLinkClick) },
+                    contentScale = ContentScale.Crop,
+                    description = null,
+                )
+            }
+        } else {
+            if (hasDescription) {
+                ChatMarkdown(
+                    content = embed.description!!,
+                    serverId = serverId,
+                    modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp)
+                )
+            }
+            if (thumbnailUrl != null) {
+                RemoteImage(
+                    url = asJanuaryProxyUrl(thumbnailUrl),
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .size(84.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { embedLink?.let(onLinkClick) },
+                    contentScale = ContentScale.Crop,
+                    description = null,
+                )
+            }
+        }
+
+        // Discord-style fields. Consecutive inline fields share a row.
+        val embedFields = embed.fields.orEmpty().take(25)
+        var fieldIndex = 0
+        while (fieldIndex < embedFields.size) {
+            val field = embedFields[fieldIndex]
+            if (field.inline) {
+                val rowFields = embedFields.drop(fieldIndex)
+                    .takeWhile { it.inline }
+                    .take(3)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    rowFields.forEach { rowField ->
+                        EmbedFieldContent(
+                            field = rowField,
+                            serverId = serverId,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - rowFields.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                fieldIndex += rowFields.size
+            } else {
+                EmbedFieldContent(
+                    field = field,
+                    serverId = serverId,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                fieldIndex++
+            }
+        }
+
+        // Image""",
+)
+replace_once(
+    embed_file,
+    """                    .aspectRatio(ratio),""",
+    """                    .aspectRatio(ratio)
+                    .heightIn(max = 360.dp),""",
+)
+replace_once(
+    embed_file,
+    """            SpecialEmbedSwitch(
+                embed = embed,
+                onLinkClick = onLinkClick,
+            )
+        }
+    }
+}
+
+@Composable
+fun Embed(""",
+    """            SpecialEmbedSwitch(
+                embed = embed,
+                onLinkClick = onLinkClick,
+            )
+        }
+
+        // Discord-style footer with optional icon and publication date.
+        val footerText = embed.footer?.text?.takeIf { it.isNotBlank() }
+        val footerDate = embed.timestamp?.takeIf { it.isNotBlank() }?.substringBefore('T')
+        val footerIcon = embed.footer?.iconURL?.takeIf {
+            it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+        }
+        if (footerText != null || footerDate != null || footerIcon != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 10.dp),
+            ) {
+                footerIcon?.let { icon ->
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(icon),
+                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                val footerLine = listOfNotNull(footerText, footerDate).joinToString(" · ")
+                Text(
+                    text = footerLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmbedFieldContent(
+    field: EmbedField,
+    serverId: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        if (field.name.isNotBlank()) {
+            Text(
+                text = field.name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (field.value.isNotBlank()) {
+            ChatMarkdown(
+                content = field.value,
+                serverId = serverId,
+            )
+        }
+    }
+}
+
+@Composable
+fun Embed(""",
+)
+
+# Support Discord's <https://example.com> syntax: keep the link clickable,
+# but omit its automatically-generated card when the URL is wrapped in <>.
+message_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+replace_once(
+    message_file,
+    """@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun Message(""",
+    """internal fun discordSuppressesEmbedPreview(content: String?, url: String): Boolean {
+    if (content.isNullOrEmpty() || url.isBlank()) return false
+    var searchFrom = 0
+    while (searchFrom < content.length) {
+        val urlStart = content.indexOf(url, startIndex = searchFrom)
+        if (urlStart < 0) return false
+
+        var left = urlStart - 1
+        while (left >= 0 && content[left].isWhitespace()) left--
+        var right = urlStart + url.length
+        while (right < content.length && content[right].isWhitespace()) right++
+
+        if (left >= 0 && right < content.length && content[left] == '<' && content[right] == '>') {
+            return true
+        }
+        searchFrom = urlStart + url.length
+    }
+    return false
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun Message(""",
+)
+replace_once(
+    message_file,
+    """                        message.embeds?.let {
+                            it.forEach { embed ->
+                                if (GifboxEmbeds.isGifbox(embed)) {""",
+    """                        message.embeds?.let {
+                            it.forEach { embed ->
+                                val embedUrl = embed.originalURL ?: embed.url
+                                if (embedUrl != null && discordSuppressesEmbedPreview(message.content, embedUrl)) {
+                                    return@forEach
+                                }
+
+                                if (GifboxEmbeds.isGifbox(embed)) {""",
+)
+replace_once(
+    message_file,
+    """                                                embed.special == null &&
+                                                embed.video == null""",
+    """                                                embed.special == null &&
+                                                embed.video == null &&
+                                                embed.author == null &&
+                                                embed.fields.isNullOrEmpty() &&
+                                                embed.footer == null &&
+                                                embed.thumbnail == null &&
+                                                embed.timestamp == null &&
+                                                embed.discordColor == null""",
+)
+replace_once(
+    message_file,
+    """                                    "Website", "Text" -> {""",
+    """                                    "Website", "Text", "Rich" -> {""",
+)
+
+# Discord underline syntax uses __text__; ordinary **text** remains bold.
+markdown_file = "shared/src/commonMain/kotlin/chat/stoat/composables/markdown/prose/ChatMarkdown.kt"
+replace_once(
+    markdown_file,
+    """    val processed = remember(content) { easyLineBreaks(content) }""",
+    """    val processed = remember(content) {
+        easyLineBreaks(expandDiscordMultilineQuotes(content))
+    }""",
+)
+replace_once(
+    markdown_file,
+    """private const val CONCEALED_INLINE_PREFIX = "concealed:"
+""",
+    """private const val CONCEALED_INLINE_PREFIX = "concealed:"
+
+/**
+ * Discord's >>> prefix quotes this line and every remaining line in the message.
+ * Convert it to standard Markdown blockquote lines before parsing.
+ */
+private fun expandDiscordMultilineQuotes(content: String): String {
+    var quoteRestOfMessage = false
+    return content.split('\\n').joinToString("\\n") { line ->
+        when {
+            line.startsWith(">>> ") -> {
+                quoteRestOfMessage = true
+                "> " + line.removePrefix(">>> ")
+            }
+            line == ">>>" -> {
+                quoteRestOfMessage = true
+                ">"
+            }
+            quoteRestOfMessage -> if (line.isEmpty()) ">" else "> " + line
+            else -> line
+        }
+    }
+}
+""",
+)
+replace_once(
+    markdown_file,
+    """            when (child.type) {
+                SPOILER_ELEMENT_TYPE -> {""",
+    """            when (child.type.toString()) {
+                "STRONG" -> {
+                    val raw = child.getTextInNode(content).toString()
+                    if (raw.startsWith("__") && raw.endsWith("__") && raw.length >= 4) {
+                        val underlineContent = buildMarkdownAnnotatedString(
+                            content = content,
+                            children = child.children.drop(1).dropLast(1),
+                            annotatorSettings = DefaultAnnotatorSettings(
+                                linkTextSpanStyle = textLinkStyle,
+                                codeSpanStyle = codeSpanStyle,
+                                annotator = spoilerAwareAnnotator,
+                            ),
+                        )
+                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                            append(underlineContent)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> when (child.type) {
+                SPOILER_ELEMENT_TYPE -> {""",
+)
+replace_once(
+    markdown_file,
+    """                else -> false
+            }
+        }
+        spoilerAwareAnnotator""",
+    """                else -> false
+                }
+            }
+        }
+        spoilerAwareAnnotator""",
+)
+
