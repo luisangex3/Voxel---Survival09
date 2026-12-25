@@ -43,9 +43,10 @@ if new_state not in source:
     source = source.replace(old_state, new_state, 1)
 
 old_mark = """    suspend fun markAsRead(channelId: String, messageId: String, sync: Boolean = true) {
-        if (!hasLoaded.value) return
-        channels[channelId]?.let {
-            channels[channelId] = it.copy(last_id = messageId)
+        if (hasLoaded.value) {
+            channels[channelId]?.let {
+                channels[channelId] = it.copy(last_id = messageId)
+            }
         }
         if (sync) {
             ackChannel(channelId, messageId)
