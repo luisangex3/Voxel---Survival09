@@ -89,69 +89,79 @@ replace_once(
     "remember lazy member lookup state",
 )
 
-old_mention_branch = """                    lastWord.startsWith('@') -> {
-                        if (channelId != null && serverId != null) {
-                            autocompleteSuggestions.addAll(
-                                Autocomplete.userOrRole(
-                                    channelId,
-                                    serverId,
-                                    lastWord.substring(1)
-                                )
-                            )
-                        }
-                    }
-"""
-new_mention_branch = """                    lastWord.startsWith('@') -> {
-                        if (channelId != null && serverId != null) {
-                            val query = lastWord.substring(1)
-                            autocompleteSuggestions.addAll(
-                                Autocomplete.userOrRole(channelId, serverId, query)
-                            )
+# Locate the @ branch by stable Kotlin branch labels. Earlier overlays can
+# adjust formatting inside this branch; replacing by markers avoids brittle
+# full-block matching which otherwise stops the APK build.
+source = read(field)
+at_marker = "lastWord.startsWith('@') -> {"
+channel_marker = "lastWord.startsWith('#') -> {"
+at_count = source.count(at_marker)
+channel_count = source.count(channel_marker)
+if at_count != 1 or channel_count != 1:
+    raise SystemExit(
+        f"Expected one @ and one # autocomplete branch in {field}; "
+        f"found @={at_count}, #={channel_count}."
+    )
+at_pos = source.index(at_marker)
+channel_pos = source.index(channel_marker, at_pos)
+branch_start = source.rfind("\\n", 0, at_pos) + 1
+branch_end = source.rfind("\\n", 0, channel_pos) + 1
+indent = source[branch_start:at_pos]
+new_mention_branch = """lastWord.startsWith('@') -> {
+    if (channelId != null && serverId != null) {
+        val query = lastWord.substring(1)
+        autocompleteSuggestions.addAll(
+            Autocomplete.userOrRole(channelId, serverId, query)
+        )
 
-                            // Avoid a large network download while entering a channel.
-                            // Load the full member cache only when the user actually
-                            // starts typing a mention (two or more search characters).
-                            if (
-                                query.length >= 2 &&
-                                !StoatAPI.members.hasCompleteMemberList(serverId) &&
-                                !memberFetchInProgress
-                            ) {
-                                memberFetchInProgress = true
-                                val requestedChannel = channelId
-                                val requestedServer = serverId
-                                scope.launch {
-                                    try {
-                                        fetchMembers(requestedServer, includeOffline = true)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        // Keep the already cached suggestions when the network is unavailable.
-                                    } finally {
-                                        memberFetchInProgress = false
-                                    }
+        // Do not download a full server member list during channel entry.
+        // Load it only when the user actively searches for @ mentions.
+        if (
+            query.length >= 2 &&
+            !StoatAPI.members.hasCompleteMemberList(serverId) &&
+            !memberFetchInProgress
+        ) {
+            memberFetchInProgress = true
+            val requestedChannel = channelId
+            val requestedServer = serverId
+            scope.launch {
+                try {
+                    fetchMembers(requestedServer, includeOffline = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Keep cached suggestions if the network is unavailable.
+                } finally {
+                    memberFetchInProgress = false
+                }
 
-                                    val currentWord = textFieldState.lastWord()
-                                    if (
-                                        latestChannelId == requestedChannel &&
-                                        latestServerId == requestedServer &&
-                                        currentWord?.startsWith('@') == true &&
-                                        textFieldState.selection.min == textFieldState.selection.max
-                                    ) {
-                                        autocompleteSuggestions.clear()
-                                        autocompleteSuggestions.addAll(
-                                            Autocomplete.userOrRole(
-                                                requestedChannel,
-                                                requestedServer,
-                                                currentWord.substring(1),
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                val currentWord = textFieldState.lastWord()
+                if (
+                    latestChannelId == requestedChannel &&
+                    latestServerId == requestedServer &&
+                    currentWord?.startsWith('@') == true &&
+                    textFieldState.selection.min == textFieldState.selection.max
+                ) {
+                    autocompleteSuggestions.clear()
+                    autocompleteSuggestions.addAll(
+                        Autocomplete.userOrRole(
+                            requestedChannel,
+                            requestedServer,
+                            currentWord.substring(1),
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
 """
-replace_once(field, old_mention_branch, new_mention_branch, "load members on @ query only")
+replacement_block = "\\n".join(
+    indent + line if line else ""
+    for line in new_mention_branch.splitlines()
+) + "\\n\\n"
+write(field, source[:branch_start] + replacement_block + source[branch_end:])
+
 
 # B. Detect constrained Android phones once at startup and let chat surfaces
 # disable expensive blur/item transitions only on those devices.
