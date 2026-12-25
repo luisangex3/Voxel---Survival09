@@ -94,10 +94,10 @@ for import_line in (
     "import kotlinx.coroutines.isActive",
 ):
     if import_line + "\n" not in vm_source:
-        package_marker = "package chat.stoat\\n"
+        package_marker = "package chat.stoat\n"
         if package_marker not in vm_source:
             raise SystemExit("Could not find package declaration in AppEntrypointViewModel.")
-        vm_source = vm_source.replace(package_marker, package_marker + import_line + "\\n", 1)
+        vm_source = vm_source.replace(package_marker, package_marker + import_line + "\n", 1)
 
 write_existing(vm, vm_source)
 
