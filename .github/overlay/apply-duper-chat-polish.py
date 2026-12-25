@@ -68,7 +68,6 @@ add_import(
 add_import(
     regular,
     "package chat.stoat.composables.screens.chat.atoms\n",
-    "import androidx.compose.foundation.layout.matchParentSize",
 )
 replace_once(
     regular,
@@ -150,7 +149,8 @@ old_indicator = """        with(LocalDensity.current) {
             }
         }
 """
-new_indicator = """        BoxWithConstraints(Modifier.matchParentSize()) {
+new_indicator = """        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val indicatorHeight = maxHeight
             Row(
                 Modifier
                     .fillMaxSize()
@@ -167,7 +167,7 @@ new_indicator = """        BoxWithConstraints(Modifier.matchParentSize()) {
                 Icon(
                     painter = StoatIcons.Reply.painter(),
                     contentDescription = null,
-                    modifier = Modifier.size(min(maxHeight - 4.dp, 24.dp)),
+                    modifier = Modifier.size(min(indicatorHeight - 4.dp, 24.dp)),
                     tint = indicatorForeground
                 )
                 AnimatedContent(
@@ -390,7 +390,6 @@ for import_line in [
     "import androidx.compose.foundation.layout.Box",
     "import androidx.compose.foundation.layout.fillMaxHeight",
     "import androidx.compose.foundation.layout.fillMaxSize",
-    "import androidx.compose.foundation.layout.weight",
     "import androidx.compose.foundation.shape.CircleShape",
     "import androidx.compose.material3.Button",
 ]:
