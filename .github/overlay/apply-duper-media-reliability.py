@@ -480,13 +480,22 @@ replace_once(
 )
 replace_once(
     remote_image,
-    "            val rb = if (onError != null) request.addListener(ErrorListener(onError)) else request\n",
-    """            val cachedRequest = request
-                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                .skipMemoryCache(false)
-            val rb = if (onError != null) cachedRequest.addListener(ErrorListener(onError)) else cachedRequest
+    """            val cacheAwareRequest = if (cache) {
+                request
+                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                    .skipMemoryCache(false)
+            } else {
+                request
+                    .skipMemoryCache(true)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+            }
+            val rb = if (onError != null) {
+                cacheAwareRequest.addListener(ErrorListener(onError))
+            } else {
+                cacheAwareRequest
+            }
 """,
-    "keep resized remote images in Glide disk and memory caches",
+    "keep ordinary images cached while respecting GIPHY no-cache policy",
 )
 
 print(
