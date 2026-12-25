@@ -13,7 +13,10 @@ def write(relative_path: str, source: str) -> None:
 
 def replace_once(relative_path: str, old: str, new: str, label: str) -> None:
     source = read(relative_path)
-    if new in source:
+    if new:
+        if new in source:
+            return
+    elif old not in source:
         return
     count = source.count(old)
     if count != 1:
@@ -340,7 +343,30 @@ new_role_icon = """                                val roleIcon = roleForMessage
                                     }
                                 }
 """
-replace_once(message_file, old_role_icon, new_role_icon, "show role name when role icon is tapped")
+source = read(message_file)
+if old_role_icon in source:
+    source = source.replace(old_role_icon, new_role_icon, 1)
+else:
+    # Upstream overlays may reformat the role icon block. Replace the whole
+    # short region immediately before message badges rather than relying on
+    # whitespace in the original source.
+    badges_marker = "InlineBadges("
+    badges_position = source.find(badges_marker)
+    icon_position = source.find("STOAT_FILES/icons/", 0, badges_position)
+    role_start = max(
+        source.rfind("val roleIcon", 0, icon_position),
+        source.rfind("authorRoleIcon(message)", 0, icon_position),
+    )
+    if badges_position < 0 or icon_position < 0 or role_start < 0:
+        start = max(0, source.find("Row(verticalAlignment = Alignment.CenterVertically)", source.find("authorColour(message, roleForMessage)")) - 500)
+        raise SystemExit(
+            "Could not identify the transformed role icon block. Context:\\n" +
+            source[start:start + 1600]
+        )
+    start = source.rfind("\\n", 0, role_start) + 1
+    end = source.rfind("\\n", 0, badges_position) + 1
+    source = source[:start] + new_role_icon + source[end:]
+write(message_file, source)
 
 # ---------------------------------------------------------------------------
 # Poll card: Discord-inspired answer rows, selection controls, live result
