@@ -106,4 +106,35 @@ if new_clear not in source:
     source = source.replace(old_clear, new_clear, 1)
 
 TARGET.write_text(source, encoding="utf-8")
+
+# Route every channel read acknowledgement through the same debounce. The
+# ViewModel's realtime-message path previously called ackChannel directly for
+# every incoming event and bypassed the Unreads coalescer.
+channel_vm = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+remove_if_present(
+    channel_vm,
+    "import chat.stoat.api.routes.channel.ackChannel\n",
+    "direct channel acknowledgement import",
+)
+replace_once(
+    channel_vm,
+    """    suspend fun ackMessage(messageId: String) {
+        ackChannel(channel?.id ?: return, messageId)
+    }
+""",
+    """    suspend fun ackMessage(messageId: String) {
+        StoatAPI.unreads.markAsRead(channel?.id ?: return, messageId)
+    }
+""",
+    "route scroll acknowledgements through coalescer",
+)
+replace_once(
+    channel_vm,
+    """                    ackChannel(expectedChannelId, messageId)
+""",
+    """                    StoatAPI.unreads.markAsRead(expectedChannelId, messageId)
+""",
+    "route realtime incoming acknowledgements through coalescer",
+)
+
 print("Unreads acknowledgements now coalesce per channel over 180 ms, with immediate local state.")
