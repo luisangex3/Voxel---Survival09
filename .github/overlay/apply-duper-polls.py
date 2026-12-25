@@ -80,6 +80,12 @@ replace_region(
 )
 replace_once(
     field,
+    "    if (isPollDialogOpen) {\n",
+    "",
+    "remove leftover poll dialog condition after the embed builder patch",
+)
+replace_once(
+    field,
     """                    AnimatedVisibility(visible = !editMode && !disabled) {
                         Text(
                             text = "📊",
@@ -323,9 +329,6 @@ new_send_poll = """    suspend fun sendPoll(
             }
             hasUnseenNewMessages = false
             canLoadNewer = false
-            message.id?.let { messageId ->
-                runCatching { ackChannel(targetChannelId, messageId) }
-            }
             scrollRequest = ChannelScrollRequest.Bottom(++requestSequence)
         } finally {
             isSending = false
