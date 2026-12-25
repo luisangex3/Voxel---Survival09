@@ -110,6 +110,12 @@ remove_once(vm, "import chat.stoat.api.api\n", "unused health probe URL import")
 remove_once(vm, "import io.ktor.client.request.get\n", "unused health probe GET import")
 replace_once(
     vm,
+    "import kotlinx.coroutines.flow.MutableSharedFlow\n",
+    "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Job\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.isActive\nimport kotlinx.coroutines.flow.MutableSharedFlow\n",
+    "cached session background recovery coroutine imports",
+)
+replace_once(
+    vm,
     "import chat.stoat.core.model.schemas.HealthNotice\n",
     "import chat.stoat.core.model.schemas.HealthNotice\nimport chat.stoat.core.model.schemas.User\nimport chat.stoat.platform.GameActivityController\n",
     "cached offline user import",
@@ -131,8 +137,8 @@ remove_once(
 replace_once(
     vm,
     "    var isConnected = MutableStateFlow(false)\n",
-    "    var isConnected = MutableStateFlow(true)\n    private var sessionRecoveryJob: Job? = null\n",
-    "avoid an initial false offline-screen flash and keep one background retry worker",
+    "    var isConnected = MutableStateFlow(true)\n",
+    "avoid an initial false offline-screen flash",
 )
 replace_once(
     vm,
@@ -141,8 +147,18 @@ replace_once(
     private val networkStatus: NetworkStatus,
 ) : ViewModel() {
     val nextDestination = MutableStateFlow<Route?>(null)
-    var isConnected = MutableStateFlow(false)
+    var isConnected = MutableStateFlow(true)
     val isReady = MutableStateFlow(false)
+""",
+    """class AppEntrypointViewModel(
+    private val kvStorage: KVStorage,
+    private val networkStatus: NetworkStatus,
+    private val gameActivityController: GameActivityController,
+) : ViewModel() {
+    val nextDestination = MutableStateFlow<Route?>(null)
+    var isConnected = MutableStateFlow(true)
+    val isReady = MutableStateFlow(false)
+    private var sessionRecoveryJob: Job? = null
 """,
     """class AppEntrypointViewModel(
     private val kvStorage: KVStorage,
@@ -226,6 +242,7 @@ new_method = """    fun checkLoggedInState() {
     }
 
     private suspend fun recoverSavedSession(token: String, id: String) {
+        var retryDelayMs = 15_000L
         while (isActive) {
             if (networkStatus.isOnline()) {
                 try {
@@ -248,7 +265,8 @@ new_method = """    fun checkLoggedInState() {
                     Logger.withTag("AppEntrypoint").w("Session recovery will retry", e)
                 }
             }
-            delay(15_000)
+            delay(retryDelayMs)
+            retryDelayMs = (retryDelayMs * 2).coerceAtMost(60_000L)
         }
     }
 """
