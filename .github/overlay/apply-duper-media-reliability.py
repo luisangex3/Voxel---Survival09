@@ -482,6 +482,19 @@ replace_once(
     remote_image,
     """            val cacheAwareRequest = if (cache) {
                 request
+            } else {
+                request
+                    .skipMemoryCache(true)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+            }
+            val rb = if (onError != null) {
+                cacheAwareRequest.addListener(ErrorListener(onError))
+            } else {
+                cacheAwareRequest
+            }
+""",
+    """            val cacheAwareRequest = if (cache) {
+                request
                     .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                     .skipMemoryCache(false)
             } else {
