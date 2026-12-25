@@ -36,7 +36,16 @@ async function session(token: string | null) {
   if (data) {
     const lastActive = data.last_active_at ? new Date(data.last_active_at).getTime() : 0
     if (!lastActive || Date.now() - lastActive > 30_000) {
-      await db.from('st_sessions').update({ last_active_at: new Date().toISOString() }).eq('token_hash', tokenHash)
+      // Presence heartbeat is best-effort; do not make every API request wait
+      // for this auxiliary write before returning its actual response.
+      const heartbeat = db.from('st_sessions')
+        .update({ last_active_at: new Date().toISOString() })
+        .eq('token_hash', tokenHash)
+        .then(({ error }) => {
+          if (error) console.warn('Session activity heartbeat update failed', error.message)
+        })
+        .catch((error) => console.warn('Session activity heartbeat update failed', error))
+      EdgeRuntime.waitUntil(heartbeat)
     }
   }
   return data ? { authId: data.auth_id as string, sessionId: data.id as string, tokenHash } : null
@@ -1159,7 +1168,7 @@ Deno.serve(async (req: Request) => {
           headers: {
             'content-type': media.content_type || 'application/octet-stream',
             'content-length': String(media.size),
-            'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
+            'cache-control': 'public, max-age=31536000, immutable',
             'access-control-allow-origin': '*',
           },
         })
@@ -2351,7 +2360,7 @@ Deno.serve(async (req: Request) => {
           'content-type': blob.type || f.content_type,
           'content-length': String(blob.size),
           'cache-control': isPublicMedia
-            ? 'public,max-age=86400,immutable'
+            ? 'public,max-age=31536000,immutable'
             : 'private,max-age=3600',
           'access-control-allow-origin': '*',
         },
