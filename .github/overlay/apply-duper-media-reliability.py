@@ -321,7 +321,8 @@ if "val markGestureInvalidState" in regular_source:
         raise SystemExit("Could not locate the old reply swipe movement handler.")
     regular_source = regular_source[:start] + regular_source[end:]
 
-new_move_handler = """    val onFingerMoveHandler: (Float) -> Unit = { deltaX ->
+new_move_handler = """    var hapticFeedbackPerformed by remember { mutableStateOf(false) }
+    val onFingerMoveHandler: (Float) -> Unit = { deltaX ->
         if (!drawerIsOpen && (deltaX < 0f || offsetX < 0f)) {
             offsetX = (offsetX + deltaX).coerceAtMost(0f)
             if (offsetX <= -20f) setDrawerGestureEnabled(false)
