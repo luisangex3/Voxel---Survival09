@@ -134,7 +134,7 @@ suspend fun createPoll(
     allowMultiselect: Boolean = false,
     durationHours: Int = 24,
 ): Message {
-    val response = StoatHttp.post("/channels/" + channelId + "/polls".api()) {
+    val response = StoatHttp.post(("/channels/" + channelId + "/polls").api()) {
         contentType(ContentType.Application.Json)
         setBody(
             CreatePollRequest(
