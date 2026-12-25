@@ -2,7 +2,7 @@ name: Build Duper Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/game-activity-profile']
   workflow_dispatch:
 
 permissions:
