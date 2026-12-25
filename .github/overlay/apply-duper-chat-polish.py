@@ -65,10 +65,6 @@ add_import(
     "package chat.stoat.composables.screens.chat.atoms\n",
     "import androidx.compose.foundation.layout.fillMaxSize",
 )
-add_import(
-    regular,
-    "package chat.stoat.composables.screens.chat.atoms\n",
-)
 replace_once(
     regular,
     "    var messageHeight by remember { mutableIntStateOf(0) }\n",
