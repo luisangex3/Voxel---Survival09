@@ -158,3 +158,20 @@ replace_once(
 )
 
 print("All Duper read acknowledgements now debounce per channel, preserving immediate local state.")
+
+# A few earlier Duper feature overlays add message-send paths after the first
+# read-receipt replacement. Route those paths through the same channel debounce
+# before the direct ackChannel import is removed.
+channel_path = ROOT / channel_vm
+channel_source = channel_path.read_text(encoding="utf-8")
+channel_source = channel_source.replace(
+    "ackChannel(expectedChannelId, it)",
+    "StoatAPI.unreads.markAsRead(expectedChannelId, it)",
+)
+channel_source = channel_source.replace(
+    "ackChannel(targetChannelId, messageId)",
+    "StoatAPI.unreads.markAsRead(targetChannelId, messageId)",
+)
+if "ackChannel(" in channel_source:
+    raise SystemExit("A direct ackChannel call remains in ChannelScreenViewModel; refusing to remove its import.")
+channel_path.write_text(channel_source, encoding="utf-8")
