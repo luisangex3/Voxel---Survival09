@@ -242,4 +242,91 @@ replace_once(
     "disable cached GIPHY detail thumbnail",
 )
 
+
+# Video posters are also provider media. Ensure GIPHY's poster frame follows
+# the same no-cache rule, while every other provider keeps normal behaviour.
+video_common = "shared/src/commonMain/kotlin/chat/stoat/composables/media/LoopingVideo.kt"
+replace_once(
+    video_common,
+    "    contentScale: ContentScale = ContentScale.Crop,\n)\n",
+    "    contentScale: ContentScale = ContentScale.Crop,\n    cachePoster: Boolean = true,\n)\n",
+    "add poster cache opt-out to LoopingVideo",
+)
+
+video_android = "shared/src/androidMain/kotlin/chat/stoat/composables/media/LoopingVideo.android.kt"
+replace_once(
+    video_android,
+    "    contentScale: ContentScale,\n) {\n",
+    "    contentScale: ContentScale,\n    cachePoster: Boolean,\n) {\n",
+    "extend Android LoopingVideo poster policy",
+)
+replace_once(
+    video_android,
+    """                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize(),
+""",
+    """                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize(),
+                        cache = cachePoster,
+""",
+    "disable GIPHY poster cache on Android",
+)
+
+video_ios = "shared/src/iosMain/kotlin/chat/stoat/composables/media/Media.ios.kt"
+replace_once(
+    video_ios,
+    "    contentScale: ContentScale,\n) {\n",
+    "    contentScale: ContentScale,\n    cachePoster: Boolean,\n) {\n",
+    "extend iOS LoopingVideo poster policy",
+)
+replace_once(
+    video_ios,
+    """                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+""",
+    """                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                cache = cachePoster,
+""",
+    "disable GIPHY poster cache on iOS",
+)
+
+video_jvm = "shared/src/jvmMain/kotlin/chat/stoat/composables/media/DesktopMedia.jvm.kt"
+replace_once(
+    video_jvm,
+    "    contentScale: ContentScale,\n) {\n",
+    "    contentScale: ContentScale,\n    cachePoster: Boolean,\n) {\n",
+    "extend desktop LoopingVideo poster policy",
+)
+replace_once(
+    video_jvm,
+    "RemoteImage(url = posterUrl, description = null, modifier = modifier, contentScale = contentScale)",
+    "RemoteImage(url = posterUrl, description = null, modifier = modifier, contentScale = contentScale, cache = cachePoster)",
+    "disable GIPHY poster cache on desktop",
+)
+
+replace_once(
+    embed_path,
+    """            LoopingVideo(
+                url = url,
+                posterUrl = posterUrl,
+                modifier = mediaModifier,
+            )
+""",
+    """            LoopingVideo(
+                url = url,
+                posterUrl = posterUrl,
+                modifier = mediaModifier,
+                cachePoster = !isGiphy,
+            )
+""",
+    "disable GIPHY video poster cache",
+)
+replace_once(
+    sheet_path,
+    "video != null -> LoopingVideo(video.url, gif.media.posterUrl, thumbModifier)",
+    "video != null -> LoopingVideo(video.url, gif.media.posterUrl, thumbModifier, cachePoster = cache)",
+    "apply no-cache rule to GIPHY detail video poster",
+)
+
 print("GIPHY policy applied: direct client media loads, no memory/disk cache, no January proxy, 50-character search limit, and no synced GIPHY favourites.")
