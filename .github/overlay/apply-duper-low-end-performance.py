@@ -104,8 +104,8 @@ if at_count != 1 or channel_count != 1:
     )
 at_pos = source.index(at_marker)
 channel_pos = source.index(channel_marker, at_pos)
-branch_start = source.rfind("\\n", 0, at_pos) + 1
-branch_end = source.rfind("\\n", 0, channel_pos) + 1
+branch_start = source.rfind("\n", 0, at_pos) + 1
+branch_end = source.rfind("\n", 0, channel_pos) + 1
 indent = source[branch_start:at_pos]
 new_mention_branch = """lastWord.startsWith('@') -> {
     if (channelId != null && serverId != null) {
@@ -156,10 +156,10 @@ new_mention_branch = """lastWord.startsWith('@') -> {
     }
 }
 """
-replacement_block = "\\n".join(
+replacement_block = "\n".join(
     indent + line if line else ""
     for line in new_mention_branch.splitlines()
-) + "\\n\\n"
+) + "\n\n"
 write(field, source[:branch_start] + replacement_block + source[branch_end:])
 
 
