@@ -44,9 +44,28 @@ def add_import(relative_path: str, package_line: str, import_line: str) -> None:
     source = read(relative_path)
     if import_line in source:
         return
-    if package_line not in source:
+
+    # Insert after the complete top-level import block. Do not assume there is
+    # an extra blank line after the package declaration: some patched Stoat
+    # files have only a single newline there, which previously glued two
+    # imports together and made Kotlin parse later imports as declarations.
+    lines = source.splitlines(keepends=True)
+    package_index = next(
+        (i for i, line in enumerate(lines) if line.rstrip("\\r\\n") == package_line.rstrip("\\r\\n")),
+        None,
+    )
+    if package_index is None:
         raise SystemExit(f"Could not find package line in {relative_path}.")
-    write(relative_path, source.replace(package_line, package_line + "\n" + import_line, 1))
+
+    insert_at = package_index + 1
+    while insert_at < len(lines) and not lines[insert_at].strip():
+        insert_at += 1
+    while insert_at < len(lines) and lines[insert_at].lstrip().startswith("import "):
+        insert_at += 1
+
+    newline = "\\r\\n" if any(line.endswith("\\r\\n") for line in lines) else "\\n"
+    lines.insert(insert_at, import_line + newline)
+    write(relative_path, "".join(lines))
 
 
 # ---------------------------------------------------------------------------
@@ -293,9 +312,9 @@ fun authorColour(message: MessageSchema, highestRole: Role?): Brush {
 replace_block(
     message_file,
     "@Composable\nfun authorColour(message: MessageSchema): Brush {",
-    "\n@Composable\nfun displayNameInChannel(",
+    "\n@Composable\nfun authorRoleIcon(message: MessageSchema): AutumnResource? {",
     new_role_helpers,
-    "memoize author highest-role lookup",
+    "memoize author highest-role lookup without removing adjacent author helpers",
 )
 replace_once(
     message_file,
