@@ -196,21 +196,21 @@ if "DuperPerformanceSettings.updateLowEndDevice(" not in activity_source:
     method_start = activity_source.find("override fun onCreate(")
     if method_start < 0:
         raise SystemExit("Could not find MainActivity.onCreate for low-memory device detection.")
-    method_end = activity_source.find("\\n    override fun ", method_start + 1)
+    method_end = activity_source.find("\n    override fun ", method_start + 1)
     if method_end < 0:
         method_end = len(activity_source)
     method_source = activity_source[method_start:method_end]
-    super_match = re.search(r"(?m)^(\\s*)super\\.onCreate\\([^)]*\\)\\s*$", method_source)
+    super_match = re.search(r"(?m)^(\s*)super\.onCreate\([^)]*\)\s*$", method_source)
     if super_match is None:
         raise SystemExit("Could not find the super.onCreate call in MainActivity.")
     insertion_at = method_start + super_match.end()
     indent = super_match.group(1)
     detection = (
-        "\\n\\n"
-        + indent + "val activityManager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager\\n"
-        + indent + "DuperPerformanceSettings.updateLowEndDevice(\\n"
-        + indent + "    activityManager?.isLowRamDevice == true ||\\n"
-        + indent + "        (activityManager?.memoryClass ?: Int.MAX_VALUE) <= 192\\n"
+        "\n\n"
+        + indent + "val activityManager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager\n"
+        + indent + "DuperPerformanceSettings.updateLowEndDevice(\n"
+        + indent + "    activityManager?.isLowRamDevice == true ||\n"
+        + indent + "        (activityManager?.memoryClass ?: Int.MAX_VALUE) <= 192\n"
         + indent + ")"
     )
     write(activity, activity_source[:insertion_at] + detection + activity_source[insertion_at:])
