@@ -1491,7 +1491,7 @@ Deno.serve(async (req: Request) => {
         : Date.parse(String(b.started_at ?? ''))
       if (
         !gameName ||
-        !/^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$/.test(packageName) ||
+        !/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(packageName) ||
         !Number.isFinite(startedAtMs) ||
         startedAtMs > Date.now() + 60_000 ||
         startedAtMs < Date.now() - 7 * 24 * 60 * 60 * 1000
