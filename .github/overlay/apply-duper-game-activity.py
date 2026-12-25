@@ -354,6 +354,11 @@ class AndroidGameActivityController(
         preferences.getStringSet(KEY_SELECTED_PACKAGES, emptySet())?.toSet().orEmpty()
     )
 
+    init {
+        activeInstance = this
+        refresh()
+    }
+
     override val isSharing: StateFlow<Boolean> = sharingState
     override val hasUsageAccess: StateFlow<Boolean> = usageAccessState
     override val selectedPackages: StateFlow<Set<String>> = selectedState
@@ -384,7 +389,7 @@ class AndroidGameActivityController(
         selectedState.value =
             preferences.getStringSet(KEY_SELECTED_PACKAGES, emptySet())?.toSet().orEmpty()
 
-        if (sharingState.value && allowed) {
+        if (sharingState.value && allowed && chat.stoat.api.StoatAPI.sessionToken.isNotBlank()) {
             startTracker(context)
         } else {
             context.stopService(Intent(context, GameActivityService::class.java))
@@ -403,7 +408,8 @@ class AndroidGameActivityController(
                 GameApplication(
                     packageName = packageName,
                     label = activity.label?.toString()?.takeIf { it.isNotBlank() } ?: packageName,
-                    isGameCategory = info.category == ApplicationInfo.CATEGORY_GAME,
+                    isGameCategory = android.os.Build.VERSION.SDK_INT >= 26 &&
+                        info.category == ApplicationInfo.CATEGORY_GAME,
                 )
             }
             .distinctBy { it.packageName }
@@ -418,6 +424,7 @@ class AndroidGameActivityController(
     }
 
     companion object {
+        private var activeInstance: AndroidGameActivityController? = null
         private const val PREFS = "duper_game_activity"
         private const val KEY_ENABLED = "sharing_enabled"
         private const val KEY_SELECTED_PACKAGES = "selected_packages"
@@ -447,7 +454,14 @@ class AndroidGameActivityController(
         fun syncService(context: Context) {
             val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val enabled = preferences.getBoolean(KEY_ENABLED, false)
-            if (enabled && hasUsageAccess(context)) {
+            val instance = activeInstance
+            if (instance != null) {
+                instance.refresh()
+                return
+            }
+            if (enabled && hasUsageAccess(context) &&
+                chat.stoat.api.StoatAPI.sessionToken.isNotBlank()
+            ) {
                 startTracker(context)
             } else {
                 context.stopService(Intent(context, GameActivityService::class.java))
@@ -523,7 +537,13 @@ class GameActivityService : Service() {
     }
 
     private fun startAsForeground() {
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
             .setSmallIcon(R.drawable.ic_notification_monochrome)
             .setContentTitle("Duper · actividad de juego")
             .setContentText("Compartiendo el juego que estás usando")
@@ -599,7 +619,7 @@ class GameActivityService : Service() {
     }
 
     private fun isTrackedGame(packageName: String): Boolean {
-        if (packageName == packageName()) return false
+        if (packageName == applicationContext.packageName) return false
         if (packageName in AndroidGameActivityController.selectedPackages(this)) return true
         return runCatching {
             val info = packageManager.getApplicationInfo(packageName, 0)
