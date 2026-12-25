@@ -257,6 +257,18 @@ replace_block(
 # open a small name popup when the role artwork is tapped, like Discord.
 # ---------------------------------------------------------------------------
 message_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+add_import(message_file, "package chat.stoat.composables.chat\n", "import chat.stoat.internals.DuperPerformanceSettings")
+replace_once(
+    message_file,
+    "    Column(modifier.animateContentSize()) {\n",
+    """    Column(
+        modifier.then(
+            if (DuperPerformanceSettings.isLowEndDevice) Modifier else Modifier.animateContentSize()
+        )
+    ) {
+""",
+    "skip per-message size animations on low-RAM devices",
+)
 add_import(message_file, "package chat.stoat.composables.chat\n", "import androidx.compose.material3.DropdownMenu")
 add_import(message_file, "package chat.stoat.composables.chat\n", "import androidx.compose.material3.DropdownMenuItem")
 add_import(message_file, "package chat.stoat.composables.chat\n", "import chat.stoat.core.model.schemas.Role")
