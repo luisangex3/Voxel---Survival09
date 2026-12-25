@@ -77,30 +77,8 @@ replace_once(
     "resume game activity service after usage-access settings",
 )
 
-# 2. Start the socket immediately after the self profile is loaded. Unread
-# synchronization is non-critical to first paint and runs independently.
-api = "core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
-replace_once(
-    api,
-    """        fetchSelf()
-        startSocketOps()
-        unreads.sync()
-""",
-    """        fetchSelf()
-        startSocketOps()
-        socketScope.launch {
-            try {
-                unreads.sync()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.w(e) { "Unread synchronization will retry after the app is ready" }
-            }
-        }
-""",
-    "defer unread synchronization from the launch critical path",
-)
-
+# Unread counts are deferred by the existing performance overlay and the
+# cached-first entrypoint schedules a post-render refresh.
 # 3. Remove the redundant health probe and duplicate session validation.
 # Restore cached identity and the chat shell when offline, then reconnect in
 # the background once Android reports an available network.
@@ -108,12 +86,20 @@ vm = "shared/src/commonMain/kotlin/chat/stoat/AppEntrypointViewModel.kt"
 remove_once(vm, "import chat.stoat.api.StoatHttp\n", "unused health probe HTTP import")
 remove_once(vm, "import chat.stoat.api.api\n", "unused health probe URL import")
 remove_once(vm, "import io.ktor.client.request.get\n", "unused health probe GET import")
-replace_once(
-    vm,
-    "import kotlinx.coroutines.flow.MutableSharedFlow\n",
-    "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Job\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.isActive\nimport kotlinx.coroutines.flow.MutableSharedFlow\n",
-    "cached session background recovery coroutine imports",
-)
+vm_source = read(vm)
+for import_line in (
+    "import kotlinx.coroutines.CancellationException",
+    "import kotlinx.coroutines.Job",
+    "import kotlinx.coroutines.delay",
+    "import kotlinx.coroutines.isActive",
+):
+    if import_line + "\\n" not in vm_source:
+        marker = "import kotlinx.coroutines.flow.MutableSharedFlow\\n"
+        if marker not in vm_source:
+            raise SystemExit("Could not find coroutine import point in AppEntrypointViewModel.")
+        vm_source = vm_source.replace(marker, import_line + "\\n" + marker, 1)
+write_existing(vm, vm_source)
+
 replace_once(
     vm,
     "import chat.stoat.core.model.schemas.HealthNotice\n",
@@ -179,7 +165,20 @@ start_index = source.find(start)
 end_index = source.find(end, start_index + len(start))
 if start_index < 0 or end_index < 0:
     raise SystemExit("Could not locate AppEntrypointViewModel.checkLoggedInState.")
-new_method = """    fun checkLoggedInState() {
+new_method = """    private fun syncUnreadCountsAfterStartup() {
+        viewModelScope.launch {
+            delay(750)
+            try {
+                StoatAPI.unreads.sync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("AppEntrypoint").w("Unread counts will catch up on the next sync")
+            }
+        }
+    }
+
+    fun checkLoggedInState() {
         sessionRecoveryJob?.cancel()
         viewModelScope.launch {
             Logger.withTag("AppEntrypoint").d("Restoring cached session before network synchronization")
@@ -222,10 +221,11 @@ new_method = """    fun checkLoggedInState() {
                     startWithDestination(Route.Register.Onboarding)
                     return@launch
                 }
-                StoatAPI.loginAs(token)
+                StoatAPI.loginAs(token, syncUnreads = false)
                 StoatAPI.setSessionId(id)
                 StoatAPI.selfId?.let { kvStorage.set("selfId", it) }
                 gameActivityController.refresh()
+                    syncUnreadCountsAfterStartup()
                 startWithDestination(
                     if (Experiments.usePolar.isEnabled) Route.Main.Home else Route.Chat
                 )
@@ -250,10 +250,11 @@ new_method = """    fun checkLoggedInState() {
                         startWithDestination(Route.Register.Onboarding)
                         return
                     }
-                    StoatAPI.loginAs(token)
+                    StoatAPI.loginAs(token, syncUnreads = false)
                     StoatAPI.setSessionId(id)
                     StoatAPI.selfId?.let { kvStorage.set("selfId", it) }
                     gameActivityController.refresh()
+                    syncUnreadCountsAfterStartup()
                     couldNotLogIn.emit(false)
                     return
                 } catch (e: CancellationException) {
