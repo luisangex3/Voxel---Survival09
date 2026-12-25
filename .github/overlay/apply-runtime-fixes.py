@@ -1647,13 +1647,13 @@ gazette_source = gazette_path.read_text(encoding="utf-8")
 
 if "private suspend fun fetchGazetteChangelog" not in gazette_source:
     gazette_source = gazette_source.replace(
-        "import chat.stoat.api.HitRateLimitException\\n",
-        "import chat.stoat.api.StoatAPI\\n",
+        "import chat.stoat.api.HitRateLimitException\n",
+        "import chat.stoat.api.StoatAPI\n",
     )
     gazette_source = gazette_source.replace(
-        "import io.ktor.http.HttpStatusCode\\n",
+        "import io.ktor.http.HttpStatusCode\n",
         "import io.ktor.http.HttpStatusCode\\n"
-        "import kotlinx.coroutines.CancellationException\\n",
+        "import kotlinx.coroutines.CancellationException\n",
     )
 
     changelog_functions_start = gazette_source.find(
