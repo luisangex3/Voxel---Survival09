@@ -1563,6 +1563,10 @@ _visible_brand_pattern = _brand_re_module.compile(
     r"(?<![A-Za-z0-9_.-])stoat(?![A-Za-z0-9_.-])",
     _brand_re_module.IGNORECASE,
 )
+_visible_revolt_pattern = _brand_re_module.compile(
+    r"(?<![A-Za-z0-9_.-])revolt(?![A-Za-z0-9_.-])",
+    _brand_re_module.IGNORECASE,
+)
 _brand_xml_roots = [
     ROOT / "shared/src/commonMain/composeResources",
     ROOT / "app/src/main/res",
@@ -1578,6 +1582,8 @@ for _brand_root in _brand_xml_roots:
             "stoat.chat/invite/Testers", "duper.example/invite/Testers"
         )
         _brand_updated, _brand_count = _visible_brand_pattern.subn("Duper", _brand_source)
+        _brand_updated, _revolt_count = _visible_revolt_pattern.subn("Duper", _brand_updated)
+        _brand_count += _revolt_count
         if _brand_count:
             _brand_file.write_text(_brand_updated, encoding="utf-8")
             _brand_replacements += _brand_count
@@ -1588,6 +1594,18 @@ replace_once(
     _user_actions_file,
     'plainTextClipEntry("Stoat user ID", id)',
     'plainTextClipEntry("Duper user ID", id)',
+)
+
+# Use Duper for folders created when users save media from the app.
+replace_once(
+    "app/src/main/java/chat/stoat/composables/media/ImageViewer.kt",
+    'put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Revolt")',
+    'put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Duper")',
+)
+replace_once(
+    "app/src/main/java/chat/stoat/composables/media/VideoViewer.kt",
+    'put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Revolt")',
+    'put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Duper")',
 )
 
 # Keep the optional desktop window branded consistently as well.
@@ -1606,7 +1624,11 @@ for _brand_root in _brand_xml_roots:
     if not _brand_root.exists():
         continue
     for _brand_file in _brand_root.rglob("*.xml"):
-        if _visible_brand_pattern.search(_brand_file.read_text(encoding="utf-8")):
+        _brand_text = _brand_file.read_text(encoding="utf-8")
+        if (
+            _visible_brand_pattern.search(_brand_text)
+            or _visible_revolt_pattern.search(_brand_text)
+        ):
             _brand_remaining.append(str(_brand_file.relative_to(ROOT)))
 if _brand_remaining:
     raise SystemExit(
