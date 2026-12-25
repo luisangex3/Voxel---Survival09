@@ -933,7 +933,7 @@ async function sendMessagePush(channel: any, message: any) {
           message: {
             token: target.auth_secret,
             data,
-            android: { priority: 'HIGH', ttl: '3600s' },
+            android: { priority: 'HIGH', ttl: '2419200s' },
           },
         }),
       })
