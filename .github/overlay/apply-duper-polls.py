@@ -390,3 +390,344 @@ write(field, message_field_source)
 
 
 print("Duper poll creation now lives in the + panel and reports publish failures.")
+
+
+# Device-local private notes: no SavedMessages channel and no remote write.
+local_notes_file = "core/api/src/commonMain/kotlin/chat/stoat/persistence/DuperLocalNotes.kt"
+local_notes_content = r'''package chat.stoat.persistence
+
+import chat.stoat.api.StoatJson
+import chat.stoat.core.model.schemas.Message
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+
+@Serializable
+data class DuperLocalNote(val id: String, val message: Message)
+
+object DuperLocalNotes {
+    private const val KEY_PREFIX = "duper.local_notes."
+    private val serializer = ListSerializer(DuperLocalNote.serializer())
+
+    private fun key(userId: String) = KEY_PREFIX + userId
+
+    suspend fun load(storage: KVStorage, userId: String): List<DuperLocalNote> {
+        if (userId.isBlank()) return emptyList()
+        val raw = storage.get(key(userId)) ?: return emptyList()
+        return runCatching { StoatJson.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
+    }
+
+    suspend fun saveMessage(storage: KVStorage, userId: String, message: Message): Boolean {
+        require(userId.isNotBlank()) { "No hay una cuenta activa." }
+        val messageId = message.id ?: throw IllegalArgumentException("El mensaje no tiene ID.")
+        val channelId = message.channel ?: throw IllegalArgumentException("El mensaje no tiene canal.")
+        val id = channelId + ":" + messageId
+        val current = load(storage, userId)
+        val exists = current.any { it.id == id }
+        val updated = listOf(DuperLocalNote(id, message)) + current.filterNot { it.id == id }
+        storage.set(key(userId), StoatJson.encodeToString(serializer, updated))
+        return !exists
+    }
+
+    suspend fun remove(storage: KVStorage, userId: String, noteId: String) {
+        if (userId.isBlank()) return
+        val updated = load(storage, userId).filterNot { it.id == noteId }
+        if (updated.isEmpty()) storage.remove(key(userId))
+        else storage.set(key(userId), StoatJson.encodeToString(serializer, updated))
+    }
+}
+'''
+notes_path = ROOT / local_notes_file
+if notes_path.exists():
+    if notes_path.read_text(encoding="utf-8") != local_notes_content:
+        raise SystemExit("DuperLocalNotes.kt already exists with unexpected content.")
+else:
+    notes_path.parent.mkdir(parents=True, exist_ok=True)
+    notes_path.write_text(local_notes_content, encoding="utf-8")
+
+
+# Notes now open a local-only dialog from the conversations tab. Replace the
+# broken SavedMessages server-channel card and fabricated 1000 conversation rows.
+conversations_file = "shared/src/commonMain/kotlin/chat/stoat/screens/main/ConversationsScreen.kt"
+conversations_content = r'''package chat.stoat.screens.main
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import chat.stoat.api.StoatAPI
+import chat.stoat.core.designsystem.icons.StoatIcons
+import chat.stoat.core.designsystem.icons.painter
+import chat.stoat.core.model.schemas.ChannelType
+import chat.stoat.internals.extensions.zero
+import chat.stoat.navigation.Navigator
+import chat.stoat.navigation.Route
+import chat.stoat.persistence.DuperLocalNote
+import chat.stoat.persistence.DuperLocalNotes
+import chat.stoat.persistence.KVStorage
+import chat.stoat.shared.resources.Res
+import chat.stoat.shared.resources.main_tab_conversations
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConversationsScreen(navigator: Navigator) {
+    val storage = koinInject<KVStorage>()
+    val scope = rememberCoroutineScope()
+    val userId = StoatAPI.selfId
+    var showLocalNotes by remember { mutableStateOf(false) }
+    var localNotes by remember { mutableStateOf<List<DuperLocalNote>>(emptyList()) }
+
+    LaunchedEffect(showLocalNotes, userId) {
+        if (showLocalNotes) {
+            localNotes = userId?.let { DuperLocalNotes.load(storage, it) }.orEmpty()
+        }
+    }
+
+    if (showLocalNotes) {
+        AlertDialog(
+            onDismissRequest = { showLocalNotes = false },
+            title = { Text("Notas de este teléfono") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (localNotes.isEmpty()) {
+                        Text("Todavía no guardaste nada. Mantén pulsado un mensaje y elige «Guardar en Notas».")
+                    } else {
+                        Text(localNotes.size.toString() + " elementos guardados localmente")
+                        localNotes.forEach { note ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        note.message.channel?.let { StoatAPI.channelCache[it]?.name } ?: "Mensaje guardado",
+                                        style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                    )
+                                    note.message.content?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                                    note.message.embeds.orEmpty().forEach { embed ->
+                                        Text(
+                                            embed.poll?.question ?: embed.title ?: embed.siteName ?: "Embed guardado",
+                                            style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                        )
+                                        embed.description?.let { Text(it) }
+                                        embed.fields.orEmpty().forEach { field -> Text(field.name + ": " + field.value) }
+                                        embed.poll?.options.orEmpty().forEach { option ->
+                                            Text(option.text + " · " + option.votes + " votos")
+                                        }
+                                        embed.url?.let { Text(it) }
+                                    }
+                                    note.message.attachments?.takeIf { it.isNotEmpty() }?.let {
+                                        Text(it.size.toString() + " archivo(s) adjunto(s) referenciado(s)")
+                                    }
+                                    Text("Guardado en este teléfono · no se sincroniza", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                    TextButton(
+                                        onClick = {
+                                            val owner = userId ?: return@TextButton
+                                            scope.launch {
+                                                DuperLocalNotes.remove(storage, owner, note.id)
+                                                localNotes = localNotes.filterNot { it.id == note.id }
+                                            }
+                                        },
+                                    ) { Text("Eliminar de Notas") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLocalNotes = false }) { Text("Cerrar") }
+            },
+        )
+    }
+
+    val conversations = StoatAPI.channelCache.values
+        .filter { it.channelType == ChannelType.DirectMessage || it.channelType == ChannelType.Group }
+        .filter { if (it.channelType == ChannelType.DirectMessage) it.active == true else true }
+        .sortedByDescending { it.lastMessageID ?: it.id }
+
+    Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(NavigationBarDefaults.windowInsets),
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(Res.string.main_tab_conversations)) },
+                windowInsets = WindowInsets.zero,
+            )
+        },
+    ) { padding ->
+        LazyColumn(modifier = Modifier.padding(padding)) {
+            item(key = "duper_local_notes") {
+                ListItem(
+                    leadingContent = {
+                        Icon(StoatIcons.NotesChannel.painter(), contentDescription = null)
+                    },
+                    headlineContent = { Text("Notas") },
+                    supportingContent = { Text("Mensajes y embeds guardados solo en este teléfono") },
+                    modifier = Modifier.clickable { showLocalNotes = true },
+                )
+                HorizontalDivider()
+            }
+
+            items(conversations, key = { it.id ?: it.hashCode().toString() }) { channel ->
+                val otherUserId = channel.recipients?.firstOrNull { it != StoatAPI.selfId }
+                val title = channel.name
+                    ?: otherUserId?.let { StoatAPI.userCache[it]?.displayName ?: StoatAPI.userCache[it]?.username }
+                    ?: if (channel.channelType == ChannelType.Group) "Grupo" else "Mensaje directo"
+                ListItem(
+                    headlineContent = { Text(title) },
+                    supportingContent = {
+                        Text(if (channel.channelType == ChannelType.Group) "Grupo" else "Mensaje directo")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            channel.id?.let { navigator.navigate(Route.Main.Conversation(it)) }
+                        }
+                        .padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}
+'''
+conversations_path = ROOT / conversations_file
+if "Remember to fdjhlfhdsfdsjfds" in read(conversations_file):
+    conversations_path.write_text(conversations_content, encoding="utf-8")
+elif "showLocalNotes" not in read(conversations_file):
+    raise SystemExit("ConversationsScreen no longer matches the known Notes placeholder.")
+
+
+# The message long-press menu stores a complete message snapshot locally.
+sheet = "shared/src/commonMain/kotlin/chat/stoat/sheets/MessageContextSheet.kt"
+replace_once(
+    sheet,
+    "import chat.stoat.api.StoatAPI\n",
+    "import chat.stoat.api.StoatAPI\nimport chat.stoat.persistence.DuperLocalNotes\nimport chat.stoat.persistence.KVStorage\n",
+    "local notes imports",
+)
+replace_once(
+    sheet,
+    "import org.jetbrains.compose.resources.stringResource\n",
+    "import org.jetbrains.compose.resources.stringResource\nimport org.koin.compose.koinInject\n",
+    "local notes injection import",
+)
+replace_once(
+    sheet,
+    "    val coroutineScope = rememberCoroutineScope()\n",
+    "    val coroutineScope = rememberCoroutineScope()\n    val localNotesStorage = koinInject<KVStorage>()\n",
+    "inject local note storage",
+)
+replace_once(
+    sheet,
+    r'''            HorizontalDivider()
+        }
+
+        SheetButton(
+            leadingContent = {
+                Icon(
+                    painter = StoatIcons.Reply.painter(),''',
+    r'''            HorizontalDivider()
+        }
+
+        SheetButton(
+            leadingContent = {
+                Icon(StoatIcons.NotesChannel.painter(), contentDescription = null)
+            },
+            headlineContent = { Text("Guardar en Notas") },
+            onClick = {
+                val activeUser = StoatAPI.selfId
+                if (activeUser.isNullOrBlank()) {
+                    toaster.show("Inicia sesión para guardar este mensaje.")
+                    coroutineScope.launch { onHideSheet() }
+                } else {
+                    coroutineScope.launch {
+                        try {
+                            val added = DuperLocalNotes.saveMessage(localNotesStorage, activeUser, message)
+                            toaster.show(
+                                if (added) "Guardado en Notas de este teléfono."
+                                else "La copia local ya estaba guardada; se actualizó."
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            toaster.show("No se pudo guardar en Notas: " + (e.message ?: "error local"))
+                        } finally {
+                            onHideSheet()
+                        }
+                    }
+                }
+            }
+        )
+
+        SheetButton(
+            leadingContent = {
+                Icon(
+                    painter = StoatIcons.Reply.painter(),''',
+    "save message to local notes",
+)
+
+
+# Catch ordinary HTTP/network exceptions as report failures, not only Error.
+report_dialog = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/dialogs/safety/ReportUserDialog.kt"
+replace_once(
+    report_dialog,
+    "import kotlinx.coroutines.launch\n",
+    "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.launch\n",
+    "report cancellation import",
+)
+replace_once(
+    report_dialog,
+    r'''                                } catch (e: Error) {
+                                    state.value = UserReportFlowState.Error
+                                    Logger.withTag("ReportMessageDialog").e("Failed to report user", e)
+                                    return@launch
+                                }''',
+    r'''                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    state.value = UserReportFlowState.Error
+                                    Logger.withTag("ReportMessageDialog").e("Failed to report user", e)
+                                    return@launch
+                                }''',
+    "report HTTP and network exceptions",
+)
+
+print("Duper local notes, message saving, and report exception handling applied.")
