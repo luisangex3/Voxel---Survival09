@@ -3,9 +3,11 @@ from pathlib import Path
 def replace_once(path: str, old: str, new: str, label: str) -> None:
     file = Path(path)
     source = file.read_text(encoding="utf-8")
-    if new in source:
+    if new and new in source:
         return
     if old not in source:
+        if not new:
+            return
         raise SystemExit(f"Expected source block not found ({label}); refusing to patch.")
     file.write_text(source.replace(old, new, 1), encoding="utf-8")
 
