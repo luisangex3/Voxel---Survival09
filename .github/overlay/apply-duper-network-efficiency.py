@@ -62,7 +62,7 @@ new_mark = """    suspend fun markAsRead(channelId: String, messageId: String, s
                 // Acknowledge only after the scroll/read burst has settled.
                 // Restarting the timer collapses dozens of adjacent message
                 // callbacks into one write containing the newest message ID.
-                pendingAcks[channelId] = messageId
+                pendingAcks[channelId] = maxOf(pendingAcks[channelId] ?: messageId, messageId)
                 ackJobs[channelId]?.cancel()
                 ackJobs[channelId] = ackScope.launch {
                     delay(250)
@@ -137,4 +137,4 @@ replace_once(
     "route realtime incoming acknowledgements through coalescer",
 )
 
-print("Unreads acknowledgements now coalesce per channel over 180 ms, with immediate local state.")
+print("All Duper read acknowledgements now debounce per channel, preserving immediate local state.")
