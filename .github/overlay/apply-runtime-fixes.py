@@ -1544,11 +1544,11 @@ replace_once(
 )
 replace_once(
     user_file,
-    "        item(key = \\"actions\\") {\n",
+    "        item(key = \"actions\") {\n",
     "        gameActivity?.let { activity ->\n"
-    "            item(key = \\"game-activity\\") {\n"
+    "            item(key = \"game-activity\") {\n"
     "                GameActivityCard(activity = activity)\n"
     "            }\n"
     "        }\n\n"
-    "        item(key = \\"actions\\") {\n",
+    "        item(key = \"actions\") {\n",
 )
