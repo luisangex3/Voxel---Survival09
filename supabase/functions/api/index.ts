@@ -651,7 +651,10 @@ async function getChannelAccess(userId: string, channelId: string): Promise<{ ch
   // Load the DM recipient relation with the channel itself. This avoids a
   // second sequential PostgREST request each time someone opens or pages a DM.
   const { data: c } = await db.from('st_channels')
-    .select('*,st_channel_recipients(user_id)')
+    // The channel->server foreign key lets PostgREST embed the server in this
+    // read. DM recipients are embedded too, so channel access needs at most
+    // one follow-up membership query rather than serial channel+server reads.
+    .select('*,st_channel_recipients(user_id),st_servers(*)')
     .eq('id', channelId)
     .maybeSingle()
   if (!c) return null
@@ -662,12 +665,12 @@ async function getChannelAccess(userId: string, channelId: string): Promise<{ ch
     return isRecipient ? { channel: c, permissions: (1n << 63n) - 1n } : null
   }
 
-  // Fetch the server and membership together. This replaces a separate
-  // membership lookup and reuses the same permission result for the action.
-  const [{ data: server }, { data: member }] = await Promise.all([
-    db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle(),
-    db.from('st_members').select('roles,timeout_until').eq('server_id', c.server_id).eq('user_id', userId).maybeSingle(),
-  ])
+  const server = c.st_servers
+  const { data: member } = await db.from('st_members')
+    .select('roles,timeout_until')
+    .eq('server_id', c.server_id)
+    .eq('user_id', userId)
+    .maybeSingle()
   if (!server || !member) return null
   return {
     channel: c,
@@ -2138,9 +2141,15 @@ Deno.serve(async (req: Request) => {
           console.error('Message insert failed', error)
           return err('InternalError', 500)
         }
-        await db.from('st_channels').update({ last_message_id: row.id }).eq('id', p[1])
         queueMessagePush(c, data)
-        const [hydratedMessage] = await hydrateMessagePolls([data], me.id)
+        // Persist the channel pointer and hydrate the response concurrently;
+        // neither operation depends on the result of the other.
+        const [channelUpdate, hydratedRows] = await Promise.all([
+          db.from('st_channels').update({ last_message_id: row.id }).eq('id', p[1]),
+          hydrateMessagePolls([data], me.id),
+        ])
+        if (channelUpdate.error) console.error('Channel last-message update failed', channelUpdate.error)
+        const [hydratedMessage] = hydratedRows
         return json(hydratedMessage ?? messageObject(data))
       }
       if (req.method === 'GET') {
