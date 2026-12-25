@@ -1835,19 +1835,20 @@ replace_once(
                     )
                     Spacer(Modifier.width(7.dp))
                 }
+                val authorUrl = author.url?.takeIf { it.isNotBlank() }
                 author.name?.takeIf { it.isNotBlank() }?.let { name ->
                     Text(
                         text = name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (author.url.isNullOrBlank()) {
+                        color = if (authorUrl == null) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.primary
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (author.url.isNullOrBlank()) Modifier
-                        else Modifier.clickable { author.url?.let(onLinkClick) },
+                        modifier = if (authorUrl == null) Modifier
+                        else Modifier.clickable { onLinkClick(authorUrl) },
                     )
                 }
             }
@@ -2162,30 +2163,7 @@ replace_once(
     markdown_file,
     """            when (child.type) {
                 SPOILER_ELEMENT_TYPE -> {""",
-    """            when (child.type.toString()) {
-                "STRONG" -> {
-                    val raw = child.getTextInNode(content).toString()
-                    if (raw.startsWith("__") && raw.endsWith("__") && raw.length >= 4) {
-                        val underlineContent = buildAnnotatedString {
-                            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
-                                buildMarkdownAnnotatedString(
-                                    content = content,
-                                    children = child.children.drop(1).dropLast(1),
-                                    annotatorSettings = DefaultAnnotatorSettings(
-                                        linkTextSpanStyle = textLinkStyle,
-                                        codeSpanStyle = codeSpanStyle,
-                                        annotator = spoilerAwareAnnotator,
-                                    ),
-                                )
-                            }
-                        }
-                        append(underlineContent)
-                        true
-                    } else {
-                        false
-                    }
-                }
-                else -> when (child.type) {
+    """            when (child.type) {
                 SPOILER_ELEMENT_TYPE -> {""",
 )
 replace_once(
@@ -2195,7 +2173,6 @@ replace_once(
         }
         spoilerAwareAnnotator""",
     """                else -> false
-                }
             }
         }
         spoilerAwareAnnotator""",
