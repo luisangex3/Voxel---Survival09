@@ -577,6 +577,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
+private data class ForegroundGameCandidate(
+    val packageName: String,
+    val startedAt: Long,
+)
+
 class GameActivityService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var trackingJob: Job? = null
@@ -584,6 +589,7 @@ class GameActivityService : Service() {
     private var currentStartedAt = 0L
     private var lastPublishedAt = 0L
     private var foregroundPackage: String? = null
+    private var foregroundStartedAt = 0L
     private var firstUsageQuery = true
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -648,9 +654,9 @@ class GameActivityService : Service() {
     private suspend fun trackingLoop() {
         while (scope.isActive) {
             try {
-                val packageName = readForegroundPackage()
-                val gamePackage = packageName?.takeIf(::isTrackedGame)
-                updateActivity(gamePackage)
+                val foreground = readForegroundPackage()
+                val game = foreground?.takeIf { isTrackedGame(it.packageName) }
+                updateActivity(game?.packageName, game?.startedAt ?: System.currentTimeMillis())
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -660,13 +666,13 @@ class GameActivityService : Service() {
         }
     }
 
-    private fun readForegroundPackage(): String? {
+    private fun readForegroundPackage(): ForegroundGameCandidate? {
         val manager = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return null
         val now = System.currentTimeMillis()
         val from = if (firstUsageQuery) now - INITIAL_LOOKBACK_MS else now - EVENT_OVERLAP_MS
         firstUsageQuery = false
-        val events = manager.queryEvents(from, now) ?: return foregroundPackage
+        val events = manager.queryEvents(from, now) ?: return null
         val event = UsageEvents.Event()
 
         while (events.hasNextEvent()) {
@@ -674,17 +680,30 @@ class GameActivityService : Service() {
             val packageName = event.packageName ?: continue
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED,
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> foregroundPackage = packageName
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                    foregroundPackage = packageName
+                    foregroundStartedAt = event.timeStamp
+                }
 
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-                    if (foregroundPackage == packageName) foregroundPackage = null
+                    if (foregroundPackage == packageName) {
+                        foregroundPackage = null
+                        foregroundStartedAt = 0L
+                    }
                 }
 
-                UsageEvents.Event.KEYGUARD_SHOWN -> foregroundPackage = null
+                UsageEvents.Event.KEYGUARD_SHOWN -> {
+                    foregroundPackage = null
+                    foregroundStartedAt = 0L
+                }
             }
         }
-        return foregroundPackage
+        val activePackage = foregroundPackage ?: return null
+        return ForegroundGameCandidate(
+            packageName = activePackage,
+            startedAt = foregroundStartedAt.takeIf { it > 0L } ?: now,
+        )
     }
 
     private fun isTrackedGame(packageName: String): Boolean {
@@ -696,7 +715,10 @@ class GameActivityService : Service() {
         }.getOrDefault(false)
     }
 
-    private fun updateActivity(packageName: String?) {
+    private fun updateActivity(
+        packageName: String?,
+        foregroundStartedAt: Long = System.currentTimeMillis(),
+    ) {
         val now = System.currentTimeMillis()
         if (packageName == null) {
             if (currentPackage != null) {
@@ -710,7 +732,8 @@ class GameActivityService : Service() {
 
         if (currentPackage != packageName) {
             currentPackage = packageName
-            currentStartedAt = now
+            currentStartedAt = foregroundStartedAt
+                .coerceIn(now - INITIAL_LOOKBACK_MS, now)
             lastPublishedAt = 0L
         }
 
