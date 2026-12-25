@@ -1,6 +1,25 @@
 from pathlib import Path
 
 ROOT = Path("for-android")
+
+
+def replace_once(relative_path: str, old: str, new: str, label: str) -> None:
+    path = ROOT / relative_path
+    source_text = path.read_text(encoding="utf-8")
+    if new in source_text:
+        return
+    if source_text.count(old) != 1:
+        raise SystemExit(f"Expected one patch point ({label}); found {source_text.count(old)}.")
+    path.write_text(source_text.replace(old, new, 1), encoding="utf-8")
+
+
+def remove_if_present(relative_path: str, value: str, label: str) -> None:
+    path = ROOT / relative_path
+    source_text = path.read_text(encoding="utf-8")
+    if value in source_text:
+        path.write_text(source_text.replace(value, "", 1), encoding="utf-8")
+
+
 TARGET = ROOT / "core/api/src/commonMain/kotlin/chat/stoat/api/unreads/Unreads.kt"
 source = TARGET.read_text(encoding="utf-8")
 
@@ -43,10 +62,9 @@ if new_state not in source:
     source = source.replace(old_state, new_state, 1)
 
 old_mark = """    suspend fun markAsRead(channelId: String, messageId: String, sync: Boolean = true) {
-        if (hasLoaded.value) {
-            channels[channelId]?.let {
-                channels[channelId] = it.copy(last_id = messageId)
-            }
+        if (!hasLoaded.value) return
+        channels[channelId]?.let {
+            channels[channelId] = it.copy(last_id = messageId)
         }
         if (sync) {
             ackChannel(channelId, messageId)
@@ -54,9 +72,10 @@ old_mark = """    suspend fun markAsRead(channelId: String, messageId: String, s
     }
 """
 new_mark = """    suspend fun markAsRead(channelId: String, messageId: String, sync: Boolean = true) {
-        if (!hasLoaded.value) return
-        channels[channelId]?.let {
-            channels[channelId] = it.copy(last_id = messageId)
+        if (hasLoaded.value) {
+            channels[channelId]?.let {
+                channels[channelId] = it.copy(last_id = messageId)
+            }
         }
         if (sync) {
             ackMutex.withLock {
