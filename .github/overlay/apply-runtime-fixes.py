@@ -1552,3 +1552,61 @@ replace_once(
     "        }\n\n"
     "        item(key = \"actions\") {\n",
 )
+
+
+# Duper branding: replace only user-visible occurrences of the old product name.
+# Keep protocol hosts (e.g. stoat.chat), package names, API classes and identifiers
+# unchanged so existing links, storage and backend compatibility are not broken.
+import re as _brand_re_module
+
+_visible_brand_pattern = _brand_re_module.compile(
+    r"(?<![A-Za-z0-9_.-])stoat(?![A-Za-z0-9_.-])",
+    _brand_re_module.IGNORECASE,
+)
+_brand_xml_roots = [
+    ROOT / "shared/src/commonMain/composeResources",
+    ROOT / "app/src/main/res",
+]
+_brand_replacements = 0
+for _brand_root in _brand_xml_roots:
+    if not _brand_root.exists():
+        continue
+    for _brand_file in _brand_root.rglob("*.xml"):
+        _brand_source = _brand_file.read_text(encoding="utf-8")
+        _brand_updated, _brand_count = _visible_brand_pattern.subn("Duper", _brand_source)
+        if _brand_count:
+            _brand_file.write_text(_brand_updated, encoding="utf-8")
+            _brand_replacements += _brand_count
+
+# A copied user ID can appear in the Android clipboard preview; use the new brand.
+_user_actions_file = "shared/src/commonMain/kotlin/chat/stoat/sheets/UserInfoSheetActions.kt"
+replace_once(
+    _user_actions_file,
+    'plainTextClipEntry("Stoat user ID", id)',
+    'plainTextClipEntry("Duper user ID", id)',
+)
+
+# Keep the optional desktop window branded consistently as well.
+_desktop_main_file = "desktop/src/main/kotlin/chat/stoat/desktop/Main.kt"
+_desktop_main_path = ROOT / _desktop_main_file
+if _desktop_main_path.exists():
+    _desktop_source = _desktop_main_path.read_text(encoding="utf-8")
+    _desktop_updated = _desktop_source.replace('title = "Stoat"', 'title = "Duper"')
+    if _desktop_updated != _desktop_source:
+        _desktop_main_path.write_text(_desktop_updated, encoding="utf-8")
+
+# Fail the build if visible XML strings still contain the old brand. The
+# protocol domain stoat.chat is intentionally not matched or rewritten.
+_brand_remaining = []
+for _brand_root in _brand_xml_roots:
+    if not _brand_root.exists():
+        continue
+    for _brand_file in _brand_root.rglob("*.xml"):
+        if _visible_brand_pattern.search(_brand_file.read_text(encoding="utf-8")):
+            _brand_remaining.append(str(_brand_file.relative_to(ROOT)))
+if _brand_remaining:
+    raise SystemExit(
+        "Old visible Stoat branding remains in XML resources: "
+        + ", ".join(_brand_remaining[:20])
+    )
+print("Duper visible branding updated in XML resources.")
