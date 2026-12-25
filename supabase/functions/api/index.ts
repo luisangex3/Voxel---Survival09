@@ -41,10 +41,15 @@ async function session(token: string | null) {
       const heartbeat = db.from('st_sessions')
         .update({ last_active_at: new Date().toISOString() })
         .eq('token_hash', tokenHash)
-        .then(({ error }) => {
-          if (error) console.warn('Session activity heartbeat update failed', error.message)
-        })
-        .catch((error) => console.warn('Session activity heartbeat update failed', error))
+        .then(
+          ({ error }) => {
+            if (error) console.warn('Session activity heartbeat update failed', error.message)
+          },
+          (error: unknown) => {
+            console.warn('Session activity heartbeat update failed', error)
+          },
+        )
+      // @ts-ignore Supabase Edge Runtime provides EdgeRuntime; local deno check omits its declaration.
       EdgeRuntime.waitUntil(heartbeat)
     }
   }
