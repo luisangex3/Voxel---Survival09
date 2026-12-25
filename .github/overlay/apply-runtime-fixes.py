@@ -1573,6 +1573,10 @@ for _brand_root in _brand_xml_roots:
         continue
     for _brand_file in _brand_root.rglob("*.xml"):
         _brand_source = _brand_file.read_text(encoding="utf-8")
+        # This is an illustrative invite-link sample, not a live service URL.
+        _brand_source = _brand_source.replace(
+            "stoat.chat/invite/Testers", "duper.example/invite/Testers"
+        )
         _brand_updated, _brand_count = _visible_brand_pattern.subn("Duper", _brand_source)
         if _brand_count:
             _brand_file.write_text(_brand_updated, encoding="utf-8")
