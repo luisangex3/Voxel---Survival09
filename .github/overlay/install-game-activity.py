@@ -122,7 +122,7 @@ class GameActivityDetectionService : Service() {
         if (intent?.action == ACTION_DISABLE) {
             getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
                 .putBoolean(KEY_ENABLED, false)
-                .putLong(KEY_PROMPT_DISMISSED_AT, System.currentTimeMillis())
+                .putLong(KEY_PROMPT_DISMISSED_AT, 0L)
                 .apply()
             trackingJob?.cancel()
             serviceScope.launch {
