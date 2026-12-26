@@ -270,7 +270,41 @@ jobs:
 
       - name: Assemble optimized Android release
         working-directory: for-android
-        run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Keep the already-built debug APK while the app module is cleaned
+          # between split-APK and AAB builds.
+          debug_apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$debug_apk"
+          preserved_debug="$RUNNER_TEMP/duper-debug"
+          preserved_splits="$RUNNER_TEMP/duper-release-splits"
+          mkdir -p "$preserved_debug" "$preserved_splits"
+          cp "$debug_apk" "$preserved_debug/app-debug.apk"
+
+          # First build the two ABI-specific APKs with ABI splits enabled.
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          release_dir="app/build/outputs/apk/release"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected exactly two ARM ABI APKs, found %s\n' "${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          cp "${split_apks[@]}" "$preserved_splits/"
+
+          # Then clean app intermediates and build one AAB with ABI splits
+          # disabled. This prevents AGP from seeing multiple shrunk-resource
+          # files in the bundle task's shared intermediate directory.
+          ./gradlew --no-daemon :app:clean
+          ./gradlew --no-daemon --stacktrace -Pduper.appBundle=true :app:bundleRelease
+
+          # Restore the previously-built split APK outputs for signing and
+          # restore the debug APK expected by the CI artifact upload step.
+          mkdir -p "$release_dir" "app/build/outputs/apk/debug"
+          cp "$preserved_splits"/*.apk "$release_dir/"
+          cp "$preserved_debug/app-debug.apk" "app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Sign and verify ARM release APK splits
         working-directory: for-android
