@@ -1305,3 +1305,876 @@ replace_once(
     "import kotlin.time.Duration.Companion.seconds\n"
     "import kotlin.time.Duration.Companion.milliseconds\n",
 )
+
+
+# Add a small, on-demand game-activity client and a profile card. The Android
+# app never runs a background polling service; it reads activity only when a
+# profile is opened. Games can use the same authenticated API contract later.
+game_activity_api_file = ROOT / "core/api/src/commonMain/kotlin/chat/stoat/api/routes/user/GameActivity.kt"
+game_activity_api_source = """package chat.stoat.api.routes.user
+
+import chat.stoat.api.StoatAPIError
+import chat.stoat.api.StoatHttp
+import chat.stoat.api.StoatJson
+import chat.stoat.api.api
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class GameActivity(
+    @SerialName("user_id") val userId: String,
+    @SerialName("game_name") val gameName: String,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("last_seen_at") val lastSeenAt: String,
+)
+
+@Serializable
+private data class GameActivityResponse(
+    val activity: GameActivity? = null,
+)
+
+@Serializable
+private data class PublishGameActivityRequest(
+    @SerialName("game_name") val gameName: String,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("started_at") val startedAtEpochMillis: Long,
+)
+
+private fun gameActivityRequestError(body: String, status: Int): Nothing {
+    val apiError = runCatching {
+        StoatJson.decodeFromString(StoatAPIError.serializer(), body)
+    }.getOrNull()
+    throw IllegalStateException(
+        apiError?.type ?: ("Game activity request failed (HTTP " + status + ").")
+    )
+}
+
+/** Reads one user's currently-valid activity. The API returns null for stale or hidden activity. */
+suspend fun fetchGameActivity(userId: String): GameActivity? {
+    if (userId.isBlank()) return null
+    val response = StoatHttp.get(("/game-activity/" + userId).api())
+    if (response.status.value == 404) return null
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+    return StoatJson.decodeFromString(GameActivityResponse.serializer(), body).activity
+}
+
+/**
+ * Publishes or refreshes the signed-in user's activity.
+ * Reuse the original startedAtEpochMillis for every heartbeat so the timer remains stable.
+ */
+suspend fun publishGameActivity(
+    gameName: String,
+    packageName: String,
+    startedAtEpochMillis: Long,
+) {
+    val response = StoatHttp.post("/game-activity".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(
+            PublishGameActivityRequest(
+                gameName = gameName,
+                packageName = packageName,
+                startedAtEpochMillis = startedAtEpochMillis,
+            )
+        )
+    }
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+}
+
+/** Clears the signed-in user's activity when the game session ends cleanly. */
+suspend fun clearGameActivity() {
+    val response = StoatHttp.delete("/game-activity".api())
+    val body = response.bodyAsText()
+    if (response.status.value !in 200..299) {
+        gameActivityRequestError(body, response.status.value)
+    }
+}
+"""
+if game_activity_api_file.exists():
+    if game_activity_api_file.read_text(encoding="utf-8") != game_activity_api_source:
+        raise SystemExit("Game activity API file already exists with different content.")
+else:
+    game_activity_api_file.write_text(game_activity_api_source, encoding="utf-8")
+
+game_activity_card_file = ROOT / "shared/src/commonMain/kotlin/chat/stoat/sheets/GameActivityCard.kt"
+game_activity_card_source = """package chat.stoat.sheets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.stoat.api.routes.user.GameActivity
+import chat.stoat.core.designsystem.icons.StoatIcons
+import chat.stoat.core.designsystem.icons.painter
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+@Composable
+internal fun GameActivityCard(activity: GameActivity) {
+    val elapsed = remember(activity.startedAt) {
+        val startedAt = runCatching {
+            Instant.parse(activity.startedAt).epochSeconds
+        }.getOrNull()
+        if (startedAt == null) {
+            "En curso"
+        } else {
+            val minutes = ((Clock.System.now().epochSeconds - startedAt).coerceAtLeast(0L)) / 60L
+            when {
+                minutes < 1L -> "Menos de 1 min"
+                minutes < 60L -> minutes.toString() + " min"
+                else -> (minutes / 60L).toString() + " h " +
+                    (minutes % 60L).toString().padStart(2, '0') + " min"
+            }
+        }
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Icon(
+                    painter = StoatIcons.Play.painter(),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "JUGANDO A",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = activity.gameName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Jugando durante " + elapsed,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+"""
+if game_activity_card_file.exists():
+    if game_activity_card_file.read_text(encoding="utf-8") != game_activity_card_source:
+        raise SystemExit("Game activity card file already exists with different content.")
+else:
+    game_activity_card_file.write_text(game_activity_card_source, encoding="utf-8")
+
+# Load activity only while the profile is open. There is deliberately no
+# foreground service, repeating worker, or background heartbeat in Voxel.
+user_file = "shared/src/commonMain/kotlin/chat/stoat/sheets/UserInfoSheet.kt"
+replace_once(
+    user_file,
+    "import chat.stoat.api.routes.user.fetchUser\n",
+    "import chat.stoat.api.routes.user.fetchUser\n"
+    "import chat.stoat.api.routes.user.GameActivity\n"
+    "import chat.stoat.api.routes.user.fetchGameActivity\n",
+)
+replace_once(
+    user_file,
+    "    val member = serverId?.let { StoatAPI.members.getMember(it, userId) }\n",
+    "    val member = serverId?.let { StoatAPI.members.getMember(it, userId) }\n"
+    "    var gameActivity by remember(userId) { mutableStateOf<GameActivity?>(null) }\n\n"
+    "    LaunchedEffect(userId) {\n"
+    "        try {\n"
+    "            gameActivity = fetchGameActivity(userId)\n"
+    "        } catch (error: CancellationException) {\n"
+    "            throw error\n"
+    "        } catch (_: Exception) {\n"
+    "            gameActivity = null\n"
+    "        }\n"
+    "    }\n",
+)
+replace_once(
+    user_file,
+    "        item(key = \"actions\") {\n",
+    "        gameActivity?.let { activity ->\n"
+    "            item(key = \"game-activity\") {\n"
+    "                GameActivityCard(activity = activity)\n"
+    "            }\n"
+    "        }\n\n"
+    "        item(key = \"actions\") {\n",
+)
+
+
+# Duper branding: replace only user-visible occurrences of the old product name.
+# Keep protocol hosts (e.g. stoat.chat), package names, API classes and identifiers
+# unchanged so existing links, storage and backend compatibility are not broken.
+import re as _brand_re_module
+
+_visible_brand_pattern = _brand_re_module.compile(
+    r"(?<![A-Za-z0-9_.-])stoat(?![A-Za-z0-9_.-])",
+    _brand_re_module.IGNORECASE,
+)
+_visible_revolt_pattern = _brand_re_module.compile(
+    r"(?<![A-Za-z0-9_.-])revolt(?![A-Za-z0-9_.-])",
+    _brand_re_module.IGNORECASE,
+)
+_brand_xml_roots = [
+    ROOT / "shared/src/commonMain/composeResources",
+    ROOT / "app/src/main/res",
+]
+_brand_replacements = 0
+for _brand_root in _brand_xml_roots:
+    if not _brand_root.exists():
+        continue
+    for _brand_file in _brand_root.rglob("*.xml"):
+        _brand_source = _brand_file.read_text(encoding="utf-8")
+        # This is an illustrative invite-link sample, not a live service URL.
+        _brand_source = _brand_source.replace(
+            "stoat.chat/invite/Testers", "duper.example/invite/Testers"
+        )
+        _brand_updated, _brand_count = _visible_brand_pattern.subn("Duper", _brand_source)
+        _brand_updated, _revolt_count = _visible_revolt_pattern.subn("Duper", _brand_updated)
+        _brand_count += _revolt_count
+        if _brand_count:
+            _brand_file.write_text(_brand_updated, encoding="utf-8")
+            _brand_replacements += _brand_count
+
+# A copied user ID can appear in the Android clipboard preview; use the new brand.
+_user_actions_file = "shared/src/commonMain/kotlin/chat/stoat/sheets/UserInfoSheetActions.kt"
+replace_once(
+    _user_actions_file,
+    'plainTextClipEntry("Stoat user ID", id)',
+    'plainTextClipEntry("Duper user ID", id)',
+)
+
+# Use Duper for folders created when users save media from the app.
+replace_once(
+    "app/src/main/java/chat/stoat/composables/media/ImageViewer.kt",
+    'put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Revolt")',
+    'put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Duper")',
+)
+replace_once(
+    "app/src/main/java/chat/stoat/composables/media/VideoViewer.kt",
+    'put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Revolt")',
+    'put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Duper")',
+)
+
+# Keep the optional desktop window branded consistently as well.
+_desktop_main_file = "desktop/src/main/kotlin/chat/stoat/desktop/Main.kt"
+_desktop_main_path = ROOT / _desktop_main_file
+if _desktop_main_path.exists():
+    _desktop_source = _desktop_main_path.read_text(encoding="utf-8")
+    _desktop_updated = _desktop_source.replace('title = "Stoat"', 'title = "Duper"')
+    if _desktop_updated != _desktop_source:
+        _desktop_main_path.write_text(_desktop_updated, encoding="utf-8")
+
+# Fail the build if visible XML strings still contain the old brand. The
+# protocol domain stoat.chat is intentionally not matched or rewritten.
+_brand_remaining = []
+for _brand_root in _brand_xml_roots:
+    if not _brand_root.exists():
+        continue
+    for _brand_file in _brand_root.rglob("*.xml"):
+        _brand_text = _brand_file.read_text(encoding="utf-8")
+        if (
+            _visible_brand_pattern.search(_brand_text)
+            or _visible_revolt_pattern.search(_brand_text)
+        ):
+            _brand_remaining.append(str(_brand_file.relative_to(ROOT)))
+if _brand_remaining:
+    raise SystemExit(
+        "Old visible Stoat branding remains in XML resources: "
+        + ", ".join(_brand_remaining[:20])
+    )
+print("Duper visible branding updated in XML resources.")
+
+
+# Make the Duper changelog usable even when the public Gazette service is unavailable.
+# Replace the entire API file because the earlier overlay patch can update this file
+# before this script runs. Keeping the write independent of upstream function names
+# prevents patch-order changes from breaking the Android build.
+gazette_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/microservices/gazette/Gazette.kt"
+gazette_path = ROOT / gazette_file
+
+gazette_source = r'''package chat.stoat.api.routes.microservices.gazette
+
+import chat.stoat.api.StoatAPI
+import chat.stoat.api.StoatHttp
+import chat.stoat.api.StoatJson
+import chat.stoat.api.buildUserAgent
+import chat.stoat.core.model.data.STOAT_CHANGELOG
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class GazetteChangelog(
+    val id: String,
+    val title: String,
+    @SerialName("markdown_content") val markdownContent: String,
+    @SerialName("ios_version") val iosVersion: String,
+    @SerialName("android_version") val androidVersion: String,
+    @SerialName("web_version") val webVersion: String,
+    @SerialName("published_at") val publishedAt: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String
+)
+
+private val DUPER_OFFLINE_CHANGELOG = GazetteChangelog(
+    id = "duper-local-2026-12",
+    title = "Novedades de Duper",
+    markdownContent = listOf(
+        "# Novedades de Duper",
+        "",
+        "Este resumen está guardado en la aplicación para que esta sección siga funcionando aunque el servicio externo no esté disponible.",
+        "",
+        "## Cambios incluidos",
+        "",
+        "- **Marca Duper:** se actualizan los textos visibles de la aplicación.",
+        "- **Actividad de juego:** los perfiles pueden mostrar el juego activo cuando el propio juego publica su actividad.",
+        "- **Estabilidad y conexión:** se incluyen ajustes de compatibilidad y mejoras internas del cliente Android.",
+        "",
+        "Cuando el servicio de publicaciones vuelva a estar disponible, la aplicación cargará las novedades remotas más recientes."
+    ).joinToString("\n"),
+    iosVersion = "",
+    androidVersion = "",
+    webVersion = "",
+    publishedAt = "2026-12-25T00:00:00Z",
+    createdAt = "2026-12-25T00:00:00Z",
+    updatedAt = "2026-12-25T00:00:00Z",
+)
+
+/**
+ * Changelogs are public. Suppress the session header so no private session token
+ * is sent to the separate Gazette service.
+ */
+private suspend fun fetchGazetteChangelog(id: String): GazetteChangelog? {
+    return try {
+        val response = StoatHttp.get("$STOAT_CHANGELOG/v1/changelogs/$id") {
+            header("User-Agent", buildUserAgent())
+            header(StoatAPI.TOKEN_HEADER_NAME, "")
+        }
+        when (response.status) {
+            HttpStatusCode.OK -> StoatJson.decodeFromString(response.bodyAsText())
+            HttpStatusCode.NotFound -> null
+            else -> null
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+}
+
+suspend fun getLatestChangelog(): GazetteChangelog {
+    return fetchGazetteChangelog("latest") ?: DUPER_OFFLINE_CHANGELOG
+}
+
+suspend fun getChangelogById(id: String): GazetteChangelog {
+    val requestedId = if (id == DUPER_OFFLINE_CHANGELOG.id) "latest" else id
+    return fetchGazetteChangelog(requestedId) ?: DUPER_OFFLINE_CHANGELOG
+}
+'''
+gazette_path.write_text(gazette_source, encoding="utf-8")
+
+
+# Discord-style chat formatting and rich embed rendering.
+# The base renderer already supports CommonMark/GFM (bold, italic, strike-through,
+# code, lists, headings, block quotes and masked links) plus custom spoilers,
+# mentions, timestamps and emotes. Add Discord's underline and multiline quote
+# syntax, and make angle-bracket links suppress their generated preview.
+
+messages_schema_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Messages.kt"
+replace_once(
+    messages_schema_file,
+    """    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+
+@Serializable
+data class Image(""",
+    """    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null,
+    @SerialName("author") val author: EmbedAuthor? = null,
+    val fields: List<EmbedField>? = null,
+    val footer: EmbedFooter? = null,
+    val timestamp: String? = null,
+    val thumbnail: Image? = null,
+    @SerialName("color") val discordColor: Long? = null
+)
+
+@Serializable
+data class EmbedAuthor(
+    val name: String? = null,
+    val url: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedField(
+    val name: String = "",
+    val value: String = "",
+    val inline: Boolean = false,
+)
+
+@Serializable
+data class EmbedFooter(
+    val text: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class Image(""",
+)
+
+# Render Discord-like author, thumbnails, fields, footer and timestamp when
+# these are supplied by the embed provider. Older API payloads remain valid.
+embed_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
+replace_once(
+    embed_file,
+    "import androidx.compose.foundation.layout.height\n",
+    "import androidx.compose.foundation.layout.height\n"
+    "import androidx.compose.foundation.layout.heightIn\n",
+)
+replace_once(
+    embed_file,
+    "import chat.stoat.core.model.schemas.Embed\n",
+    "import chat.stoat.core.model.schemas.Embed\n"
+    "import chat.stoat.core.model.schemas.EmbedField\n",
+)
+replace_once(
+    embed_file,
+    """    val stripeBrush = embed.colour?.let { BrushCompat.parseColour(it) }
+        ?: defaultSpecialAccentColour(embed.special)?.let { Brush.solidColor(it) }
+        ?: Brush.solidColor(MaterialTheme.colorScheme.primary)""",
+    """    val stripeBrush = embed.colour?.let { BrushCompat.parseColour(it) }
+        ?: embed.discordColor?.let {
+            BrushCompat.parseColour("#" + it.toString(16).padStart(6, '0').takeLast(6))
+        }
+        ?: defaultSpecialAccentColour(embed.special)?.let { Brush.solidColor(it) }
+        ?: Brush.solidColor(MaterialTheme.colorScheme.primary)""",
+)
+replace_once(
+    embed_file,
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Site / creator row""",
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Discord-style author row.
+        embed.author?.takeIf { !it.name.isNullOrBlank() || !it.iconURL.isNullOrBlank() }?.let { author ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 7.dp),
+            ) {
+                author.iconURL?.takeIf {
+                    it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+                }?.let { icon ->
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(icon),
+                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                }
+                val authorUrl = author.url?.takeIf { it.isNotBlank() }
+                author.name?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (authorUrl == null) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (authorUrl == null) Modifier
+                        else Modifier.clickable { onLinkClick(authorUrl) },
+                    )
+                }
+            }
+        }
+
+        // Site / creator row""",
+)
+replace_once(
+    embed_file,
+    """                    Text(
+                        text = it,
+                        fontWeight = FontWeight.Bold
+                    )""",
+    """                    Text(
+                        text = it,
+                        fontWeight = FontWeight.Bold,
+                        color = if (embedLink != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )""",
+)
+replace_once(
+    embed_file,
+    """        // Description
+        val hasDescription = !embed.description.isNullOrBlank()
+        if (hasDescription) {
+            ChatMarkdown(
+                content = embed.description!!,
+                serverId = serverId,
+                modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp)
+            )
+        }
+
+        // Image""",
+    """        // Description and Discord-style thumbnail.
+        val hasDescription = !embed.description.isNullOrBlank()
+        val thumbnailUrl = embed.thumbnail?.url?.takeIf {
+            it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+        }
+        if (hasDescription && thumbnailUrl != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    ChatMarkdown(
+                        content = embed.description!!,
+                        serverId = serverId,
+                    )
+                }
+                RemoteImage(
+                    url = asJanuaryProxyUrl(thumbnailUrl),
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { embedLink?.let(onLinkClick) },
+                    contentScale = ContentScale.Crop,
+                    description = null,
+                )
+            }
+        } else {
+            if (hasDescription) {
+                ChatMarkdown(
+                    content = embed.description!!,
+                    serverId = serverId,
+                    modifier = Modifier.padding(top = if (hasTitleRow || hasSiteRow) 6.dp else 0.dp)
+                )
+            }
+            if (thumbnailUrl != null) {
+                RemoteImage(
+                    url = asJanuaryProxyUrl(thumbnailUrl),
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .size(84.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { embedLink?.let(onLinkClick) },
+                    contentScale = ContentScale.Crop,
+                    description = null,
+                )
+            }
+        }
+
+        // Discord-style fields. Consecutive inline fields share a row.
+        val embedFields = embed.fields.orEmpty().take(25)
+        var fieldIndex = 0
+        while (fieldIndex < embedFields.size) {
+            val field = embedFields[fieldIndex]
+            if (field.inline) {
+                val rowFields = embedFields.drop(fieldIndex)
+                    .takeWhile { it.inline }
+                    .take(3)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    rowFields.forEach { rowField ->
+                        EmbedFieldContent(
+                            field = rowField,
+                            serverId = serverId,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - rowFields.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                fieldIndex += rowFields.size
+            } else {
+                EmbedFieldContent(
+                    field = field,
+                    serverId = serverId,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                fieldIndex++
+            }
+        }
+
+        // Image""",
+)
+replace_once(
+    embed_file,
+    """                    .aspectRatio(ratio),""",
+    """                    .aspectRatio(ratio)
+                    .heightIn(max = 360.dp),""",
+)
+replace_once(
+    embed_file,
+    """            SpecialEmbedSwitch(
+                embed = embed,
+                onLinkClick = onLinkClick,
+            )
+        }
+    }
+}
+
+@Composable
+fun Embed(""",
+    """            SpecialEmbedSwitch(
+                embed = embed,
+                onLinkClick = onLinkClick,
+            )
+        }
+
+        // Discord-style footer with optional icon and publication date.
+        val footerText = embed.footer?.text?.takeIf { it.isNotBlank() }
+        val footerDate = embed.timestamp?.takeIf { it.isNotBlank() }?.substringBefore('T')
+        val footerIcon = embed.footer?.iconURL?.takeIf {
+            it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true)
+        }
+        if (footerText != null || footerDate != null || footerIcon != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 10.dp),
+            ) {
+                footerIcon?.let { icon ->
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(icon),
+                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                val footerLine = listOfNotNull(footerText, footerDate).joinToString(" · ")
+                Text(
+                    text = footerLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmbedFieldContent(
+    field: EmbedField,
+    serverId: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        if (field.name.isNotBlank()) {
+            Text(
+                text = field.name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (field.value.isNotBlank()) {
+            ChatMarkdown(
+                content = field.value,
+                serverId = serverId,
+            )
+        }
+    }
+}
+
+@Composable
+fun Embed(""",
+)
+
+# Support Discord's <https://example.com> syntax: keep the link clickable,
+# but omit its automatically-generated card when the URL is wrapped in <>.
+message_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+replace_once(
+    message_file,
+    """@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun Message(""",
+    """internal fun discordSuppressesEmbedPreview(content: String?, url: String): Boolean {
+    if (content.isNullOrEmpty() || url.isBlank()) return false
+    var searchFrom = 0
+    while (searchFrom < content.length) {
+        val urlStart = content.indexOf(url, startIndex = searchFrom)
+        if (urlStart < 0) return false
+
+        var left = urlStart - 1
+        while (left >= 0 && content[left].isWhitespace()) left--
+        var right = urlStart + url.length
+        while (right < content.length && content[right].isWhitespace()) right++
+
+        if (left >= 0 && right < content.length && content[left] == '<' && content[right] == '>') {
+            return true
+        }
+        searchFrom = urlStart + url.length
+    }
+    return false
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun Message(""",
+)
+replace_once(
+    message_file,
+    """                        message.embeds?.let {
+                            it.forEach { embed ->
+                                if (GifboxEmbeds.isGifbox(embed)) {""",
+    """                        message.embeds?.let {
+                            it.forEach { embed ->
+                                val embedUrl = embed.originalURL ?: embed.url
+                                if (embedUrl != null && discordSuppressesEmbedPreview(message.content, embedUrl)) {
+                                    return@forEach
+                                }
+
+                                if (GifboxEmbeds.isGifbox(embed)) {""",
+)
+replace_once(
+    message_file,
+    """                                                embed.special == null &&
+                                                embed.video == null""",
+    """                                                embed.special == null &&
+                                                embed.video == null &&
+                                                embed.author == null &&
+                                                embed.fields.isNullOrEmpty() &&
+                                                embed.footer == null &&
+                                                embed.thumbnail == null &&
+                                                embed.timestamp == null &&
+                                                embed.discordColor == null""",
+)
+replace_once(
+    message_file,
+    """                                    "Website", "Text" -> {""",
+    """                                    "Website", "Text", "Rich" -> {""",
+)
+
+# Discord underline syntax uses __text__; ordinary **text** remains bold.
+markdown_file = "shared/src/commonMain/kotlin/chat/stoat/composables/markdown/prose/ChatMarkdown.kt"
+replace_once(
+    markdown_file,
+    """    val processed = remember(content) { easyLineBreaks(content) }""",
+    """    val processed = remember(content) {
+        easyLineBreaks(expandDiscordMultilineQuotes(content))
+    }""",
+)
+replace_once(
+    markdown_file,
+    """private const val CONCEALED_INLINE_PREFIX = "concealed:"
+""",
+    """private const val CONCEALED_INLINE_PREFIX = "concealed:"
+
+/**
+ * Discord's >>> prefix quotes this line and every remaining line in the message.
+ * Convert it to standard Markdown blockquote lines before parsing.
+ */
+private fun expandDiscordMultilineQuotes(content: String): String {
+    var quoteRestOfMessage = false
+    return content.split('\\n').joinToString("\\n") { line ->
+        when {
+            line.startsWith(">>> ") -> {
+                quoteRestOfMessage = true
+                "> " + line.removePrefix(">>> ")
+            }
+            line == ">>>" -> {
+                quoteRestOfMessage = true
+                ">"
+            }
+            quoteRestOfMessage -> if (line.isEmpty()) ">" else "> " + line
+            else -> line
+        }
+    }
+}
+""",
+)
+replace_once(
+    markdown_file,
+    """            when (child.type) {
+                SPOILER_ELEMENT_TYPE -> {""",
+    """            when (child.type) {
+                SPOILER_ELEMENT_TYPE -> {""",
+)
+replace_once(
+    markdown_file,
+    """                else -> false
+            }
+        }
+        spoilerAwareAnnotator""",
+    """                else -> false
+            }
+        }
+        spoilerAwareAnnotator""",
+)
+

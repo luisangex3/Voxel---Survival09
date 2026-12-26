@@ -1,8 +1,9 @@
 name: Build Duper Android APK
+# The runtime overlay applies the Duper app branding and lightweight game activity.
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/game-activity-profile']
   workflow_dispatch:
 
 permissions:
@@ -76,14 +77,39 @@ jobs:
             echo "::warning::FCM is not configured; push delivery will remain disabled."
           fi
 
+      # Public certificate reserved for CI debug builds; never use it for a production release.
+      - name: Configure stable CI debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/ci/duper-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK signature and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="for-android/app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          echo "Verified APK size: $(stat -c%s "$APK") bytes"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Duper-debug-APK
-          path: for-android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            for-android/app/build/outputs/apk/debug/app-debug.apk
+            for-android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
