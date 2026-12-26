@@ -34,6 +34,19 @@ resource = ROOT / "shared/src/commonMain/composeResources/drawable/duper_logo.pn
 resource.parent.mkdir(parents=True, exist_ok=True)
 resource.write_bytes(png)
 
+# The Android splash theme still expects this drawable name. It must display
+# the same Duper logo as the launcher icon, not a missing upstream vector.
+splash_foreground = ROOT / "app/src/main/res/drawable/ic_launcher_foreground.xml"
+splash_foreground.parent.mkdir(parents=True, exist_ok=True)
+splash_foreground.write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@mipmap/ic_launcher_graphic"
+    android:gravity="center" />
+""",
+    encoding="utf-8",
+)
+
 # Replace the old horizontal Stoat wordmark with the exact square Duper logo.
 init_file = "shared/src/commonMain/kotlin/chat/stoat/screens/login2/InitScreen.kt"
 replace_once(
