@@ -87,6 +87,17 @@ write(
 )
 write("app/src/main/res/drawable/splash_icon.xml", legacy)
 
+# The Android splash theme keeps a reference to the upstream launcher foreground.
+# Redirect it to the Duper splash drawable before the old upstream asset is removed.
+theme_path = ANDROID / "app/src/main/res/values/themes.xml"
+theme_source = theme_path.read_text(encoding="utf-8")
+old_splash = '<item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>'
+new_splash = '<item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>'
+if new_splash not in theme_source:
+    if theme_source.count(old_splash) != 1:
+        raise SystemExit("Could not safely replace the old splash launcher icon reference.")
+    theme_path.write_text(theme_source.replace(old_splash, new_splash, 1), encoding="utf-8")
+
 # Android debug builds use a Gradle resValue for the app label, overriding
 # strings.xml. Always set it to Duper rather than copying the blank example.
 properties = ANDROID / "stoatbuild.properties"
