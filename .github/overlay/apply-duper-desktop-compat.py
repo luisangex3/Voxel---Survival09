@@ -21,6 +21,7 @@ internal actual fun PlatformRemoteImage(
     allowAnimation: Boolean,
     blurred: Boolean,
     onError: (() -> Unit)?,
+    @Suppress("UNUSED_PARAMETER") cache: Boolean,
 ) {
     AsyncImage(
         model = ImageRequest.Builder(LocalPlatformContext.current)
