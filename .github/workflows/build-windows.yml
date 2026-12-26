@@ -103,6 +103,20 @@ jobs:
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-ui-logo.py
           python3 .github/overlay/install-duper-notification-icon.py
+          # Coil's JVM/Desktop source in the pinned upstream revision does not
+          # expose Android cache-policy extensions. Keep desktop image loading
+          # simple; Android keeps its own cache configuration unchanged.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("for-android/core/designsystem/src/jvmMain/kotlin/chat/stoat/core/designsystem/components/RemoteImage.jvm.kt")
+          source = path.read_text(encoding="utf-8")
+          source = "\n".join(
+              line for line in source.splitlines()
+              if "import coil3.request.diskCachePolicy" not in line
+              and "import coil3.request.memoryCachePolicy" not in line
+          ) + "\n"
+          path.write_text(source, encoding="utf-8")
+          PY
 
       - name: Compile and package Windows desktop
         shell: pwsh
