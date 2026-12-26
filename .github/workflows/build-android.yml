@@ -1,8 +1,9 @@
 name: Build Duper Android APK
+# The runtime overlay applies the Duper app branding and lightweight game activity.
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/game-activity-profile']
   workflow_dispatch:
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.2" "platforms;android-34" "build-tools;36.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
 
       - name: Apply Duper changes and Kotlin compatibility fix
         shell: bash
@@ -53,8 +54,14 @@ jobs:
           old = "        if (response.error != null) {\n            _error = response.error.type\n"
           if old in source:
               source = source.replace(old, new, 1)
-          elif new not in source:
-              raise SystemExit("OAuth error smart-cast site was not found; refusing to build.")
+          elif new in source:
+              pass
+          elif "            val error = response.error\\n            if (error != null) {\\n                _error = error.type\\n" in source:
+              # The pinned Android source already uses a local immutable value,
+              # so Kotlin's smart-cast is safe and no rewrite is required.
+              pass
+          else:
+              raise SystemExit("OAuth error handling was not found in a supported form; refusing to build.")
           path.write_text(source)
           PY
           python3 -m py_compile .github/overlay/apply-runtime-fixes.py
@@ -67,6 +74,15 @@ jobs:
           fi
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
+      - name: Install Duper branding and game activity detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/overlay/install-branding.py
+          python3 .github/overlay/install-game-activity.py
+          python3 .github/overlay/install-discord-markdown.py
+          python3 .github/overlay/install-ui-logo.py
+
       - name: Check optional Firebase configuration
         working-directory: for-android
         run: |
@@ -76,14 +92,117 @@ jobs:
             echo "::warning::FCM is not configured; push delivery will remain disabled."
           fi
 
+      # Public certificate reserved for CI debug builds; never use it for a production release.
+      - name: Configure stable CI debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/ci/duper-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
       - name: Assemble debug APK
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK signature and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="for-android/app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          echo "Verified APK size: $(stat -c%s "$APK") bytes"
+
+      - name: Install and launch on Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          APK="for-android/app/build/outputs/apk/debug/app-debug.apk"
+          echo "no" | "$AVDMANAGER" create avd --force --name duper-api34 --package "system-images;android-34;google_apis;x86_64" --device "pixel_2"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd duper-api34 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -partition-size 4096 > "$RUNNER_TEMP/duper-emulator.log" 2>&1 &
+          adb wait-for-device
+          booted=""
+          for attempt in $(seq 1 90); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+            if [ "$booted" = "1" ]; then break; fi
+            sleep 2
+          done
+          if [ "$booted" != "1" ]; then
+            cat "$RUNNER_TEMP/duper-emulator.log"
+            echo "Android 14 emulator did not finish booting." >&2
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb install -r "$APK"
+          adb shell cmd package resolve-activity --brief chat.revolt.debug
+          adb shell monkey -p chat.revolt.debug 1
+          sleep 8
+          adb shell dumpsys activity activities | grep -m1 "mResumedActivity" || true
+          adb uninstall chat.revolt.debug
+
+      - name: Package smaller ARM APK for Android phones
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="for-android/app/build/outputs/apk/debug/app-debug.apk"
+          WORK="$RUNNER_TEMP/duper-arm-package"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p "$WORK"
+          python3 - "$APK" "$WORK/unsigned.apk" <<'PY'
+          import copy
+          import sys
+          import zipfile
+
+          source, destination = sys.argv[1], sys.argv[2]
+          kept = {"arm64-v8a": 0, "armeabi-v7a": 0}
+          removed = {"x86", "x86_64"}
+          with zipfile.ZipFile(source, "r") as original:
+              with zipfile.ZipFile(destination, "w", allowZip64=True) as output:
+                  for entry in original.infolist():
+                      if entry.filename.startswith("lib/"):
+                          parts = entry.filename.split("/")
+                          if len(parts) > 2:
+                              abi = parts[1]
+                              if abi in removed:
+                                  continue
+                              if abi in kept:
+                                  kept[abi] += 1
+                      if entry.filename.upper().startswith("META-INF/") and entry.filename.upper().endswith((".SF", ".RSA", ".DSA", ".EC", "MANIFEST.MF")):
+                          continue
+                      info = copy.copy(entry)
+                      output.writestr(info, original.read(entry.filename))
+          if any(count == 0 for count in kept.values()):
+              raise SystemExit(f"Missing ARM native libraries: {kept}")
+          print(f"ARM native libraries retained: {kept}; removed x86/x86_64.")
+          PY
+          "$ZIPALIGN" -f -p -v 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out "$WORK/signed.apk" "$WORK/aligned.apk"
+          mv "$WORK/signed.apk" "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          echo "Final ARM APK size: $(stat -c%s "$APK") bytes"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Duper-debug-APK
-          path: for-android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            for-android/app/build/outputs/apk/debug/app-debug.apk
+            for-android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
