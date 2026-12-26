@@ -291,7 +291,7 @@ replace_once(
 )
 replace_once(
     message,
-    "import chat.stoat.internals.DuperPerformanceSettings\\n",
+    "import chat.stoat.internals.DuperPerformanceSettings\n",
     "",
     "remove the now-unused device-performance import from the message renderer",
 )
