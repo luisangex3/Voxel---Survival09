@@ -1,0 +1,122 @@
+name: Build Duper for Windows
+
+on:
+  push:
+    branches: ["duper/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: duper-windows-\${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Compile Duper desktop for Windows
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout Duper and Android shared source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK for shared multiplatform modules
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android compile platform
+        shell: bash
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Apply the same Duper shared-source overlays
+        shell: bash
+        env:
+          DUPER_GIPHY_ANDROID_API_KEY: \${{ secrets.DUPER_GIPHY_ANDROID_API_KEY }}
+        run: |
+          set -euo pipefail
+          cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper-base.patch.xz.b64"
+          base64 --decode "$RUNNER_TEMP/duper-base.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-base.patch"
+          cat .github/overlay/duper-update-*.b64 > "$RUNNER_TEMP/duper-update.patch.xz.b64"
+          base64 --decode "$RUNNER_TEMP/duper-update.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-update.patch"
+          cat "$RUNNER_TEMP/duper-base.patch" "$RUNNER_TEMP/duper-update.patch" > "$RUNNER_TEMP/duper.patch"
+          patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt")
+          source = path.read_text(encoding="utf-8")
+          old = "        if (response.error != null) {\n            _error = response.error.type\n"
+          new = "        val apiError = response.error\n        if (apiError != null) {\n            _error = apiError.type\n"
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif new not in source:
+              raise SystemExit("OAuth error smart-cast site was not found.")
+          path.write_text(source, encoding="utf-8")
+          PY
+          set -e
+          for file in \
+            apply-runtime-fixes.py \
+            apply-composer-notifications.py \
+            apply-community-discovery.py \
+            apply-invite-performance.py \
+            apply-extra-performance.py \
+            apply-network-performance.py \
+            apply-connection-hardening.py \
+            apply-chat-experience-fixes.py \
+            apply-duper-low-end-performance.py \
+            apply-duper-storage-logout.py \
+            apply-duper-network-efficiency.py \
+            apply-duper-chat-polish.py \
+            apply-external-gif-providers.py \
+            apply-giphy-policy.py \
+            apply-duper-compile-invariants.py \
+            apply-duper-media-reliability.py \
+            apply-duper-polls.py \
+            apply-duper-game-activity.py \
+            apply-duper-friend-game-stories.py \
+            apply-duper-render-performance.py \
+            apply-duper-runtime-quality.py
+          do
+            python3 -m py_compile ".github/overlay/$file"
+            python3 ".github/overlay/$file"
+          done
+          # Branding installers are required by the shared desktop frontend.
+          python3 .github/overlay/install-branding.py
+          python3 .github/overlay/install-ui-logo.py
+          python3 .github/overlay/install-duper-notification-icon.py
+
+      - name: Compile and package Windows desktop
+        shell: pwsh
+        working-directory: for-android
+        run: |
+          .\gradlew.bat --no-daemon "-Pstoat.desktop=true" :desktop:compileKotlin :desktop:createDistributable
+
+      - name: Zip the Windows app image
+        shell: pwsh
+        run: |
+          $root = "for-android/desktop/build/compose/binaries/main"
+          $exe = Get-ChildItem -Path $root -Recurse -Filter "Duper.exe" | Select-Object -First 1
+          if (-not $exe) {
+            Get-ChildItem -Path $root -Recurse | Select-Object -First 100 FullName
+            throw "Duper.exe was not produced by the desktop packaging task."
+          }
+          $destination = Join-Path $env:RUNNER_TEMP "Duper-Windows"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Compress-Archive -Path (Join-Path $exe.Directory.FullName "*") -DestinationPath (Join-Path $destination "Duper-Windows.zip") -Force
+
+      - name: Upload Windows desktop build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Windows
+          path: \${{ runner.temp }}/Duper-Windows/Duper-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
