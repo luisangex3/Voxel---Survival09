@@ -186,6 +186,25 @@ if "minimalPatchAppendsOlderHistoryWithoutReplacingExistingRows" not in test_sou
     test_source = test_source.replace(marker, "\n" + tests + marker, 1)
     write(test_file, test_source)
 
+# The app module's JVM unit tests consume these pure helpers from the
+# shared module. Kotlin internal visibility is module-scoped, so expose only
+# this small deterministic helper API to let the regression tests compile.
+visibility_targets = [
+    ("internal data class NearbyBoundaries(", "public data class NearbyBoundaries("),
+    ("internal fun <T> normalizeByUlid(", "public fun <T> normalizeByUlid("),
+    ("internal fun calculateNearbyBoundaries(", "public fun calculateNearbyBoundaries("),
+    ("internal data class MinimalListPatch(", "public data class MinimalListPatch("),
+    ("internal fun <T> calculateMinimalListPatch(", "public fun <T> calculateMinimalListPatch("),
+]
+visibility_source = read(window_file)
+for internal_decl, public_decl in visibility_targets:
+    if public_decl in visibility_source:
+        continue
+    if visibility_source.count(internal_decl) != 1:
+        raise SystemExit(f"Could not expose shared test helper: {internal_decl}")
+    visibility_source = visibility_source.replace(internal_decl, public_decl, 1)
+write(window_file, visibility_source)
+
 # Parse the optimistic outgoing message and edited-message Markdown off the
 # main thread too. The page loader and new-message path already do this; leaving
 # these two paths synchronous made long edits/sends cause a visible frame hitch.
