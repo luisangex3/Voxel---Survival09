@@ -138,12 +138,14 @@ if "private suspend fun updateItems(" not in vm_source:
 # Load smaller chunks on constrained devices. The list remains unlimited; only
 # the number of messages decoded/grouped per older-history request is reduced.
 add_import(vm, "import chat.stoat.internals.DuperPerformanceSettings")
-replace_once(
-    vm,
-    "    fun loadOlder(amount: Int = 50) {",
-    "    fun loadOlder(amount: Int = if (DuperPerformanceSettings.isLowEndDevice) 28 else 40) {",
-    "smaller paginated history batches for smoother upward scrolling",
-)
+vm_source = read(vm)
+page_default = "if (DuperPerformanceSettings.isLowEndDevice) 28 else 40"
+if page_default not in vm_source:
+    signature = re.compile(r"(?m)^(\\s*fun loadOlder\\(amount: Int = )[^(\\n]*?(\\) \\{)$")
+    vm_source, changed = signature.subn(r"\\g<1>" + page_default + r"\\g<2>", vm_source, count=1)
+    if changed != 1:
+        raise SystemExit("Could not locate the current loadOlder default argument to tune history batch size.")
+    write(vm, vm_source)
 
 # 3) Give role icons a real touch target. Keep the popup anchored to the icon,
 #    and display the full role name without another network lookup.
