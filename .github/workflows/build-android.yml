@@ -101,6 +101,8 @@ jobs:
           python3 .github/overlay/apply-duper-game-activity.py
           python3 -m py_compile .github/overlay/apply-duper-friend-game-stories.py
           python3 .github/overlay/apply-duper-friend-game-stories.py
+          python3 -m py_compile .github/overlay/apply-duper-game-icons.py
+          python3 .github/overlay/apply-duper-game-icons.py
           python3 -m py_compile .github/overlay/apply-duper-render-performance.py
           python3 .github/overlay/apply-duper-render-performance.py
           python3 -m py_compile .github/overlay/apply-duper-runtime-quality.py
@@ -124,6 +126,69 @@ jobs:
           nl -ba for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | sed -n '1,140p'
           echo "=== Generated Message.kt imports and declarations ==="
           grep -nE '^(package |import |@Composable|fun |class |data class )' for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | head -n 100
+
+      - name: Prepare Firebase configuration for the optimized release package
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::No Firebase Android config was provided; FCM stays disabled."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import copy
+          import json
+          import re
+          from pathlib import Path
+
+          gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          match = re.search(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', gradle, re.MULTILINE)
+          if not match:
+              raise SystemExit("Could not read the Android applicationId.")
+          release_package = match.group(1)
+
+          config_path = Path("app/google-services.json")
+          config = json.loads(config_path.read_text(encoding="utf-8"))
+          clients = config.get("client", [])
+
+          def package_name(client):
+              return (
+                  client.get("client_info", {})
+                  .get("android_client_info", {})
+                  .get("package_name", "")
+              )
+
+          registered = [package_name(client) for client in clients]
+          if release_package in registered:
+              print("Firebase already contains the release package.")
+          else:
+              debug_package = release_package + ".debug"
+              template = next(
+                  (client for client in clients if package_name(client) == debug_package),
+                  None,
+              )
+              if template is None:
+                  raise SystemExit(
+                      "Firebase config has no client for " + release_package +
+                      " or " + debug_package + ". Registered package IDs: " +
+                      ", ".join(registered)
+                  )
+              release_client = copy.deepcopy(template)
+              release_client["client_info"]["android_client_info"]["package_name"] = release_package
+              clients.append(release_client)
+              config["client"] = clients
+              config_path.write_text(
+                  json.dumps(config, indent=2) + "\\n",
+                  encoding="utf-8",
+              )
+              print(
+                  "::warning::Prepared the release build using the existing debug Firebase "
+                  "client settings. Register " + release_package +
+                  " as a separate Android app in Firebase Console and replace the CI "
+                  "google-services.json entry before relying on production FCM."
+              )
+          PY
 
       - name: Configure Duper Google web client ID
         env:
