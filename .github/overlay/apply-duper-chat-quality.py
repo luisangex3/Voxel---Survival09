@@ -281,9 +281,19 @@ replace_once(
 )
 replace_once(
     message,
-    "    Column(modifier.animateContentSize()) {",
+    """    Column(
+        modifier.then(
+            if (DuperPerformanceSettings.isLowEndDevice) Modifier else Modifier.animateContentSize()
+        )
+    ) {""",
     "    Column(modifier) {",
     "avoid remeasuring and animating every message during a fling",
+)
+replace_once(
+    message,
+    "import chat.stoat.internals.DuperPerformanceSettings\\n",
+    "",
+    "remove the now-unused device-performance import from the message renderer",
 )
 
 replace_once(
