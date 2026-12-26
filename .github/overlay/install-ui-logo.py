@@ -137,58 +137,6 @@ replace_once(
     "",
 )
 
-# Update the default and Spanish-visible brand copy, not just the artwork.
-app_strings = "app/src/main/res/values/strings.xml"
-replace_once(
-    app_strings,
-    '<string name="app_name" translatable="false">Stoat</string>',
-    '<string name="app_name" translatable="false">Duper</string>',
-)
-
-shared_strings = "shared/src/commonMain/composeResources/values/strings.xml"
-replace_once(
-    shared_strings,
-    '<string name="login_onboarding_body">Stoat is one of the best ways to stay connected with your friends and community, anywhere, anytime.</string>',
-    '<string name="login_onboarding_body">Duper is a simple place to stay connected with your friends and communities, anywhere, anytime.</string>',
-)
-replace_once(
-    shared_strings,
-    '<string name="register_heading">Welcome to Stoat</string>',
-    '<string name="register_heading">Welcome to Duper</string>',
-)
-replace_once(
-    shared_strings,
-    '<string name="about_full_name_android">Stoat for Android</string>',
-    '<string name="about_full_name_android">Duper for Android</string>',
-)
-replace_once(
-    shared_strings,
-    '<string name="about_full_name_generic">Stoat for Mobile (Multiplatform)</string>',
-    '<string name="about_full_name_generic">Duper for Mobile</string>',
-)
-replace_once(
-    shared_strings,
-    '<string name="about_brought_to_you_by">Brought to you with ❤️ by the Stoat team.</string>',
-    '<string name="about_brought_to_you_by">Made with ❤️ by the Duper team.</string>',
-)
-
-spanish_strings = "shared/src/commonMain/composeResources/values-es/strings.xml"
-replace_once(
-    spanish_strings,
-    '<string name="login_onboarding_body">Stoat es una de las mejores formas de mantenerse conectado con tus amigos y la comunidad, en cualquier lugar y en cualquier momento.</string>',
-    '<string name="login_onboarding_body">Duper es un espacio sencillo para mantenerte conectado con tus amigos y comunidades, en cualquier lugar y en cualquier momento.</string>',
-)
-replace_once(
-    spanish_strings,
-    '<string name="register_heading">Te damos la bienvenida a Stoat</string>',
-    '<string name="register_heading">Te damos la bienvenida a Duper</string>',
-)
-replace_once(
-    spanish_strings,
-    '<string name="about_brought_to_you_by">Presentado con ❤️ por el equipo de Stoat.</string>',
-    '<string name="about_brought_to_you_by">Hecho con ❤️ por el equipo de Duper.</string>',
-)
-
 old_wordmark = ROOT / "shared/src/commonMain/composeResources/drawable/stoat_logo_white.xml"
 if old_wordmark.exists():
     old_wordmark.unlink()
