@@ -75,6 +75,7 @@ jobs:
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-game-activity.py
           python3 .github/overlay/install-discord-markdown.py
+          python3 .github/overlay/install-ui-logo.py
 
       - name: Check optional Firebase configuration
         working-directory: for-android
