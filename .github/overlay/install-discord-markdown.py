@@ -157,18 +157,20 @@ replace_once(
                 SPOILER_ELEMENT_TYPE -> {""",
     """            when (child.type) {
                 UNDERLINE_ELEMENT_TYPE -> {
-                    val underlined = buildMarkdownAnnotatedString(
-                        content = content,
-                        children = child.children.drop(1).dropLast(1),
-                        annotatorSettings = DefaultAnnotatorSettings(
-                            linkTextSpanStyle = textLinkStyle,
-                            codeSpanStyle = codeSpanStyle,
-                            annotator = spoilerAwareAnnotator,
-                        ),
-                    )
-                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
-                        append(underlined)
+                    val underlined = buildAnnotatedString {
+                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                            buildMarkdownAnnotatedString(
+                                content = content,
+                                children = child.children.drop(1).dropLast(1),
+                                annotatorSettings = DefaultAnnotatorSettings(
+                                    linkTextSpanStyle = textLinkStyle,
+                                    codeSpanStyle = codeSpanStyle,
+                                    annotator = spoilerAwareAnnotator,
+                                ),
+                            )
+                        }
                     }
+                    append(underlined)
                     true
                 }
 
