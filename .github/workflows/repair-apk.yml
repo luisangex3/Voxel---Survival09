@@ -61,49 +61,30 @@ jobs:
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
 
-      - name: Create Android 14 emulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$ANDROID_HOME/platform-tools/adb" start-server
-          echo "no" | "$AVDMANAGER" create avd --force --name duper-api34 --package "system-images;android-34;google_apis;x86_64" --device "pixel_2"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd duper-api34 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -partition-size 4096 > "$RUNNER_TEMP/duper-emulator.log" 2>&1 &
-          if ! timeout 300 adb wait-for-device; then
-            cat "$RUNNER_TEMP/duper-emulator.log"
-            echo "Android 14 emulator did not become reachable through ADB." >&2
-            exit 1
-          fi
-          booted=""
-          for attempt in $(seq 1 150); do
-            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            if [ "$booted" = "1" ]; then break; fi
-            sleep 2
-          done
-          if [ "$booted" != "1" ]; then
-            cat "$RUNNER_TEMP/duper-emulator.log"
-            echo "Android 14 emulator did not finish booting." >&2
-            exit 1
-          fi
-          adb shell getprop ro.build.version.sdk
-          adb shell getprop ro.product.cpu.abi
-
       - name: Install and launch on Android 14
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$RUNNER_TEMP/duper-source/app-debug.apk"
-          adb install -r "$APK"
-          adb shell cmd package resolve-activity --brief chat.revolt.debug
-          adb logcat -c
-          adb shell monkey -p chat.revolt.debug 1
-          sleep 12
-          if adb logcat -d -t 1200 | grep -E "FATAL EXCEPTION|Process: chat.revolt.debug"; then
-            echo "Duper crashed on the Android 14 emulator." >&2
-            exit 1
-          fi
-          adb shell pm path chat.revolt.debug
-          adb uninstall chat.revolt.debug
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          script: |
+            set -euo pipefail
+            APK="$RUNNER_TEMP/duper-source/app-debug.apk"
+            adb shell getprop ro.build.version.sdk
+            adb install -r "$APK"
+            adb shell cmd package resolve-activity --brief chat.revolt.debug
+            adb logcat -c
+            adb shell monkey -p chat.revolt.debug 1
+            sleep 12
+            if adb logcat -d -t 1200 | grep -E "FATAL EXCEPTION|Process: chat.revolt.debug"; then
+              echo "Duper crashed on the Android 14 emulator." >&2
+              exit 1
+            fi
+            adb shell pm path chat.revolt.debug
+            adb uninstall chat.revolt.debug
 
       - name: Build a smaller ARM-only install package
         shell: bash
