@@ -38,6 +38,52 @@ def add_import(relative_path: str, import_line: str) -> None:
     write(relative_path, source)
 
 
+# Use a linear normalization fast path when the current message window is
+# already in descending ULID order. Only sort after an actually out-of-order
+# page (for example, a jump query); realtime inserts and older-page appends
+# retain the existing order and avoid a repeated O(n log n) sort.
+window_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/MessageWindow.kt"
+replace_once(
+    window_file,
+    """internal fun <T> normalizeByUlid(
+    values: Iterable<T>,
+    idOf: (T) -> String?,
+): List<T> = values
+    .mapNotNull { value -> idOf(value)?.let { id -> id to value } }
+    .distinctBy { (id) -> id }
+    .sortedByDescending { (id) -> id }
+    .map { (_, value) -> value }
+""",
+    """internal fun <T> normalizeByUlid(
+    values: Iterable<T>,
+    idOf: (T) -> String?,
+): List<T> {
+    val seen = HashSet<String>()
+    val normalized = ArrayList<Pair<String, T>>()
+    var previousId: String? = null
+    var alreadyDescending = true
+
+    for (value in values) {
+        val id = idOf(value) ?: continue
+        if (!seen.add(id)) continue
+
+        val previous = previousId
+        if (previous != null && id > previous) {
+            alreadyDescending = false
+        }
+        normalized.add(id to value)
+        previousId = id
+    }
+
+    if (!alreadyDescending) {
+        normalized.sortByDescending { it.first }
+    }
+    return normalized.map { it.second }
+}
+""",
+    "skip ULID sorting for already ordered history pages",
+)
+
 # ---------------------------------------------------------------------------
 # 1. Compute the smallest contiguous edit needed to turn the existing message
 #    list into its updated version. Typical realtime sends change only the first
