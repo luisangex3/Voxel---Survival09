@@ -101,6 +101,8 @@ jobs:
           python3 .github/overlay/apply-duper-game-activity.py
           python3 -m py_compile .github/overlay/apply-duper-friend-game-stories.py
           python3 .github/overlay/apply-duper-friend-game-stories.py
+          python3 -m py_compile .github/overlay/apply-duper-render-performance.py
+          python3 .github/overlay/apply-duper-render-performance.py
           # Keep final Duper storage/network fixes after every feature overlay.
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
@@ -186,6 +188,10 @@ jobs:
             echo "::error::No stable Duper debug signing key is available; refusing to create an incompatible APK."
             exit 1
           fi
+
+      - name: Run chat rendering and scroll regression tests
+        working-directory: for-android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Assemble debug APK
         working-directory: for-android
