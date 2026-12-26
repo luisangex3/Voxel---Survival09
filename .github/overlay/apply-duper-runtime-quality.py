@@ -194,7 +194,7 @@ if role_marker in message_source:
                                     }
                                 }
 """
-    if "modifier = Modifier\n                                            .size(18.dp)" not in message_source[role_start:badges_start]:
+    if ".size(36.dp)" not in message_source[role_start:badges_start]:
         message_source = message_source[:role_start] + role_block + message_source[badges_start:]
         write(message, message_source)
 
