@@ -92,6 +92,7 @@ for import_line in (
     "import kotlinx.coroutines.Job",
     "import kotlinx.coroutines.delay",
     "import kotlinx.coroutines.isActive",
+    "import kotlinx.coroutines.currentCoroutineContext",
 ):
     if import_line + "\n" not in vm_source:
         package_marker = "package chat.stoat\n"
@@ -234,7 +235,7 @@ new_method = """    private fun syncUnreadCountsAfterStartup() {
 
     private suspend fun recoverSavedSession(token: String, id: String) {
         var retryDelayMs = 15_000L
-        while (isActive) {
+        while (currentCoroutineContext().isActive) {
             if (networkStatus.isOnline()) {
                 try {
                     if (needsOnboarding(token)) {
