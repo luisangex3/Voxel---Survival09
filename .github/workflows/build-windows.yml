@@ -35,8 +35,18 @@ jobs:
           packages: platform-tools
 
       - name: Install Android compile platform
-        shell: bash
-        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+        shell: pwsh
+        run: |
+          $sdkmanager = Join-Path $env:ANDROID_HOME "cmdline-tools/16.0/bin/sdkmanager.bat"
+          if (-not (Test-Path $sdkmanager)) {
+            $sdkmanager = Join-Path $env:ANDROID_HOME "cmdline-tools/latest/bin/sdkmanager.bat"
+          }
+          if (-not (Test-Path $sdkmanager)) {
+            Get-ChildItem (Join-Path $env:ANDROID_HOME "cmdline-tools") -Recurse -Filter "sdkmanager.bat" | Select-Object -First 5 FullName
+            throw "Android sdkmanager.bat was not found."
+          }
+          & $sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
 
       - name: Apply the same Duper shared-source overlays
         shell: bash
