@@ -30,7 +30,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android 14 test tools
-        run: sdkmanager "platforms;android-34" "build-tools;36.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
+        run: sdkmanager "platforms;android-34" "build-tools;36.0.0"
 
       - name: Download the already compiled Duper APK
         uses: actions/download-artifact@v4
