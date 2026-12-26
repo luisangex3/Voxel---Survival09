@@ -201,6 +201,62 @@ jobs:
         working-directory: for-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
+      - name: Assemble optimized Android release
+        working-directory: for-android
+        run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease
+
+      - name: Sign and verify ARM release APK splits
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          release_dir="app/build/outputs/apk/release"
+          signed_dir="$release_dir/duper-signed"
+          mkdir -p "$signed_dir"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "\${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected exactly two ARM ABI APKs, found %s\n' "\${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          found_arm64=false
+          found_armv7=false
+          for source_apk in "\${split_apks[@]}"; do
+            base="$(basename "$source_apk" | sed 's/-unsigned//')"
+            case "$base" in
+              *arm64-v8a*) found_arm64=true ;;
+              *armeabi-v7a*) found_armv7=true ;;
+              *) echo "::error::Unexpected ABI split: $base"; exit 1 ;;
+            esac
+            aligned="$RUNNER_TEMP/$base.aligned.apk"
+            signed="$signed_dir/$base"
+            "$build_tools/zipalign" -f -p 4 "$source_apk" "$aligned"
+            "$build_tools/apksigner" sign \
+              --ks "$HOME/.android/debug.keystore" \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --ks-key-alias AndroidDebugKey \
+              --out "$signed" "$aligned"
+            "$build_tools/apksigner" verify --verbose "$signed"
+            "$build_tools/zipalign" -c -v 4 "$signed"
+            "$build_tools/aapt" dump badging "$signed" | grep -m1 "package: name='chat.revolt'"
+            "$build_tools/aapt" dump badging "$signed" | grep -m1 "application-label:'Duper'"
+            echo "Verified $signed: $(stat -c%s "$signed") bytes"
+          done
+          test "$found_arm64" = true
+          test "$found_armv7" = true
+          sha256sum "$signed_dir"/*.apk > "$signed_dir/SHA256SUMS"
+
+      - name: Verify optimized Play Store App Bundle
+        working-directory: for-android
+        run: |
+          set -euo pipefail
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$aab"
+          unzip -tq "$aab"
+          echo "Unsigned AAB ready for upload-key signing: $(stat -c%s "$aab") bytes"
+
       - name: Print debug signing SHA-1 for Google OAuth
         if: always()
         run: |
@@ -314,7 +370,24 @@ jobs:
         if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/Duper.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Duper-APK
+          name: Duper-Debug-Universal-For-CI
           path: for-android/app/build/outputs/apk/debug/Duper.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload ARM-optimized release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-Release
+          path: |
+            for-android/app/build/outputs/apk/release/duper-signed/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Play Store App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-AAB-Unsigned
+          path: for-android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
