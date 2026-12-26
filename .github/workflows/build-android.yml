@@ -122,6 +122,8 @@ jobs:
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-ui-logo.py
           python3 .github/overlay/install-duper-notification-icon.py
+          python3 -m py_compile .github/overlay/apply-duper-chat-quality.py
+          python3 .github/overlay/apply-duper-chat-quality.py
           echo "=== Generated Message.kt lines 1-140 ==="
           nl -ba for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | sed -n '1,140p'
           echo "=== Generated Message.kt imports and declarations ==="
