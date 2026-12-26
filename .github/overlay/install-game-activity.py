@@ -366,15 +366,48 @@ replace_once(
 )
 replace_once(
     main_activity,
+    "import androidx.core.content.ContextCompat\n",
+    "import androidx.core.content.ContextCompat\n"
+    "import androidx.lifecycle.lifecycleScope\n"
+    "import kotlinx.coroutines.Job\n"
+    "import kotlinx.coroutines.delay\n"
+    "import kotlinx.coroutines.isActive\n"
+    "import kotlinx.coroutines.launch\n",
+)
+replace_once(
+    main_activity,
     "import chat.stoat.c2dm.NotificationDeepLink\n",
     "import chat.stoat.c2dm.NotificationDeepLink\n"
     "import chat.stoat.services.GameActivityDetectionService\n",
 )
 replace_once(
     main_activity,
+    "    private val viewModel: AppEntrypointViewModel by viewModel()\n",
+    "    private val viewModel: AppEntrypointViewModel by viewModel()\n"
+    "    private var gameActivitySyncJob: Job? = null\n",
+)
+replace_once(
+    main_activity,
     "        window.statusBarColor = Color.Transparent.toArgb()\n    }\n\n    // Same as above",
     "        window.statusBarColor = Color.Transparent.toArgb()\n"
-    "        syncGameActivityTracking()\n"
+    "        gameActivitySyncJob?.cancel()\n"
+    "        gameActivitySyncJob = lifecycleScope.launch {\n"
+    "            while (isActive && !isFinishing) {\n"
+    "                syncGameActivityTracking()\n"
+    "                val prefs = getSharedPreferences(GameActivityDetectionService.PREFERENCES, Context.MODE_PRIVATE)\n"
+    "                val signedIn = !StoatAPI.selfId.isNullOrBlank() && StoatAPI.sessionToken.isNotBlank()\n"
+    "                val enabled = prefs.getBoolean(GameActivityDetectionService.KEY_ENABLED, false)\n"
+    "                val dismissedAt = prefs.getLong(GameActivityDetectionService.KEY_PROMPT_DISMISSED_AT, 0L)\n"
+    "                val dismissedRecently = dismissedAt > 0L && System.currentTimeMillis() - dismissedAt < 7L * 24L * 60L * 60L * 1000L\n"
+    "                if (signedIn && ((enabled && hasGameActivityUsageAccess()) || (!enabled && dismissedRecently))) break\n"
+    "                delay(2_500L)\n"
+    "            }\n"
+    "        }\n"
+    "    }\n\n"
+    "    override fun onPause() {\n"
+    "        gameActivitySyncJob?.cancel()\n"
+    "        gameActivitySyncJob = null\n"
+    "        super.onPause()\n"
     "    }\n\n"
     "    private fun hasGameActivityUsageAccess(): Boolean {\n"
     "        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager\n"
