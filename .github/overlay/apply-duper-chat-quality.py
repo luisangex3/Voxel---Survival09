@@ -302,9 +302,7 @@ replace_once(
     """            val buffer = if (DuperPerformanceSettings.isLowEndDevice) 24 else 16""",
     "request older pages earlier to cover fast upward flings",
 )
-replace_once(
-    channel,
-    """                                        val highlightColor by animateColorAsState(
+highlight_old = """                                        val highlightColor by animateColorAsState(
                                             targetValue = if (isHighlighted) {
                                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                             } else {
@@ -312,14 +310,17 @@ replace_once(
                                             },
                                             animationSpec = tween(durationMillis = 500),
                                             label = "messageJumpHighlight",
-                                        )""",
-    """                                        val highlightColor = if (isHighlighted) {
+                                        )"""
+highlight_new = """                                        val highlightColor = if (isHighlighted) {
                                             MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                         } else {
                                             Color.Transparent
-                                        }""",
-    "avoid allocating an animation for every message row during scrolling",
-)
+                                        }"""
+channel_source = read(channel)
+if highlight_old in channel_source:
+    if channel_source.count(highlight_old) != 1:
+        raise SystemExit("Found multiple message highlight animations; refusing an ambiguous edit.")
+    write(channel, channel_source.replace(highlight_old, highlight_new, 1))
 
 print(
     "Duper quality fixes applied: resolved mention names, non-duplicated DM alerts, "
