@@ -68,6 +68,13 @@ jobs:
           fi
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
 
+      - name: Install Duper branding and game activity detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/overlay/install-branding.py
+          python3 .github/overlay/install-game-activity.py
+
       - name: Check optional Firebase configuration
         working-directory: for-android
         run: |
