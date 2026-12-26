@@ -143,7 +143,7 @@ jobs:
           from pathlib import Path
 
           gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          match = re.search(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', gradle, re.MULTILINE)
+          match = re.search(r'^\s*applicationId\s*=\s*"([^"]+)"', gradle, re.MULTILINE)
           if not match:
               raise SystemExit("Could not read the Android applicationId.")
           release_package = match.group(1)
@@ -179,7 +179,7 @@ jobs:
               clients.append(release_client)
               config["client"] = clients
               config_path.write_text(
-                  json.dumps(config, indent=2) + "\\n",
+                  json.dumps(config, indent=2) + "\n",
                   encoding="utf-8",
               )
               print(
