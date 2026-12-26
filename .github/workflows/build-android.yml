@@ -99,6 +99,8 @@ jobs:
           python3 .github/overlay/apply-duper-polls.py
           python3 -m py_compile .github/overlay/apply-duper-game-activity.py
           python3 .github/overlay/apply-duper-game-activity.py
+          python3 -m py_compile .github/overlay/apply-duper-friend-game-stories.py
+          python3 .github/overlay/apply-duper-friend-game-stories.py
           # Keep final Duper storage/network fixes after every feature overlay.
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
@@ -109,6 +111,9 @@ jobs:
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
           # The debug Gradle variant overrides app_name from this property.
           sed -i 's/^build.debug.app_name=.*/build.debug.app_name=Duper/' for-android/stoatbuild.properties
+          python3 .github/overlay/install-branding.py
+          python3 .github/overlay/install-ui-logo.py
+          python3 .github/overlay/install-duper-notification-icon.py
           echo "=== Generated Message.kt lines 1-140 ==="
           nl -ba for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | sed -n '1,140p'
           echo "=== Generated Message.kt imports and declarations ==="
@@ -168,13 +173,18 @@ jobs:
         env:
           DUPER_DEBUG_KEYSTORE_BASE64: ${{ secrets.DUPER_DEBUG_KEYSTORE_BASE64 }}
         run: |
+          mkdir -p "$HOME/.android"
           if [ -n "$DUPER_DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p "$HOME/.android"
             printf '%s' "$DUPER_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
             chmod 600 "$HOME/.android/debug.keystore"
-            echo "Stable Duper debug signing key restored."
+            echo "Stable Duper debug signing key restored from repository secret."
+          elif [ -f .github/ci/duper-debug.keystore.b64 ]; then
+            base64 --decode .github/ci/duper-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "Stable Duper debug signing key restored from the repository CI key."
           else
-            echo "::warning::DUPER_DEBUG_KEYSTORE_BASE64 is not configured; Google Sign-In SHA-1 may change between builds."
+            echo "::error::No stable Duper debug signing key is available; refusing to create an incompatible APK."
+            exit 1
           fi
 
       - name: Assemble debug APK
