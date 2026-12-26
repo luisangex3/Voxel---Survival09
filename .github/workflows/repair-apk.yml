@@ -66,12 +66,17 @@ jobs:
         run: |
           set -euo pipefail
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          echo "no" | "$AVDMANAGER" create avd --force --name duper-api34 --package "system-images;android-34;google_apis;x86_64"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd duper-api34 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -partition-size 4096 > "$RUNNER_TEMP/duper-emulator.log" 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          echo "no" | "$AVDMANAGER" create avd --force --name duper-api34 --package "system-images;android-34;google_apis;x86_64" --device "pixel_2"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd duper-api34 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -partition-size 4096 > "$RUNNER_TEMP/duper-emulator.log" 2>&1 &
+          if ! timeout 300 adb wait-for-device; then
+            cat "$RUNNER_TEMP/duper-emulator.log"
+            echo "Android 14 emulator did not become reachable through ADB." >&2
+            exit 1
+          fi
           booted=""
-          for attempt in $(seq 1 100); do
-            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+          for attempt in $(seq 1 150); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$booted" = "1" ]; then break; fi
             sleep 2
           done
