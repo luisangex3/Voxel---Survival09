@@ -148,6 +148,55 @@ jobs:
           adb shell dumpsys activity activities | grep -m1 "mResumedActivity" || true
           adb uninstall chat.revolt.debug
 
+      - name: Package smaller ARM APK for Android phones
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="for-android/app/build/outputs/apk/debug/app-debug.apk"
+          WORK="$RUNNER_TEMP/duper-arm-package"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p "$WORK"
+          python3 - "$APK" "$WORK/unsigned.apk" <<'PY'
+          import copy
+          import sys
+          import zipfile
+
+          source, destination = sys.argv[1], sys.argv[2]
+          kept = {"arm64-v8a": 0, "armeabi-v7a": 0}
+          removed = {"x86", "x86_64"}
+          with zipfile.ZipFile(source, "r") as original:
+              with zipfile.ZipFile(destination, "w", allowZip64=True) as output:
+                  for entry in original.infolist():
+                      if entry.filename.startswith("lib/"):
+                          parts = entry.filename.split("/")
+                          if len(parts) > 2:
+                              abi = parts[1]
+                              if abi in removed:
+                                  continue
+                              if abi in kept:
+                                  kept[abi] += 1
+                      if entry.filename.upper().startswith("META-INF/") and entry.filename.upper().endswith((".SF", ".RSA", ".DSA", ".EC", "MANIFEST.MF")):
+                          continue
+                      info = copy.copy(entry)
+                      output.writestr(info, original.read(entry.filename))
+          if any(count == 0 for count in kept.values()):
+              raise SystemExit(f"Missing ARM native libraries: {kept}")
+          print(f"ARM native libraries retained: {kept}; removed x86/x86_64.")
+          PY
+          "$ZIPALIGN" -f -p -v 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out "$WORK/signed.apk" "$WORK/aligned.apk"
+          mv "$WORK/signed.apk" "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          echo "Final ARM APK size: $(stat -c%s "$APK") bytes"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
