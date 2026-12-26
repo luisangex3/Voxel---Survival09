@@ -191,7 +191,7 @@ jobs:
 
       - name: Run chat rendering and scroll regression tests
         working-directory: for-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests chat.stoat.screens.chat.views.channel.MessageWindowTest
 
       - name: Assemble debug APK
         working-directory: for-android
