@@ -2,36 +2,33 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import io
-import zipfile
 from pathlib import Path
 
 ROOT = Path.cwd()
 ANDROID = ROOT / "for-android"
-ASSET_DIR = ROOT / ".github" / "assets"
-EXPECTED_SHA256 = "0e694c5d0d11f760bc32291214be3e1d66182c8cb4afdc5baea53405cbe2a5f2"
-
-parts = sorted(ASSET_DIR.glob("duper-branding-*.b64"))
-if len(parts) != 6:
-    raise SystemExit(f"Expected six Duper branding chunks, found {len(parts)}.")
-
-encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
-archive_bytes = base64.b64decode(encoded, validate=True)
-actual_sha256 = hashlib.sha256(archive_bytes).hexdigest()
-if actual_sha256 != EXPECTED_SHA256:
-    raise SystemExit(
-        f"Duper branding archive checksum mismatch: {actual_sha256}"
-    )
+ASSET = ROOT / ".github" / "assets" / "duper-logo.webp.b64"
+EXPECTED_SHA256 = "3d16a198b468fdb712527bdcd2a7cf85697787b316a5c4c8ce11a567c76a558b"
 
 if not ANDROID.is_dir():
     raise SystemExit("The Android submodule was not checked out.")
+if not ASSET.is_file():
+    raise SystemExit("The official Duper logo asset is missing.")
 
-# Remove upstream debug resources first. Android's debug source set has higher
-# priority than main/res, which is why changing only main/res did not change
-# the icon shown by the debug APK.
+encoded = "".join(ASSET.read_text(encoding="ascii").split())
+logo_bytes = base64.b64decode(encoded, validate=True)
+actual_sha256 = hashlib.sha256(logo_bytes).hexdigest()
+if actual_sha256 != EXPECTED_SHA256:
+    raise SystemExit(f"Duper logo checksum mismatch: {actual_sha256}")
+
+# Remove upstream release and debug launcher art. Debug resources override
+# main/res, and density-specific bitmaps can override adaptive icons.
 remove_paths = [
     "app/src/main/res/drawable/ic_launcher_foreground.xml",
     "app/src/main/res/drawable/splash_icon.xml",
+    "app/src/main/res/mipmap-anydpi/ic_launcher.xml",
+    "app/src/main/res/mipmap-anydpi/ic_launcher_round.xml",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
     "app/src/debug/res/drawable/ic_launcher_background.xml",
     "app/src/debug/res/drawable/ic_launcher_foreground.xml",
     "app/src/debug/res/drawable/ic_launcher_monochrome_dev.xml",
@@ -43,48 +40,73 @@ for relative in remove_paths:
     if path.exists():
         path.unlink()
 
-# Remove every density-specific Stoat launcher bitmap so no device density can
-# silently keep showing the old animal icon.
 for source_set in ("main", "debug"):
     mipmap_root = ANDROID / "app" / "src" / source_set / "res"
     if not mipmap_root.exists():
         continue
-    for path in mipmap_root.glob("mipmap-*/ic_launcher*.webp"):
-        if path.name in {"ic_launcher.webp", "ic_launcher_round.webp"}:
+    for path in mipmap_root.glob("mipmap-*/*"):
+        if path.name in {
+            "ic_launcher.png", "ic_launcher.webp",
+            "ic_launcher_round.png", "ic_launcher_round.webp",
+        }:
             path.unlink()
 
-with zipfile.ZipFile(io.BytesIO(archive_bytes), "r") as archive:
-    for member in archive.infolist():
-        if member.is_dir():
-            continue
-        target = (ANDROID / member.filename).resolve()
-        if ANDROID.resolve() not in target.parents:
-            raise SystemExit(f"Unsafe asset path in branding archive: {member.filename}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(archive.read(member))
+def write(relative: str, content: str) -> None:
+    path = ANDROID / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
 
-# The debug application name is configured with a Gradle resValue, which
-# overrides strings.xml. Set the property explicitly instead of copying a
-# blank example value into the CI build.
+# Install the exact uploaded Duper mark as the adaptive-icon foreground and
+# legacy bitmap source. It is intentionally kept in its own mipmap resource.
+logo = ANDROID / "app/src/main/res/mipmap-xxxhdpi/ic_launcher_graphic.webp"
+logo.parent.mkdir(parents=True, exist_ok=True)
+logo.write_bytes(logo_bytes)
+
+legacy = """<?xml version="1.0" encoding="utf-8"?>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@mipmap/ic_launcher_graphic"
+    android:gravity="center" />
+"""
+adaptive = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_graphic" />
+</adaptive-icon>
+"""
+write("app/src/main/res/mipmap-anydpi/ic_launcher.xml", legacy)
+write("app/src/main/res/mipmap-anydpi/ic_launcher_round.xml", legacy)
+write("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", adaptive)
+write("app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", adaptive)
+write(
+    "app/src/main/res/values/ic_launcher_background.xml",
+    """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#101216</color>
+</resources>
+""",
+)
+write("app/src/main/res/drawable/splash_icon.xml", legacy)
+
+# Android debug builds use a Gradle resValue for the app label, overriding
+# strings.xml. Always set it to Duper rather than copying the blank example.
 properties = ANDROID / "stoatbuild.properties"
 if not properties.exists():
     example = ANDROID / "stoatbuild.properties.example"
     if not example.exists():
         raise SystemExit("stoatbuild.properties.example is missing.")
     properties.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-
 lines = properties.read_text(encoding="utf-8").splitlines()
 key = "build.debug.app_name"
-updated = []
+updated_lines = []
 found = False
 for line in lines:
     if line.strip().startswith(key + "="):
-        updated.append(key + "=Duper")
+        updated_lines.append(key + "=Duper")
         found = True
     else:
-        updated.append(line)
+        updated_lines.append(line)
 if not found:
-    updated.append(key + "=Duper")
-properties.write_text("\n".join(updated) + "\n", encoding="utf-8")
+    updated_lines.append(key + "=Duper")
+properties.write_text("\n".join(updated_lines) + "\n", encoding="utf-8")
 
-print("Duper logo, adaptive icon, monochrome icon, splash icon and debug app name installed.")
+print("Official Duper logo, legacy/adaptive/round/splash icons and debug app label installed.")
