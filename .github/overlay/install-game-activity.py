@@ -384,7 +384,8 @@ replace_once(
     main_activity,
     "    private val viewModel: AppEntrypointViewModel by viewModel()\n",
     "    private val viewModel: AppEntrypointViewModel by viewModel()\n"
-    "    private var gameActivitySyncJob: Job? = null\n",
+    "    private var gameActivitySyncJob: Job? = null\n"
+    "    private var gameActivityPromptVisible = false\n",
 )
 replace_once(
     main_activity,
@@ -444,13 +445,16 @@ replace_once(
     "        }\n\n"
     "        val now = System.currentTimeMillis()\n"
     "        val dismissedAt = prefs.getLong(GameActivityDetectionService.KEY_PROMPT_DISMISSED_AT, 0L)\n"
-    "        if (now - dismissedAt < 7L * 24L * 60L * 60L * 1000L) return\n"
+    "        if (now - dismissedAt < 7L * 24L * 60L * 60L * 1000L || gameActivityPromptVisible) return\n"
+    "        gameActivityPromptVisible = true\n"
     "        AlertDialog.Builder(this)\n"
     "            .setTitle(\"Actividad de juego\")\n"
     "            .setMessage(\n"
     "                \"Duper puede mostrar en tu perfil el juego que tienes abierto. Para detectarlo necesita el permiso especial Acceso de uso. Solo consulta qué aplicación está en primer plano; no lee tu pantalla, mensajes, notificaciones ni datos del juego. Puedes detenerlo desde la notificación permanente de Duper.\"\n"
     "            )\n"
+    "            .setCancelable(false)\n"
     "            .setPositiveButton(\"Configurar\") { _, _ ->\n"
+    "                gameActivityPromptVisible = false\n"
     "                prefs.edit().putBoolean(GameActivityDetectionService.KEY_ENABLED, true).apply()\n"
     "                try {\n"
     "                    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))\n"
@@ -459,6 +463,7 @@ replace_once(
     "                }\n"
     "            }\n"
     "            .setNegativeButton(\"Ahora no\") { _, _ ->\n"
+    "                gameActivityPromptVisible = false\n"
     "                prefs.edit().putLong(GameActivityDetectionService.KEY_PROMPT_DISMISSED_AT, now).apply()\n"
     "            }\n"
     "            .show()\n"
