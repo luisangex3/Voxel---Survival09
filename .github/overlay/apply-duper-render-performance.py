@@ -144,16 +144,14 @@ if "minimalPatchAppendsOlderHistoryWithoutReplacingExistingRows" not in test_sou
 # main thread too. The page loader and new-message path already do this; leaving
 # these two paths synchronous made long edits/sends cause a visible frame hitch.
 vm_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
-replace_once(
-    vm_file,
-    """            val ast = parseAst(content)
-            updateItems(prospectiveMessage.channel) { current ->
-""",
-    """            val ast = withContext(Dispatchers.Default) { parseAst(content) }
-            updateItems(prospectiveMessage.channel) { current ->
-""",
-    "parse optimistic message Markdown away from the UI thread",
-)
+vm_source = read(vm_file)
+plain_optimistic_parse = "val ast = parseAst(content)"
+background_optimistic_parse = "val ast = withContext(Dispatchers.Default) { parseAst(content) }"
+if plain_optimistic_parse in vm_source:
+    vm_source = vm_source.replace(plain_optimistic_parse, background_optimistic_parse, 1)
+    write(vm_file, vm_source)
+elif background_optimistic_parse not in vm_source:
+    raise SystemExit("Could not find the optimistic-message Markdown parse site.")
 replace_once(
     vm_file,
     """                        val updatedAst = if (messageFrame.content != null) {
