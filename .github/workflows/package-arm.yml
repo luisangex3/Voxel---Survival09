@@ -1,0 +1,116 @@
+name: Package reduced Duper ARM APK
+
+on:
+  push:
+    branches:
+      - repair/duper-android14-apk
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    name: Validate and package ARM32/ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repair branch
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install package inspection tools
+        run: sdkmanager "platforms;android-34" "build-tools;36.0.0"
+
+      - name: Download the compiled Duper APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Duper-debug-APK
+          run-id: 51983893700
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/duper-source
+
+      - name: Verify original APK, package id and app label
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/duper-source/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/duper-badging.txt"
+          grep -q "package: name='chat.revolt.debug'" "$RUNNER_TEMP/duper-badging.txt"
+          grep -q "application-label:'Duper'" "$RUNNER_TEMP/duper-badging.txt"
+
+      - name: Configure the stable Duper debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/ci/duper-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
+      - name: Build a smaller ARM32 and ARM64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/duper-source/app-debug.apk"
+          WORK="$RUNNER_TEMP/duper-arm-package"
+          mkdir -p "$WORK"
+          python3 - "$SOURCE" "$WORK/unsigned.apk" <<'PY'
+          import copy
+          import sys
+          import zipfile
+
+          source, destination = sys.argv[1], sys.argv[2]
+          kept = {"arm64-v8a": 0, "armeabi-v7a": 0}
+          removed = {"x86", "x86_64"}
+          with zipfile.ZipFile(source, "r") as original:
+              with zipfile.ZipFile(destination, "w", allowZip64=True) as output:
+                  for entry in original.infolist():
+                      if entry.filename.startswith("lib/"):
+                          parts = entry.filename.split("/")
+                          if len(parts) > 2:
+                              abi = parts[1]
+                              if abi in removed:
+                                  continue
+                              if abi in kept:
+                                  kept[abi] += 1
+                      upper_name = entry.filename.upper()
+                      if upper_name.startswith("META-INF/") and upper_name.endswith((".SF", ".RSA", ".DSA", ".EC", "MANIFEST.MF")):
+                          continue
+                      output.writestr(copy.copy(entry), original.read(entry.filename))
+          if any(count == 0 for count in kept.values()):
+              raise SystemExit(f"Missing ARM native libraries: {kept}")
+          print(f"ARM libraries retained: {kept}; x86 libraries removed.")
+          PY
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$ZIPALIGN" -f -p -v 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out "$WORK/Duper-arm.apk" "$WORK/aligned.apk"
+          "$APKSIGNER" verify --verbose --print-certs "$WORK/Duper-arm.apk"
+          "$ZIPALIGN" -c -v 4 "$WORK/Duper-arm.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$WORK/Duper-arm.apk" | grep -E "package:|application-label:"
+          unzip -t "$WORK/Duper-arm.apk"
+          sha256sum "$WORK/Duper-arm.apk" > "$WORK/Duper-arm.apk.sha256"
+          echo "Reduced ARM APK size: $(stat -c%s "$WORK/Duper-arm.apk") bytes"
+
+      - name: Upload reduced ARM APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-ARM32-ARM64
+          path: |
+            ${{ runner.temp }}/duper-arm-package/Duper-arm.apk
+            ${{ runner.temp }}/duper-arm-package/Duper-arm.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
