@@ -49,6 +49,21 @@ jobs:
           base64 --decode "$RUNNER_TEMP/duper-update.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-update.patch"
           cat "$RUNNER_TEMP/duper-base.patch" "$RUNNER_TEMP/duper-update.patch" > "$RUNNER_TEMP/duper.patch"
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
+          # Keep Android Gradle Plugin on the latest stable patch compatible with the pinned Gradle 9.6.1 wrapper.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("for-android/gradle/libs.versions.toml")
+          source = path.read_text(encoding="utf-8")
+          old = 'agp = "9.5.1"'
+          new = 'agp = "9.5.3"'
+          if source.count(new) == 1:
+              print("Android Gradle Plugin 9.5.3 is already configured.")
+          elif source.count(old) == 1:
+              path.write_text(source.replace(old, new, 1), encoding="utf-8")
+              print("Updated Android Gradle Plugin catalog version: 9.5.1 -> 9.5.3")
+          else:
+              raise SystemExit("Expected exactly one AGP 9.5.1 catalog entry; refusing an unsafe replacement.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           path = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt")
