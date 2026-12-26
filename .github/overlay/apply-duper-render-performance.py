@@ -289,6 +289,18 @@ replace_once(
     "apply only the changed message-list range atomically",
 )
 
+
+# Start fetching the next history page earlier than the last few visible rows.
+# This gives the network and background Markdown parser time to prepare the
+# next chunk before a fast upward fling reaches the edge of the list.
+channel_screen = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    channel_screen,
+    "            val buffer = 6\n",
+    "            val buffer = if (DuperPerformanceSettings.isLowEndDevice) 18 else 12\n",
+    "prefetch older messages before the viewport reaches the history edge",
+)
+
 print(
     "Duper render performance applied: no-op updates short-circuit, grouping metadata is "
     "precomputed, and Compose message rows receive minimal atomic list patches."
