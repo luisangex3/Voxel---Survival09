@@ -140,6 +140,39 @@ if "minimalPatchAppendsOlderHistoryWithoutReplacingExistingRows" not in test_sou
     test_source = test_source.replace(marker, "\n" + tests + marker, 1)
     write(test_file, test_source)
 
+# Parse the optimistic outgoing message and edited-message Markdown off the
+# main thread too. The page loader and new-message path already do this; leaving
+# these two paths synchronous made long edits/sends cause a visible frame hitch.
+vm_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    vm_file,
+    """            val ast = parseAst(content)
+            updateItems(prospectiveMessage.channel) { current ->
+""",
+    """            val ast = withContext(Dispatchers.Default) { parseAst(content) }
+            updateItems(prospectiveMessage.channel) { current ->
+""",
+    "parse optimistic message Markdown away from the UI thread",
+)
+replace_once(
+    vm_file,
+    """                        val updatedAst = if (messageFrame.content != null) {
+                            parseAst(currentMessage.message.mergeWithPartial(messageFrame).content)
+                        } else {
+                            null
+                        }
+""",
+    """                        val updatedAst = if (messageFrame.content != null) {
+                            withContext(Dispatchers.Default) {
+                                parseAst(currentMessage.message.mergeWithPartial(messageFrame).content)
+                            }
+                        } else {
+                            null
+                        }
+""",
+    "parse edited message Markdown away from the UI thread",
+)
+
 # ---------------------------------------------------------------------------
 # 2. Make updateItems a no-op for unchanged results, remove an unnecessary
 #    SnapshotStateList allocation, calculate time-zone/message-date data once
