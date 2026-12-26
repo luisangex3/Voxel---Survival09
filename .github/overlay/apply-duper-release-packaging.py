@@ -2,7 +2,17 @@ from pathlib import Path
 
 path = Path("for-android/app/build.gradle.kts")
 source = path.read_text(encoding="utf-8")
-block = """    splits {
+
+# App Bundles cannot be built in the same AGP variant invocation while ABI
+# APK splits are enabled. CI builds each output separately using this flag.
+bundle_flag = 'val duperBundleBuild = providers.gradleProperty("duper.appBundle").orNull == "true"\n\n'
+if bundle_flag not in source:
+    marker = "android {\n"
+    if source.count(marker) != 1:
+        raise SystemExit("Could not locate the Android DSL block for conditional ABI splits.")
+    source = source.replace(marker, bundle_flag + marker, 1)
+
+old_block = """    splits {
         abi {
             isEnable = true
             reset()
@@ -12,11 +22,26 @@ block = """    splits {
     }
 
 """
-if "isUniversalApk = false" not in source:
-    marker = "android {\n"
-    if source.count(marker) != 1:
-        raise SystemExit("Could not locate the Android DSL block for ABI-specific APKs.")
-    source = source.replace(marker, marker + block, 1)
+new_block = """    splits {
+        abi {
+            isEnable = !duperBundleBuild
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
+"""
+if new_block not in source:
+    if old_block in source:
+        source = source.replace(old_block, new_block, 1)
+    elif "isUniversalApk = false" not in source:
+        marker = "android {\n"
+        if source.count(marker) != 1:
+            raise SystemExit("Could not locate the Android DSL block for ABI-specific APKs.")
+        source = source.replace(marker, marker + new_block, 1)
+    else:
+        raise SystemExit("Found an unexpected ABI split configuration; refusing to rewrite it.")
 
 # The upstream release build already enables R8 and resource shrinking.
 required = [
@@ -33,4 +58,4 @@ if missing:
     raise SystemExit("Release shrink settings are missing: " + ", ".join(missing))
 
 path.write_text(source, encoding="utf-8")
-print("Release packaging configured: ARM64 + ARMv7 split APKs, R8 and resource shrinking.")
+print("Release packaging configured: separate ARM64/ARMv7 APK splits and single-variant AAB, with R8/resource shrinking.")
