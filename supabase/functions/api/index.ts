@@ -255,7 +255,7 @@ function channelObject(c: any, recipients?: string[]) {
 function serverObject(s: any, channels: any[]) {
   return {
     _id: s.id, owner: s.owner_id, name: s.name, description: s.description ?? '',
-    channels: channels.filter((c: any) => c.server_id === s.id).map((c: any) => c.id),
+    channels: channels.filter((c: any) => c.server_id === s.id && !c.parent_id).map((c: any) => c.id),
     categories: s.categories ?? [], system_messages: s.system_messages ?? {},
     roles: Object.fromEntries(Object.entries(s.roles ?? {}).map(([id, role]: [string, any]) => [id, {
       ...role, icon: typeof role.icon === 'string' ? resource(role.icon, 'icons') : role.icon,
