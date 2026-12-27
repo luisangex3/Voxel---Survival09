@@ -580,7 +580,6 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo reaccionar." }
                                 }
                             },
-                            isGallery = false,
                         )
                     }
                     if (loadingMore) {
@@ -640,13 +639,12 @@ fun ForumChannelScreen(
                                     val emoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
                                     val users = post.starter.reactions?.get(emoji).orEmpty()
                                     runCatching {
-                                        if (StoatAPI.selfId in users) unreact(postId, messageId, emoji)
+                                        if (StoatAPI.selfId != null && StoatAPI.selfId in users) unreact(postId, messageId, emoji)
                                         else react(postId, messageId, emoji)
                                     }.onSuccess { refresh() }
                                         .onFailure { error = it.message ?: "No se pudo reaccionar." }
                                 }
                             },
-                            isGallery = true,
                         )
                     }
                     if (loadingMore) {
