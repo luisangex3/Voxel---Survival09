@@ -1089,7 +1089,7 @@ function ensureEventWakeChannel() {
       if (ready === eventWakeReady) return
       eventWakeReady = ready
       for (const peer of liveSockets) {
-        peer.setFallback(ready ? 5000 : 1200)
+        peer.setFallback(ready ? 2500 : 1200)
         if (ready) void peer.pollNow()
       }
     })
@@ -1098,7 +1098,7 @@ function ensureEventWakeChannel() {
 function socket(req: Request) {
   const { socket: ws, response } = Deno.upgradeWebSocket(req, { idleTimeout: 0 })
   const send = (data: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(data))
-  let timer: number | undefined, busy = false, userId: string | null = null, lastEventId = 0
+  let timer: number | undefined, busy = false, pollAgain = false, userId: string | null = null, lastEventId = 0
   let activeSession: { authId: string; sessionId: string; tokenHash: string } | null = null
   let lastPresenceHeartbeat = 0
   let resolveClosed!: () => void
@@ -1107,52 +1107,66 @@ function socket(req: Request) {
   EdgeRuntime.waitUntil(closed)
 
   const poll = async () => {
-    if (busy || !userId) return
+    if (!userId) return
+    if (busy) {
+      // Never drop a realtime wake-up just because another poll is in flight.
+      // A message committed during the previous query must be read immediately
+      // after that query finishes, not wait for the next fallback timer.
+      pollAgain = true
+      return
+    }
+
     busy = true
     try {
-      const { data: events, error } = await db.from('st_events')
-        .select('*').gt('id', lastEventId).order('id', { ascending: true }).limit(100)
-      if (error) throw error
-      const channelAccess = new Map<string, boolean>()
-      for (const event of events ?? []) {
-        lastEventId = Number(event.id)
-        if (event.user_id && event.user_id !== userId) continue
-        // Server channels are fully checked by canReadChannel, so a separate
-        // membership query here would repeat work for every message event.
-        if (event.server_id && !event.channel_id && !await membership(userId, event.server_id) &&
-            !(event.event_type === 'ServerMemberLeave' && event.payload?.user === userId)) continue
-        if (event.channel_id) {
-          let allowed = channelAccess.get(event.channel_id)
-          if (allowed === undefined) {
-            allowed = !!(await canReadChannel(userId, event.channel_id))
-            channelAccess.set(event.channel_id, allowed)
+      do {
+        pollAgain = false
+        const { data: events, error } = await db.from('st_events')
+          .select('id,event_type,user_id,server_id,channel_id,payload')
+          .gt('id', lastEventId).order('id', { ascending: true }).limit(100)
+        if (error) throw error
+        const channelAccess = new Map<string, boolean>()
+        for (const event of events ?? []) {
+          lastEventId = Number(event.id)
+          if (event.user_id && event.user_id !== userId) continue
+          // Server channels are fully checked by canReadChannel, so a separate
+          // membership query here would repeat work for every message event.
+          if (event.server_id && !event.channel_id && !await membership(userId, event.server_id) &&
+              !(event.event_type === 'ServerMemberLeave' && event.payload?.user === userId)) continue
+          if (event.channel_id) {
+            let allowed = channelAccess.get(event.channel_id)
+            if (allowed === undefined) {
+              allowed = !!(await canReadChannel(userId, event.channel_id))
+              channelAccess.set(event.channel_id, allowed)
+            }
+            if (!allowed) continue
           }
-          if (!allowed) continue
-        }
-        const payload = event.payload ?? {}
-        if (event.event_type === 'UserRelationship') {
-          send({ type: 'UserRelationship', ...payload })
-        } else if (event.event_type === 'Message') {
-          const [msg] = await hydrateMessagePolls([payload], userId)
-          if (msg) send({ type: 'Message', ...msg })
-        } else if (event.event_type === 'MessageUpdate') {
-          const [msg] = await hydrateMessagePolls([payload], userId)
-          if (msg) {
-            const { _id, channel, ...data } = msg
-            send({ type: 'MessageUpdate', id: _id, channel, data })
+          const payload = event.payload ?? {}
+          if (event.event_type === 'UserRelationship') {
+            send({ type: 'UserRelationship', ...payload })
+          } else if (event.event_type === 'Message') {
+            const [msg] = await hydrateMessagePolls([payload], userId)
+            if (msg) send({ type: 'Message', ...msg })
+          } else if (event.event_type === 'MessageUpdate') {
+            const [msg] = await hydrateMessagePolls([payload], userId)
+            if (msg) {
+              const { _id, channel, ...data } = msg
+              send({ type: 'MessageUpdate', id: _id, channel, data })
+            }
+          } else if (event.event_type === 'MessageDelete') {
+            send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
+          } else if (event.event_type === 'PollUpdate') {
+            send({ type: 'PollUpdate', ...payload })
+          } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
+            send({ type: event.event_type, id: payload.id, user: payload.user })
           }
-        } else if (event.event_type === 'MessageDelete') {
-          send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
-        } else if (event.event_type === 'PollUpdate') {
-          send({ type: 'PollUpdate', ...payload })
-        } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
-          send({ type: event.event_type, id: payload.id, user: payload.user })
         }
-      }
+      } while (pollAgain && !!userId && ws.readyState === WebSocket.OPEN)
     } catch (e) {
       console.error('Realtime event polling failed', e)
     } finally {
       busy = false
+      // Cover a wake-up that arrived while the database query was finishing.
+      if (pollAgain && userId && ws.readyState === WebSocket.OPEN) void poll()
     }
   }
 
@@ -1222,7 +1236,7 @@ function socket(req: Request) {
       lastEventId = Number(latestEvent?.id ?? 0)
       send({ type: 'Authenticated' })
       send(await ready(me))
-      peer.setFallback(eventWakeReady ? 5000 : 1200)
+      peer.setFallback(eventWakeReady ? 2500 : 1200)
       await poll()
     } catch (e) {
       console.error('Realtime frame failed', e)
