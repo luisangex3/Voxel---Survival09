@@ -25,6 +25,7 @@ import kotlinx.serialization.builtins.ListSerializer
 data class ForumPost(
     val channel: Channel,
     val starter: Message? = null,
+    val preview: Message? = null,
     val author: User? = null,
     @SerialName("reply_count") val replyCount: Int = 0,
     @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
@@ -102,4 +103,41 @@ suspend fun updateForumPost(
         forumPinned = pinned,
         forumTagIds = tagIds,
     )
+}
+
+
+/**
+ * Updates a member-owned forum post. The first image is uploaded as a normal
+ * reply so the forum can use it as a card thumbnail without bypassing the
+ * channel's regular attachment permissions or message pipeline.
+ */
+suspend fun editForumPost(
+    channelId: String,
+    starterMessageId: String,
+    title: String,
+    content: String,
+    tagIds: List<String>,
+    imageAttachmentIds: List<String> = emptyList(),
+) {
+    chat.stoat.api.routes.channel.patchChannel(
+        channelId = channelId,
+        name = title.trim().take(100),
+        forumTagIds = tagIds.distinct().take(10),
+    )
+    chat.stoat.api.routes.channel.editMessage(
+        channelId = channelId,
+        messageId = starterMessageId,
+        newContent = content.trim().take(2000),
+    )
+    if (imageAttachmentIds.isNotEmpty()) {
+        chat.stoat.api.routes.channel.sendMessage(
+            channelId = channelId,
+            content = "",
+            attachments = imageAttachmentIds.distinct().take(10),
+        )
+    }
+}
+
+suspend fun deleteForumPost(channelId: String) {
+    chat.stoat.api.routes.channel.leaveDeleteOrCloseChannel(channelId)
 }
