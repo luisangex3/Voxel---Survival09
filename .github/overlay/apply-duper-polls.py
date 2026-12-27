@@ -496,6 +496,7 @@ import chat.stoat.persistence.DuperLocalNotes
 import chat.stoat.persistence.KVStorage
 import chat.stoat.shared.resources.Res
 import chat.stoat.shared.resources.main_tab_conversations
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -508,10 +509,19 @@ fun ConversationsScreen(navigator: Navigator) {
     val userId = StoatAPI.selfId
     var showLocalNotes by remember { mutableStateOf(false) }
     var localNotes by remember { mutableStateOf<List<DuperLocalNote>>(emptyList()) }
+    var notesError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(showLocalNotes, userId) {
         if (showLocalNotes) {
-            localNotes = userId?.let { DuperLocalNotes.load(storage, it) }.orEmpty()
+            notesError = null
+            try {
+                localNotes = userId?.let { DuperLocalNotes.load(storage, it) }.orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                localNotes = emptyList()
+                notesError = error.message ?: "No se pudieron abrir las Notas locales."
+            }
         }
     }
 
@@ -527,7 +537,12 @@ fun ConversationsScreen(navigator: Navigator) {
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (localNotes.isEmpty()) {
+                    if (notesError != null) {
+                        Text(
+                            "No se pudieron cargar las notas de este dispositivo: " + notesError,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                        )
+                    } else if (localNotes.isEmpty()) {
                         Text("Todavía no guardaste nada. Mantén pulsado un mensaje y elige «Guardar en Notas».")
                     } else {
                         Text(localNotes.size.toString() + " elementos guardados localmente")
@@ -562,8 +577,15 @@ fun ConversationsScreen(navigator: Navigator) {
                                         onClick = {
                                             val owner = userId ?: return@TextButton
                                             scope.launch {
-                                                DuperLocalNotes.remove(storage, owner, note.id)
-                                                localNotes = localNotes.filterNot { it.id == note.id }
+                                                try {
+                                                    DuperLocalNotes.remove(storage, owner, note.id)
+                                                    localNotes = localNotes.filterNot { it.id == note.id }
+                                                    notesError = null
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    notesError = error.message ?: "No se pudo eliminar la nota."
+                                                }
                                             }
                                         },
                                     ) { Text("Eliminar de Notas") }
