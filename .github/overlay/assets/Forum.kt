@@ -30,6 +30,7 @@ data class ForumPost(
     @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
     val archived: Boolean = false,
     val locked: Boolean = false,
+    val pinned: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("last_activity_at") val lastActivityAt: String? = null,
 )
@@ -91,12 +92,14 @@ suspend fun updateForumPost(
     channelId: String,
     archived: Boolean? = null,
     locked: Boolean? = null,
+    pinned: Boolean? = null,
     tagIds: List<String>? = null,
 ) {
     chat.stoat.api.routes.channel.patchChannel(
         channelId = channelId,
         archived = archived,
         locked = locked,
+        forumPinned = pinned,
         forumTagIds = tagIds,
     )
 }
