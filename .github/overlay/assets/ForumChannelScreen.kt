@@ -2,6 +2,7 @@ package chat.stoat.screens.services
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
@@ -57,7 +62,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import chat.stoat.api.StoatAPI
 import chat.stoat.api.internals.PermissionBit
@@ -75,6 +83,9 @@ import chat.stoat.api.routes.channel.ForumPost
 import chat.stoat.api.routes.channel.createForumPost
 import chat.stoat.api.routes.channel.fetchForumPosts
 import chat.stoat.api.routes.channel.patchChannel
+import chat.stoat.api.routes.channel.react
+import chat.stoat.api.routes.channel.unreact
+import chat.stoat.api.routes.channel.setForumPostFollowed
 import chat.stoat.api.routes.channel.updateForumPost
 import chat.stoat.api.routes.server.patchServer
 import chat.stoat.callbacks.Action
@@ -82,6 +93,7 @@ import chat.stoat.callbacks.ActionChannel
 import chat.stoat.core.model.data.STOAT_FILES
 import chat.stoat.core.model.schemas.Channel
 import chat.stoat.core.model.schemas.ForumTag
+import chat.stoat.core.model.schemas.User
 import chat.stoat.core.designsystem.components.RemoteImage
 import chat.stoat.core.designsystem.icons.StoatIcons
 import chat.stoat.core.designsystem.icons.painter
@@ -91,6 +103,7 @@ import chat.stoat.navigation.ChatRouterDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun ForumChannelScreen(
@@ -111,7 +124,6 @@ fun ForumChannelScreen(
     var loading by remember(channelId) { mutableStateOf(true) }
     var error by remember(channelId) { mutableStateOf<String?>(null) }
     var query by remember(channelId) { mutableStateOf("") }
-    var showSearch by remember(channelId) { mutableStateOf(false) }
     var selectedTags by remember(channelId) { mutableStateOf<Set<String>>(emptySet()) }
     var sort by remember(channelId) { mutableStateOf(channel?.forumSortOrder ?: "activity") }
     var viewMode by remember(channelId) { mutableStateOf(channel?.forumLayout ?: "list") }
@@ -120,28 +132,86 @@ fun ForumChannelScreen(
     var showSettings by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showTagMenu by remember { mutableStateOf(false) }
+    var guidelinesExpanded by remember(channelId) { mutableStateOf(false) }
+    var nextOffset by remember(channelId) { mutableIntStateOf(0) }
+    var hasMore by remember(channelId) { mutableStateOf(true) }
+    var loadingMore by remember(channelId) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     val selectedTagKey = selectedTags.sorted().joinToString(",")
 
     LaunchedEffect(channelId, query, selectedTagKey, sort, archived) {
-        if (query.isNotBlank()) delay(250)
+        if (query.isNotBlank()) delay(300)
         loading = true
+        loadingMore = false
         error = null
+        nextOffset = 0
+        hasMore = true
         try {
-            posts = fetchForumPosts(
+            val firstPage = fetchForumPosts(
                 channelId = channelId,
                 query = query,
                 tagIds = selectedTagKey.split(',').filter { it.isNotBlank() },
                 sort = sort,
                 archived = archived,
+                offset = 0,
+                limit = 50,
             )
+            posts = firstPage
+            nextOffset = firstPage.size
+            hasMore = firstPage.size == 50
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
+            posts = emptyList()
             error = e.message ?: "No se pudieron cargar las publicaciones."
         } finally {
             loading = false
+        }
+    }
+
+    suspend fun loadMore() {
+        if (loading || loadingMore || !hasMore) return
+        loadingMore = true
+        try {
+            val nextPage = fetchForumPosts(
+                channelId = channelId,
+                query = query,
+                tagIds = selectedTagKey.split(',').filter { it.isNotBlank() },
+                sort = sort,
+                archived = archived,
+                offset = nextOffset,
+                limit = 50,
+            )
+            if (nextPage.isNotEmpty()) {
+                posts = posts + nextPage
+                nextOffset += nextPage.size
+            }
+            hasMore = nextPage.size == 50
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            error = e.message ?: "No se pudieron cargar más publicaciones."
+        } finally {
+            loadingMore = false
+        }
+    }
+
+    LaunchedEffect(viewMode, posts.size, hasMore, loadingMore, loading) {
+        if (loading || !hasMore) return@LaunchedEffect
+        if (viewMode == "gallery") {
+            snapshotFlow {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            }.collect { lastVisible ->
+                if (lastVisible >= posts.size - 5) loadMore()
+            }
+        } else {
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            }.collect { lastVisible ->
+                if (lastVisible >= posts.size - 5) loadMore()
+            }
         }
     }
 
@@ -151,13 +221,26 @@ fun ForumChannelScreen(
     }
 
     suspend fun refresh() {
-        posts = fetchForumPosts(
-            channelId = channelId,
-            query = query,
-            tagIds = selectedTagKey.split(',').filter { it.isNotBlank() },
-            sort = sort,
-            archived = archived,
-        )
+        loading = true
+        nextOffset = 0
+        hasMore = true
+        try {
+            val firstPage = fetchForumPosts(
+                channelId = channelId,
+                query = query,
+                tagIds = selectedTagKey.split(',').filter { it.isNotBlank() },
+                sort = sort,
+                archived = archived,
+                offset = 0,
+                limit = 50,
+            )
+            posts = firstPage
+            nextOffset = firstPage.size
+            hasMore = firstPage.size == 50
+            error = null
+        } finally {
+            loading = false
+        }
     }
 
     Scaffold(
@@ -185,9 +268,6 @@ fun ForumChannelScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showSearch = !showSearch }) {
-                        Icon(StoatIcons.Search.painter(), contentDescription = "Buscar publicaciones")
-                    }
                     if (canManage) {
                         IconButton(onClick = { showSettings = true }) {
                             Icon(StoatIcons.Settings.painter(), contentDescription = "Configurar foro")
@@ -196,38 +276,88 @@ fun ForumChannelScreen(
                 },
             )
         },
-        floatingActionButton = {
-            if (canPost) {
-                androidx.compose.material3.FloatingActionButton(
-                    onClick = { showComposer = true },
-                ) {
-                    Icon(StoatIcons.Add.painter(), contentDescription = "Nueva publicación")
-                }
-            }
-        },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             channel?.forumGuidelines?.takeIf { it.isNotBlank() }?.let { guidelines ->
-                Text(
-                    guidelines,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { guidelinesExpanded = !guidelinesExpanded },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Directrices de publicación", style = MaterialTheme.typography.titleSmall)
+                                if (!guidelinesExpanded) {
+                                    Text(
+                                        guidelines,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            Text(if (guidelinesExpanded) "⌃" else "⌄", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (guidelinesExpanded) {
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                            Text(guidelines, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(100) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("Buscar o crear una publicación") },
+                    leadingIcon = {
+                        Icon(StoatIcons.Search.painter(), contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(StoatIcons.ClearSearch.painter(), contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                    },
+                )
+                if (canPost && !archived) {
+                    Button(
+                        onClick = { showComposer = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Icon(StoatIcons.Add.painter(), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Publicar")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
                     FilterChip(
                         selected = archived || sort != "activity",
                         onClick = { showSortMenu = true },
-                        label = { Text("↕ Ordenar y ver") },
+                        label = { Text(if (archived) "Archivadas" else if (sort == "created") "Más recientes" else "Actividad") },
                     )
                     DropdownMenu(
                         expanded = showSortMenu,
@@ -238,7 +368,7 @@ fun ForumChannelScreen(
                             onClick = { sort = "activity"; archived = false; showSortMenu = false },
                         )
                         DropdownMenuItem(
-                            text = { Text("Publicaciones nuevas") },
+                            text = { Text("Más recientes") },
                             onClick = { sort = "created"; archived = false; showSortMenu = false },
                         )
                         DropdownMenuItem(
@@ -249,60 +379,47 @@ fun ForumChannelScreen(
                             text = { Text("Publicaciones activas") },
                             onClick = { archived = false; showSortMenu = false },
                         )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(if (viewMode == "list") "Vista de galería" else "Vista de lista") },
-                            onClick = {
-                                viewMode = if (viewMode == "list") "gallery" else "list"
-                                showSortMenu = false
-                            },
-                        )
                     }
                 }
-                Box {
-                    FilterChip(
-                        selected = selectedTags.isNotEmpty(),
-                        onClick = { showTagMenu = true },
-                        label = { Text("◆ Etiquetas" + if (selectedTags.isEmpty()) "" else " (${selectedTags.size})") },
-                    )
-                    DropdownMenu(
-                        expanded = showTagMenu,
-                        onDismissRequest = { showTagMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Todas las etiquetas") },
-                            onClick = { selectedTags = emptySet(); showTagMenu = false },
-                        )
-                        tags.forEach { tag ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text((if (tag.id in selectedTags) "✓ " else "") + tag.name)
-                                },
-                                onClick = {
-                                    selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
-                                    else selectedTags + tag.id
-                                },
-                            )
-                        }
-                    }
-                }
+                FilterChip(
+                    selected = viewMode == "list",
+                    onClick = { viewMode = "list" },
+                    label = { Text("Lista") },
+                )
+                FilterChip(
+                    selected = viewMode == "gallery",
+                    onClick = { viewMode = "gallery" },
+                    label = { Text("Galería") },
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${posts.size}${if (hasMore) "+" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
-            if (showSearch) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it.take(100) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    singleLine = true,
-                    placeholder = { Text("Buscar publicaciones") },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(StoatIcons.ClearSearch.painter(), contentDescription = "Limpiar búsqueda")
-                            }
-                        }
-                    },
-                )
+            if (tags.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = selectedTags.isEmpty(),
+                        onClick = { selectedTags = emptySet() },
+                        label = { Text("Todas") },
+                    )
+                    tags.forEach { tag ->
+                        FilterChip(
+                            selected = tag.id in selectedTags,
+                            onClick = {
+                                selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
+                                else selectedTags + tag.id
+                            },
+                            label = { Text(tag.name, maxLines = 1) },
+                        )
+                    }
+                }
             }
 
             when {
@@ -340,6 +457,7 @@ fun ForumChannelScreen(
 
                 viewMode == "gallery" -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(260.dp),
+                    state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -372,11 +490,40 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo fijar." }
                                 }
                             },
+                            onFollow = { next ->
+                                scope.launch {
+                                    runCatching { setForumPostFollowed(post.channel.id ?: return@launch, next) }
+                                        .onSuccess { posts = posts.map { if (it.channel.id == post.channel.id) it.copy(followed = next) else it } }
+                                        .onFailure { error = it.message ?: "No se pudo actualizar el seguimiento." }
+                                }
+                            },
+                            onReact = {
+                                scope.launch {
+                                    val postId = post.channel.id ?: return@launch
+                                    val messageId = post.starter?.id ?: return@launch
+                                    val emoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
+                                    val users = post.starter.reactions?.get(emoji).orEmpty()
+                                    runCatching {
+                                        if (StoatAPI.selfId in users) unreact(postId, messageId, emoji)
+                                        else react(postId, messageId, emoji)
+                                    }.onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo reaccionar." }
+                                }
+                            },
+                            isGallery = false,
                         )
+                    }
+                    if (loadingMore) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            }
+                        }
                     }
                 }
 
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -408,7 +555,42 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo fijar." }
                                 }
                             },
+                            onFollow = { next ->
+                                scope.launch {
+                                    runCatching { setForumPostFollowed(post.channel.id ?: return@launch, next) }
+                                        .onSuccess { posts = posts.map { if (it.channel.id == post.channel.id) it.copy(followed = next) else it } }
+                                        .onFailure { error = it.message ?: "No se pudo actualizar el seguimiento." }
+                                }
+                            },
+                            onReact = {
+                                scope.launch {
+                                    val postId = post.channel.id ?: return@launch
+                                    val messageId = post.starter?.id ?: return@launch
+                                    val emoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
+                                    val users = post.starter.reactions?.get(emoji).orEmpty()
+                                    runCatching {
+                                        if (StoatAPI.selfId in users) unreact(postId, messageId, emoji)
+                                        else react(postId, messageId, emoji)
+                                    }.onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo reaccionar." }
+                                }
+                            },
+                            isGallery = true,
                         )
+                    }
+                    if (loadingMore) {
+                        item(key = "forum-loading-more") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            }
+                        }
+                    } else if (hasMore && posts.isNotEmpty()) {
+                        item(key = "forum-load-more") {
+                            TextButton(
+                                onClick = { scope.launch { loadMore() } },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Cargar más publicaciones") }
+                        }
                     }
                 }
             }
