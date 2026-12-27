@@ -160,6 +160,8 @@ jobs:
           python3 .github/overlay/apply-duper-forums.py
           python3 -m py_compile .github/overlay/apply-duper-forum-post-management.py
           python3 .github/overlay/apply-duper-forum-post-management.py
+          python3 -m py_compile .github/overlay/apply-duper-forum-discord-parity.py
+          python3 .github/overlay/apply-duper-forum-discord-parity.py
           python3 -m py_compile .github/overlay/apply-duper-requested-fixes.py
           python3 .github/overlay/apply-duper-requested-fixes.py
           python3 -m py_compile .github/overlay/apply-duper-wallpaper.py
