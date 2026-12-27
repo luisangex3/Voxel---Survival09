@@ -233,6 +233,21 @@ function channelObject(c: any, recipients?: string[]) {
     server: c.server_id ?? undefined, role_permissions: c.role_permissions ?? {},
     default_permissions: c.default_permissions ?? undefined, nsfw: c.nsfw ?? false,
     slowmode: c.slowmode ?? 0,
+    parent_id: c.parent_id ?? undefined,
+    forum_tags: c.forum_tags ?? [],
+    forum_tag_ids: c.forum_tag_ids ?? [],
+    forum_guidelines: c.forum_guidelines ?? undefined,
+    forum_require_tag: c.forum_require_tag ?? false,
+    forum_layout: c.forum_layout ?? 'list',
+    forum_sort_order: c.forum_sort_order ?? 'activity',
+    forum_auto_archive_minutes: c.forum_auto_archive_minutes ?? 4320,
+    default_reaction_emoji: c.default_reaction_emoji ?? undefined,
+    archived: c.archived ?? false,
+    locked: c.locked ?? false,
+    archived_at: c.archived_at ?? undefined,
+    starter_message_id: c.starter_message_id ?? undefined,
+    message_count: Number(c.message_count ?? 0),
+    last_activity_at: c.last_activity_at ?? c.created_at ?? undefined,
   }
 }
 function serverObject(s: any, channels: any[]) {
@@ -645,6 +660,11 @@ async function effectiveChannelPermissions(userId: string, c: any): Promise<bigi
     db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle(),
     db.from('st_members').select('roles,timeout_until').eq('server_id', c.server_id).eq('user_id', userId).maybeSingle(),
   ])
+  if (c.parent_id) {
+    const { data: parent } = await db.from('st_channels').select('*').eq('id', c.parent_id).maybeSingle()
+    if (!parent || parent.channel_type !== 'ForumChannel') return 0n
+    return resolveChannelPermissions(userId, parent, server, member)
+  }
   return resolveChannelPermissions(userId, c, server, member)
 }
 async function serverPermission(userId: string, server: any): Promise<bigint> {
@@ -659,16 +679,17 @@ async function serverPermission(userId: string, server: any): Promise<bigint> {
   return applyMemberPermissionRestrictions(permissions, member)
 }
 function filterChannelsVisibleToMember(userId: string, server: any, member: any, channels: any[]) {
-  if (server.owner_id === userId) return channels
+  const rootChannels = channels.filter((channel: any) => !channel.parent_id)
+  if (server.owner_id === userId) return rootChannels
   if (!member) return []
 
   const serverPermissions = serverRolePermissionBits(server, member)
   if ((serverPermissions & ADMINISTRATOR_PERMISSION) !== 0n) {
     // Administrator can see channels even when @everyone or a role denies VIEW_CHANNEL.
-    return channels
+    return rootChannels
   }
 
-  return channels.filter((channel: any) => {
+  return rootChannels.filter((channel: any) => {
     let channelPermissions = applyOverride(serverPermissions, channel.default_permissions)
     for (const roleId of member.roles ?? []) {
       channelPermissions = applyOverride(channelPermissions, channel.role_permissions?.[roleId])
@@ -702,9 +723,15 @@ async function getChannelAccess(userId: string, channelId: string): Promise<{ ch
     .eq('user_id', userId)
     .maybeSingle()
   if (!server || !member) return null
+  let permissionChannel = c
+  if (c.parent_id) {
+    const { data: parent } = await db.from('st_channels').select('*').eq('id', c.parent_id).maybeSingle()
+    if (!parent || parent.channel_type !== 'ForumChannel' || parent.server_id !== c.server_id) return null
+    permissionChannel = parent
+  }
   return {
     channel: c,
-    permissions: resolveChannelPermissions(userId, c, server, member),
+    permissions: resolveChannelPermissions(userId, permissionChannel, server, member),
   }
 }
 async function canReadChannel(userId: string, channelId: string) {
@@ -1016,7 +1043,7 @@ async function ready(me: any) {
   const [userRows, servers, serverChannels, dmChannels] = await Promise.all([
     db.from('st_users').select('*').eq('id', me.id),
     serverIds.length ? db.from('st_servers').select('*').in('id', serverIds) : Promise.resolve({ data: [] }),
-    serverIds.length ? db.from('st_channels').select('*').in('server_id', serverIds) : Promise.resolve({ data: [] }),
+    serverIds.length ? db.from('st_channels').select('*').in('server_id', serverIds).is('parent_id', null) : Promise.resolve({ data: [] }),
     dmIds.length ? db.from('st_channels').select('*').in('id', dmIds).is('server_id', null) : Promise.resolve({ data: [] }),
   ])
   const channels = [...(serverChannels.data ?? []), ...(dmChannels.data ?? [])]
@@ -2054,13 +2081,24 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method === 'POST' && p[0] === 'servers' && p[2] === 'channels') {
       const serverId = p[1]
-      if (!await canManageServer(me.id, serverId, 1n << 0n)) return err('MissingPermission', 403)
+      if (!serverId || !await canManageServer(me.id, serverId, 1n << 0n)) return err('MissingPermission', 403)
       const b = await bodyJson(req)
       if (b.type === 'Voice') return err('VoiceUnavailable', 503)
+      const type = String(b.type ?? 'Text')
+      if (type !== 'Text' && type !== 'Forum') return err('InvalidChannelType', 400)
       const id = ulid()
       const { data, error } = await db.from('st_channels').insert({
-        id, server_id: serverId, name: String(b.name ?? 'general').slice(0, 64),
-        channel_type: 'TextChannel', owner_id: me.id,
+        id, server_id: serverId, name: String(b.name ?? 'general').trim().slice(0, 64),
+        channel_type: type === 'Forum' ? 'ForumChannel' : 'TextChannel',
+        owner_id: me.id,
+        ...(type === 'Forum' ? {
+          forum_tags: [],
+          forum_tag_ids: [],
+          forum_require_tag: false,
+          forum_layout: 'list',
+          forum_sort_order: 'activity',
+          forum_auto_archive_minutes: 4320,
+        } : {}),
       }).select('*').single()
       return error ? err('InternalError', 500) : json(channelObject(data))
     }
@@ -2206,6 +2244,163 @@ Deno.serve(async (req: Request) => {
       return err('VoiceUnavailable', 503)
     }
 
+    // Forum channels keep their posts as child text channels, preserving the normal
+    // message, attachment, reaction, mention and realtime pipelines for every discussion.
+    if (p[0] === 'channels' && p[1] && p[2] === 'posts' && p.length === 3) {
+      const access = await getChannelAccess(me.id, p[1])
+      if (!access || access.channel.channel_type !== 'ForumChannel') return err('NotFound', 404)
+      const forum = access.channel
+
+      if (req.method === 'GET') {
+        const archivedView = url.searchParams.get('archived') === 'true'
+        const queryText = String(url.searchParams.get('q') ?? '').trim().slice(0, 100)
+        const tagIds = [...new Set(String(url.searchParams.get('tags') ?? '')
+          .split(',').map((value) => value.trim()).filter(Boolean))].slice(0, 10)
+        const sort = String(url.searchParams.get('sort') ?? forum.forum_sort_order ?? 'activity')
+        if (sort !== 'activity' && sort !== 'created') return err('InvalidForumSort', 400)
+
+        // Archive idle, unlocked posts lazily when the forum is opened.
+        if (!archivedView) {
+          const minutes = Math.max(60, Math.min(Number(forum.forum_auto_archive_minutes) || 4320, 10080))
+          const cutoff = new Date(Date.now() - minutes * 60_000).toISOString()
+          const { error: archiveError } = await db.from('st_channels')
+            .update({ archived: true, archived_at: new Date().toISOString() })
+            .eq('parent_id', forum.id).eq('archived', false).eq('locked', false)
+            .lt('last_activity_at', cutoff)
+          if (archiveError) console.error('Forum auto-archive failed', archiveError)
+        }
+
+        let postsQuery = db.from('st_channels').select('*')
+          .eq('parent_id', forum.id).eq('archived', archivedView)
+          .order(sort === 'created' ? 'created_at' : 'last_activity_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(50)
+        if (queryText) postsQuery = postsQuery.ilike('name', '%' + queryText.replace(/[%_]/g, '') + '%')
+        if (tagIds.length) postsQuery = postsQuery.contains('forum_tag_ids', tagIds)
+
+        const { data: posts, error } = await postsQuery
+        if (error) {
+          console.error('Forum post list failed', error)
+          return err('InternalError', 500)
+        }
+        const rows = posts ?? []
+        const starterIds = [...new Set(rows.map((post: any) => post.starter_message_id).filter(Boolean))]
+        const [{ data: starterRows }, { data: authorUsers }] = await Promise.all([
+          starterIds.length
+            ? db.from('st_messages').select('*').in('id', starterIds)
+            : Promise.resolve({ data: [] }),
+          rows.length
+            ? db.from('st_users').select('*').in('id', [...new Set(rows.map((post: any) => post.owner_id).filter(Boolean))])
+            : Promise.resolve({ data: [] }),
+        ])
+        const hydratedAuthors = await userObjects(authorUsers ?? [], me.id)
+        const authorMap = new Map((hydratedAuthors ?? []).map((user: any) => [user._id, user]))
+        const starterMap = new Map((starterRows ?? []).map((message: any) => [message.id, message]))
+        return json(rows.map((post: any) => ({
+          channel: channelObject(post),
+          starter: starterMap.has(post.starter_message_id)
+            ? messageObject(starterMap.get(post.starter_message_id))
+            : null,
+          author: authorMap.get(post.owner_id) ?? null,
+          reply_count: Math.max(0, Number(post.message_count ?? 0) - 1),
+          tag_ids: post.forum_tag_ids ?? [],
+          archived: !!post.archived,
+          locked: !!post.locked,
+          created_at: post.created_at,
+          last_activity_at: post.last_activity_at,
+        })))
+      }
+
+      if (req.method === 'POST') {
+        if ((access.permissions & (1n << 22n)) === 0n) return err('MissingPermission', 403)
+        const b = await bodyJson(req)
+        const title = String(b.title ?? '').trim()
+        const content = String(b.content ?? '').trim()
+        if (!title || title.length > 100) return err('InvalidForumTitle', 400)
+        if (content.length > 2000) return err('MessageTooLong', 400)
+        const availableTags = Array.isArray(forum.forum_tags) ? forum.forum_tags : []
+        const requestedTags = [...new Set((Array.isArray(b.tag_ids) ? b.tag_ids : [])
+          .filter((id: unknown) => typeof id === 'string'))] as string[]
+        if (requestedTags.length > 10 || requestedTags.some((id) =>
+          !availableTags.some((tag: any) => tag?.id === id)
+        )) return err('InvalidForumTags', 400)
+        if (forum.forum_require_tag && requestedTags.length === 0) return err('ForumTagRequired', 400)
+
+        const attachments = [...new Set((Array.isArray(b.attachments) ? b.attachments : [])
+          .filter((id: unknown) => typeof id === 'string' && id.length <= 26))] as string[]
+        if (attachments.length > 10) return err('TooManyAttachments', 400)
+        if (attachments.length && (access.permissions & (1n << 21n)) === 0n) return err('MissingPermission', 403)
+
+        const threadId = ulid()
+        const starterId = ulid()
+        const now = new Date().toISOString()
+        const { data: thread, error: threadError } = await db.from('st_channels').insert({
+          id: threadId,
+          server_id: forum.server_id,
+          parent_id: forum.id,
+          channel_type: 'TextChannel',
+          name: title,
+          owner_id: me.id,
+          description: null,
+          forum_tag_ids: requestedTags,
+          archived: false,
+          locked: false,
+          starter_message_id: starterId,
+          message_count: 0,
+          last_activity_at: now,
+        }).select('*').single()
+        if (threadError || !thread) {
+          console.error('Forum post channel creation failed', threadError)
+          return err('InternalError', 500)
+        }
+        const messageRow = {
+          id: starterId,
+          channel_id: threadId,
+          author_id: me.id,
+          content: content || null,
+          nonce: null,
+          replies: [],
+          attachments: attachments.map((id: string) => ({ _id: id, tag: 'attachments' })),
+          embeds: [],
+          mentions: [...new Set((content.match(/<@([A-Z0-9]{26})>/g) ?? []).map((value: string) => value.slice(2, -1)))],
+        }
+        const { data: starter, error: starterError } = await db.from('st_messages').insert(messageRow).select('*').single()
+        if (starterError || !starter) {
+          await db.from('st_channels').delete().eq('id', threadId)
+          console.error('Forum starter message creation failed', starterError)
+          return err('InternalError', 500)
+        }
+        await db.from('st_channels').update({
+          starter_message_id: starterId,
+          last_message_id: starterId,
+          message_count: 1,
+          last_activity_at: starter.created_at ?? now,
+        }).eq('id', threadId)
+        queueMessagePush(thread, starter)
+        const { data: author } = await db.from('st_users').select('*').eq('id', me.id).maybeSingle()
+        const [mappedAuthor] = await userObjects(author ? [author] : [], me.id)
+        const createdThread = {
+          ...thread,
+          starter_message_id: starterId,
+          last_message_id: starterId,
+          message_count: 1,
+          last_activity_at: starter.created_at ?? now,
+          forum_tag_ids: requestedTags,
+        }
+        return json({
+          channel: channelObject(createdThread),
+          starter: messageObject(starter),
+          author: mappedAuthor ?? null,
+          reply_count: 0,
+          tag_ids: requestedTags,
+          archived: false,
+          locked: false,
+          created_at: thread.created_at ?? now,
+          last_activity_at: starter.created_at ?? now,
+        })
+      }
+    }
+
     if (p[0] === 'channels' && p[1] && p.length === 2 && req.method === 'GET') {
       const c = await canReadChannel(me.id, p[1])
       return c ? json(channelObject(c, await recipients(c.id))) : err('NotFound', 404)
@@ -2213,13 +2408,80 @@ Deno.serve(async (req: Request) => {
     if (p[0] === 'channels' && p[1] && p.length === 2 && req.method === 'PATCH') {
       const c = await canReadChannel(me.id, p[1])
       if (!c) return err('NotFound', 404)
-      if (c.server_id && !await canManageServer(me.id, c.server_id, 1n << 0n)) return err('MissingPermission', 403)
-      if (!c.server_id && c.owner_id !== me.id) return err('MissingPermission', 403)
       const b = await bodyJson(req), update: any = {}, remove = b.remove ?? []
+      const canManageChannel = !!c.server_id && await canManageServer(me.id, c.server_id, 1n << 0n)
+      let canEditOwnForumPost = false
+      if (c.parent_id && c.starter_message_id) {
+        const { data: starter } = await db.from('st_messages').select('author_id')
+          .eq('id', c.starter_message_id).eq('channel_id', c.id).maybeSingle()
+        canEditOwnForumPost = starter?.author_id === me.id
+      }
+      if (c.server_id && !canManageChannel && !(c.parent_id && canEditOwnForumPost)) return err('MissingPermission', 403)
+      if (!c.server_id && c.owner_id !== me.id) return err('MissingPermission', 403)
+
       for (const key of ['name', 'description', 'nsfw', 'slowmode']) if (key in b) update[key] = b[key]
       if ('icon' in b) update.icon_id = b.icon
       if (remove.includes('Description')) update.description = null
       if (remove.includes('Icon')) update.icon_id = null
+
+      if ('archived' in b || 'locked' in b || 'forum_tag_ids' in b) {
+        if (!c.parent_id) return err('InvalidForumPost', 400)
+        if ('locked' in b && !canManageChannel) return err('MissingPermission', 403)
+        if ('archived' in b && !canManageChannel && !canEditOwnForumPost) return err('MissingPermission', 403)
+        if ('archived' in b) {
+          if (typeof b.archived !== 'boolean') return err('InvalidForumArchiveState', 400)
+          update.archived = b.archived
+          update.archived_at = b.archived ? new Date().toISOString() : null
+        }
+        if ('locked' in b) {
+          if (typeof b.locked !== 'boolean') return err('InvalidForumLockState', 400)
+          update.locked = b.locked
+          if (b.locked) {
+            update.archived = true
+            update.archived_at = new Date().toISOString()
+          }
+        }
+        if ('forum_tag_ids' in b) {
+          const { data: parent } = await db.from('st_channels').select('forum_tags').eq('id', c.parent_id).maybeSingle()
+          const allowedTags = Array.isArray(parent?.forum_tags) ? parent.forum_tags : []
+          const ids = [...new Set((Array.isArray(b.forum_tag_ids) ? b.forum_tag_ids : [])
+            .filter((id: unknown) => typeof id === 'string'))] as string[]
+          if (ids.length > 10 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
+            return err('InvalidForumTags', 400)
+          }
+          update.forum_tag_ids = ids
+        }
+      }
+
+      if (c.channel_type === 'ForumChannel') {
+        if (!canManageChannel) return err('MissingPermission', 403)
+        for (const key of ['forum_guidelines', 'forum_require_tag', 'forum_layout', 'forum_sort_order',
+          'forum_auto_archive_minutes', 'default_reaction_emoji']) {
+          if (key in b) update[key] = b[key]
+        }
+        if ('forum_tags' in b) {
+          if (!Array.isArray(b.forum_tags) || b.forum_tags.length > 20) return err('InvalidForumTags', 400)
+          const tags: any[] = []
+          const ids = new Set<string>()
+          for (const raw of b.forum_tags) {
+            if (!raw || typeof raw !== 'object') return err('InvalidForumTags', 400)
+            const id = String(raw.id ?? '')
+            const name = String(raw.name ?? '').trim()
+            if (!/^[A-Z0-9]{26}$/.test(id) || !name || name.length > 20 || ids.has(id)) return err('InvalidForumTags', 400)
+            ids.add(id)
+            tags.push({ id, name, moderated: raw.moderated === true })
+          }
+          update.forum_tags = tags
+        }
+        if ('forum_guidelines' in b && (typeof b.forum_guidelines !== 'string' || b.forum_guidelines.length > 4096)) return err('InvalidForumGuidelines', 400)
+        if ('forum_require_tag' in b && typeof b.forum_require_tag !== 'boolean') return err('InvalidForumTagRequirement', 400)
+        if ('forum_layout' in b && !['list', 'gallery'].includes(String(b.forum_layout))) return err('InvalidForumLayout', 400)
+        if ('forum_sort_order' in b && !['activity', 'created'].includes(String(b.forum_sort_order))) return err('InvalidForumSort', 400)
+        if ('forum_auto_archive_minutes' in b && ![60, 1440, 4320, 10080].includes(Number(b.forum_auto_archive_minutes))) return err('InvalidForumArchiveDuration', 400)
+        if ('default_reaction_emoji' in b && b.default_reaction_emoji != null &&
+          (typeof b.default_reaction_emoji !== 'string' || b.default_reaction_emoji.length > 64)) return err('InvalidForumReaction', 400)
+      }
+
       const { data, error } = await db.from('st_channels').update(update).eq('id', p[1]).select('*').single()
       return error ? err('InternalError', 500) : json(channelObject(data, await recipients(data.id)))
     }
@@ -2249,6 +2511,11 @@ Deno.serve(async (req: Request) => {
         const access = await getChannelAccess(me.id, p[1])
         if (!access || (access.permissions & (1n << 20n)) === 0n) return err('NotFound', 404)
         const c = access.channel
+        if (c.channel_type === 'ForumChannel') return err('ForumPostRequired', 400)
+        if (c.parent_id && c.locked) return err('ThreadLocked', 403)
+        if (c.parent_id && c.archived) {
+          await db.from('st_channels').update({ archived: false, archived_at: null }).eq('id', c.id)
+        }
         if ((access.permissions & (1n << 22n)) === 0n) return err('MissingPermission', 403)
         const b = await bodyJson(req), content = String(b.content ?? '').trim()
         if (content.length > 2000) return err('MessageTooLong')
