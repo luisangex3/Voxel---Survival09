@@ -394,6 +394,17 @@ if 'return "duper://qr?" +' not in qr_source:
         'return "duper://qr?" +',
         1,
     )
+qr_source = qr_source.replace("Base64.encode(", "Base64.UrlSafe.encode(")
+old_decoder = """            val base64 = Url(uriString).encodedQuery.decodeURLQueryComponent()
+            val decodedBytes = Base64.decode(base64)"""
+new_decoder = """            val rawQuery = Url(uriString).encodedQuery
+            val decodedQuery = rawQuery.decodeURLQueryComponent()
+            val decodedBytes = runCatching { Base64.UrlSafe.decode(rawQuery) }
+                .getOrElse { Base64.decode(decodedQuery.replace(' ', '+')) }"""
+if new_decoder not in qr_source:
+    if qr_source.count(old_decoder) != 1:
+        raise SystemExit("Could not locate the original UserQR base64 decoder.")
+    qr_source = qr_source.replace(old_decoder, new_decoder, 1)
 write(qr_file, qr_source)
 
 # Carry profile IDs received from Duper links into the existing UserInfoSheet.
