@@ -282,6 +282,14 @@ function messageObject(m: any) {
   }
 }
 type SafeEmbedField = { name: string; value: string; inline?: boolean }
+
+function normalizeEmbedLineBreaks(value: string): string {
+  return value
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+}
 function safeHttpUrl(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 2048) return undefined
   try {
@@ -302,8 +310,9 @@ function sanitizeEmbedPayloads(input: unknown): { embeds?: any[]; error?: string
       const value = e[key]
       if (value == null || value === '') return true
       if (typeof value !== 'string' || value.length > max) return false
-      out[key] = value
-      totalText += value.length
+      const safeValue = key === 'description' ? normalizeEmbedLineBreaks(value) : value
+      out[key] = safeValue
+      totalText += safeValue.length
       return true
     }
     if (!addText('title', 256) || !addText('description', 4096)) return { error: 'EmbedTextTooLong' }
@@ -376,9 +385,12 @@ function sanitizeEmbedPayloads(input: unknown): { embeds?: any[]; error?: string
         if (!field || typeof field.name !== 'string' || typeof field.value !== 'string' ||
             field.name.length < 1 || field.name.length > 256 ||
             field.value.length < 1 || field.value.length > 1024) return { error: 'InvalidEmbedField' }
-        const safeField: SafeEmbedField = { name: field.name, value: field.value }
+        const safeField: SafeEmbedField = {
+          name: normalizeEmbedLineBreaks(field.name),
+          value: normalizeEmbedLineBreaks(field.value),
+        }
         if (typeof field.inline === 'boolean') safeField.inline = field.inline
-        totalText += field.name.length + field.value.length
+        totalText += safeField.name.length + safeField.value.length
         out.fields.push(safeField)
       }
     }
