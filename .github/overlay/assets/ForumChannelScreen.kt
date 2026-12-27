@@ -37,6 +37,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.vinceglb.filekit.FileKitType
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import io.github.vinceglb.filekit.mimeType
+import io.github.vinceglb.filekit.name
+import io.github.vinceglb.filekit.readBytes
+import chat.stoat.api.routes.microservices.autumn.uploadToAutumn
+import io.ktor.http.ContentType
+import kotlin.time.Clock
+import kotlin.time.Instant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,6 +112,8 @@ fun ForumChannelScreen(
     var showComposer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showTagMenu by remember { mutableStateOf(false) }
 
     val selectedTagKey = selectedTags.sorted().joinToString(",")
 
@@ -204,54 +218,62 @@ fun ForumChannelScreen(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                FilterChip(
-                    selected = !archived,
-                    onClick = { archived = false },
-                    label = { Text("Activas") },
-                )
-                FilterChip(
-                    selected = archived,
-                    onClick = { archived = true },
-                    label = { Text("Archivadas") },
-                )
-                Spacer(Modifier.weight(1f))
-                FilterChip(
-                    selected = sort == "activity",
-                    onClick = { sort = "activity" },
-                    label = { Text("Actividad") },
-                )
-                FilterChip(
-                    selected = sort == "created",
-                    onClick = { sort = "created" },
-                    label = { Text("Recientes") },
-                )
-            }
-
-            if (tags.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Box {
                     FilterChip(
-                        selected = selectedTags.isEmpty(),
-                        onClick = { selectedTags = emptySet() },
-                        label = { Text("Todas") },
+                        selected = archived || sort != "activity",
+                        onClick = { showSortMenu = true },
+                        label = { Text("↕ Ordenar y ver") },
                     )
-                    tags.forEach { tag ->
-                        FilterChip(
-                            selected = tag.id in selectedTags,
-                            onClick = {
-                                selectedTags = if (tag.id in selectedTags) {
-                                    selectedTags - tag.id
-                                } else {
-                                    selectedTags + tag.id
-                                }
-                            },
-                            label = { Text(tag.name) },
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Actividad reciente") },
+                            onClick = { sort = "activity"; archived = false; showSortMenu = false },
                         )
+                        DropdownMenuItem(
+                            text = { Text("Publicaciones nuevas") },
+                            onClick = { sort = "created"; archived = false; showSortMenu = false },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Publicaciones archivadas") },
+                            onClick = { archived = true; showSortMenu = false },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Publicaciones activas") },
+                            onClick = { archived = false; showSortMenu = false },
+                        )
+                    }
+                }
+                Box {
+                    FilterChip(
+                        selected = selectedTags.isNotEmpty(),
+                        onClick = { showTagMenu = true },
+                        label = { Text("◆ Etiquetas" + if (selectedTags.isEmpty()) "" else " (${selectedTags.size})") },
+                    )
+                    DropdownMenu(
+                        expanded = showTagMenu,
+                        onDismissRequest = { showTagMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Todas las etiquetas") },
+                            onClick = { selectedTags = emptySet(); showTagMenu = false },
+                        )
+                        tags.forEach { tag ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text((if (tag.id in selectedTags) "✓ " else "") + tag.name)
+                                },
+                                onClick = {
+                                    selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
+                                    else selectedTags + tag.id
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -373,15 +395,27 @@ fun ForumChannelScreen(
             canManage = canManage,
             busy = isCreating,
             onDismiss = { if (!isCreating) showComposer = false },
-            onCreate = { title, content, selected ->
+            onCreate = { title, content, selected, imageFile ->
                 scope.launch {
                     isCreating = true
                     try {
+                        val uploadedIds = imageFile?.let { file ->
+                            val mime = file.mimeType()?.toString() ?: "image/jpeg"
+                            listOf(
+                                uploadToAutumn(
+                                    file.readBytes(),
+                                    file.name.ifBlank { "forum-image.jpg" },
+                                    "attachments",
+                                    ContentType.parse(mime),
+                                )
+                            )
+                        }.orEmpty()
                         val created = createForumPost(
                             channelId = channelId,
                             title = title,
                             content = content,
                             tagIds = selected,
+                            attachments = uploadedIds,
                         )
                         showComposer = false
                         created.channel.id?.let { id ->
@@ -427,6 +461,18 @@ fun ForumChannelScreen(
     }
 }
 
+private fun relativeForumAge(timestamp: String?): String {
+    val instant = timestamp?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return ""
+    val seconds = (Clock.System.now() - instant).inWholeSeconds.coerceAtLeast(0)
+    return when {
+        seconds < 60 -> "ahora"
+        seconds < 3600 -> "hace ${seconds / 60} min"
+        seconds < 86400 -> "hace ${seconds / 3600} h"
+        seconds < 2592000 -> "hace ${seconds / 86400} d"
+        else -> "hace ${seconds / 2592000} mes."
+    }
+}
+
 @Composable
 private fun ForumPostCard(
     post: ForumPost,
@@ -438,57 +484,51 @@ private fun ForumPostCard(
     onPin: (Boolean) -> Unit,
 ) {
     var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
+    var useOriginalImage by remember(post.channel.id) { mutableStateOf(false) }
     val selectedTags = tags.filter { it.id in post.tagIds }
-    val attachments = post.starter?.attachments.orEmpty()
-    val image = attachments.firstOrNull { item ->
-        item.contentType?.startsWith("image/", true) == true ||
-            item.filename?.substringAfterLast('.', "")?.lowercase() in setOf("png", "jpg", "jpeg", "gif", "webp")
+    val image = post.starter?.attachments.orEmpty().firstOrNull { item ->
+        item.id != null && (
+            item.contentType?.startsWith("image/", true) == true ||
+            item.filename?.substringAfterLast('.', "")?.lowercase() in
+                setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
+        )
     }
+    val age = relativeForumAge(post.createdAt ?: post.lastActivityAt)
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = MaterialTheme.shapes.large,
     ) {
-        Column {
-            if (image?.id != null) {
-                RemoteImage(
-                    url = "$STOAT_FILES/attachments/${image.id}/${image.filename.orEmpty()}",
-                    description = image.filename,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(150.dp),
-                )
-            }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        post.channel.name.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (post.pinned) {
-                        Text(
-                            "📌 Publicación fijada",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    if (selectedTags.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            selectedTags.forEach { tag ->
-                                Text(
-                                    tag.name,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
+                selectedTags.take(3).forEach { tag ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(tag.name, style = MaterialTheme.typography.labelSmall)
                     }
                 }
+                if (selectedTags.size > 3) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) { Text("+${selectedTags.size - 3}", style = MaterialTheme.typography.labelSmall) }
+                }
+                Spacer(Modifier.weight(1f))
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) {
                         Icon(StoatIcons.MoreOptions.painter(), contentDescription = "Opciones de publicación")
                     }
                     DropdownMenu(
@@ -497,62 +537,92 @@ private fun ForumPostCard(
                     ) {
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
-                            onClick = {
-                                menuExpanded = false
-                                onArchive(!post.archived)
-                            },
+                            onClick = { menuExpanded = false; onArchive(!post.archived) },
                         )
                         if (canManage) {
                             DropdownMenuItem(
                                 text = { Text(if (post.pinned) "Quitar fijado" else "Fijar publicación") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onPin(!post.pinned)
-                                },
+                                onClick = { menuExpanded = false; onPin(!post.pinned) },
                             )
                             DropdownMenuItem(
                                 text = { Text(if (post.locked) "Desbloquear" else "Bloquear") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onLock(!post.locked)
-                                },
+                                onClick = { menuExpanded = false; onLock(!post.locked) },
                             )
                         }
                     }
                 }
             }
-            post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
-                Text(
-                    content,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    post.author?.displayName?.takeIf { it.isNotBlank() }
-                        ?: post.author?.username
-                        ?: "Usuario",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${post.replyCount} respuestas",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (post.locked) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("Bloqueada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                } else if (post.archived) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            post.author?.displayName?.takeIf { it.isNotBlank() }
+                                ?: post.author?.username ?: "Usuario",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (age.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                age,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        post.channel.name.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
+                        Text(
+                            content,
+                            maxLines = if (image == null) 3 else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "●  ${post.replyCount}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (post.locked) {
+                            Spacer(Modifier.width(8.dp))
+                            Text("Bloqueada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        } else if (post.archived) {
+                            Spacer(Modifier.width(8.dp))
+                            Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                if (image?.id != null) {
+                    val originalUrl = "$STOAT_FILES/attachments/${image.id}/${image.filename.orEmpty()}"
+                    val previewUrl = "$STOAT_FILES/attachments/${image.id}"
+                    RemoteImage(
+                        url = if (useOriginalImage) originalUrl else previewUrl,
+                        description = image.filename ?: "Imagen de la publicación",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(112.dp)
+                            .clip(MaterialTheme.shapes.medium),
+                        onError = { if (!useOriginalImage) useOriginalImage = true },
+                    )
                 }
             }
         }
@@ -566,20 +636,42 @@ private fun ForumCreatePostDialog(
     canManage: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (String, String, List<String>) -> Unit,
+    onCreate: (String, String, List<String>, PlatformFile?) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    AlertDialog(
+    var selectedImage by remember { mutableStateOf<PlatformFile?>(null) }
+    val imagePicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
+        selectedImage = file
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nueva publicación") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss, enabled = !busy) {
+                        Icon(StoatIcons.Back.painter(), contentDescription = "Cerrar")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Nueva publicación en el foro", style = MaterialTheme.typography.titleMedium)
+                        Text("Comparte algo con la comunidad", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(100) },
-                    label = { Text("Título") },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Título") },
                     supportingText = { Text("${title.length}/100") },
                     singleLine = true,
                     enabled = !busy,
@@ -587,42 +679,62 @@ private fun ForumCreatePostDialog(
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it.take(2000) },
-                    label = { Text("Describe el tema") },
-                    minLines = 3,
-                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    placeholder = { Text("Escribir un mensaje...") },
+                    minLines = 5,
+                    maxLines = 12,
                     enabled = !busy,
                 )
                 if (tags.isNotEmpty()) {
                     Text("Etiquetas", style = MaterialTheme.typography.titleSmall)
-                    tags.forEach { tag ->
-                        FilterChip(
-                            selected = tag.id in selected,
-                            onClick = {
-                                selected = if (tag.id in selected) selected - tag.id else selected + tag.id
-                            },
-                            enabled = !busy && (!tag.moderated || canManage),
-                            label = { Text(tag.name) },
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tags.forEach { tag ->
+                            FilterChip(
+                                selected = tag.id in selected,
+                                onClick = {
+                                    selected = if (tag.id in selected) selected - tag.id else selected + tag.id
+                                },
+                                enabled = !busy && (!tag.moderated || canManage),
+                                label = { Text(tag.name) },
+                            )
+                        }
+                    }
+                }
+                selectedImage?.let { file ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Imagen: ${file.name}",
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium,
                         )
+                        TextButton(onClick = { selectedImage = null }, enabled = !busy) { Text("Quitar") }
                     }
                 }
                 if (requireTag && selected.isEmpty()) {
                     Text("Debes seleccionar al menos una etiqueta.", color = MaterialTheme.colorScheme.error)
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TextButton(onClick = { imagePicker.launch() }, enabled = !busy) {
+                        Text("＋ Imagen")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        enabled = !busy && title.isNotBlank() && (!requireTag || selected.isNotEmpty()),
+                        onClick = { onCreate(title.trim(), content.trim(), selected.toList(), selectedImage) },
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Publicación")
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !busy && title.isNotBlank() && (!requireTag || selected.isNotEmpty()),
-                onClick = { onCreate(title.trim(), content.trim(), selected.toList()) },
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text("Publicar")
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") }
-        },
-    )
+        }
+    }
 }
 
 @Composable
