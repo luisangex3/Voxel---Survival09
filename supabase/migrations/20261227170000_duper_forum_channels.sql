@@ -41,9 +41,11 @@ CREATE INDEX IF NOT EXISTS st_channels_parent_activity_idx
 CREATE INDEX IF NOT EXISTS st_channels_parent_created_idx
   ON public.st_channels (parent_id, created_at DESC, id DESC) WHERE parent_id IS NOT NULL;
 
--- Discord-style forums allow one pinned post per forum channel.
-CREATE UNIQUE INDEX IF NOT EXISTS st_channels_one_pinned_forum_post_idx
-  ON public.st_channels(parent_id)
+-- Discord forum channels may have multiple independently pinned posts.
+-- Replace the old one-pin-per-forum uniqueness restriction with a lookup index.
+DROP INDEX IF EXISTS public.st_channels_one_pinned_forum_post_idx;
+CREATE INDEX IF NOT EXISTS st_channels_pinned_forum_posts_idx
+  ON public.st_channels(parent_id, forum_pinned_at DESC)
   WHERE parent_id IS NOT NULL AND forum_pinned = true;
 
 CREATE OR REPLACE FUNCTION public.duper_update_forum_post_activity()
