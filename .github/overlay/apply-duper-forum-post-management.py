@@ -268,7 +268,11 @@ replace_once(
     """    var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
     var useOriginalImage by remember(post.channel.id) { mutableStateOf(false) }
     val selectedTags = tags.filter { it.id in post.tagIds }
-    val image = post.starter?.attachments.orEmpty().firstOrNull { item ->
+    // A forum card can preview an image from either the starter post or a reply.
+    // The API hydrates the newest image-bearing reply into post.preview.
+    val image = (
+        post.starter?.attachments.orEmpty() + post.preview?.attachments.orEmpty()
+    ).firstOrNull { item ->
         item.id != null && (
             item.contentType?.startsWith("image/", true) == true ||
             item.filename?.substringAfterLast('.', "")?.lowercase() in
