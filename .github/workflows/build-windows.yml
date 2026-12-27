@@ -86,6 +86,8 @@ jobs:
             apply-duper-storage-logout.py \
             apply-duper-network-efficiency.py \
             apply-duper-chat-polish.py \
+            python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
+            python3 .github/overlay/apply-duper-administrator-permission.py
             apply-external-gif-providers.py \
             apply-giphy-policy.py \
             apply-duper-compile-invariants.py \
