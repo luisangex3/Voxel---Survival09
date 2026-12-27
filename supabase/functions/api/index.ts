@@ -2638,9 +2638,13 @@ Deno.serve(async (req: Request) => {
         if ('archived' in b) {
           if (typeof b.archived !== 'boolean') return err('InvalidForumArchiveState', 400)
           const remainsLocked = typeof b.locked === 'boolean' ? b.locked : c.locked === true
-          if (b.archived === false && remainsLocked) return err('ThreadLocked', 403)
+          if (b.archived === false && remainsLocked && !canManageChannel) return err('ThreadLocked', 403)
           update.archived = b.archived
           update.archived_at = b.archived ? new Date().toISOString() : null
+          if (b.archived === false && remainsLocked && canManageChannel) {
+            // Moderators can reopen a closed Discord forum post in one action.
+            update.locked = false
+          }
           if (b.archived) {
             // Like Discord, archiving a pinned forum post removes its pin.
             update.forum_pinned = false
