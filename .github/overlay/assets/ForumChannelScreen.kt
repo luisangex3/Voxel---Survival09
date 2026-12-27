@@ -370,6 +370,7 @@ fun ForumChannelScreen(
         ForumCreatePostDialog(
             tags = tags,
             requireTag = channel?.forumRequireTag == true,
+            canManage = canManage,
             busy = isCreating,
             onDismiss = { if (!isCreating) showComposer = false },
             onCreate = { title, content, selected ->
@@ -403,7 +404,7 @@ fun ForumChannelScreen(
             channel = channel,
             busy = false,
             onDismiss = { showSettings = false },
-            onSave = { updatedTags, guidelines, requireTag, layout, sortOrder, archiveMinutes ->
+            onSave = { updatedTags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji ->
                 scope.launch {
                     try {
                         patchChannel(
@@ -414,6 +415,7 @@ fun ForumChannelScreen(
                             forumLayout = layout,
                             forumSortOrder = sortOrder,
                             forumAutoArchiveMinutes = archiveMinutes,
+                            defaultReactionEmoji = defaultEmoji.ifBlank { null },
                         )
                         showSettings = false
                     } catch (e: Exception) {
@@ -553,6 +555,7 @@ private fun ForumPostCard(
 private fun ForumCreatePostDialog(
     tags: List<ForumTag>,
     requireTag: Boolean,
+    canManage: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
     onCreate: (String, String, List<String>) -> Unit,
@@ -589,7 +592,7 @@ private fun ForumCreatePostDialog(
                             onClick = {
                                 selected = if (tag.id in selected) selected - tag.id else selected + tag.id
                             },
-                            enabled = !busy,
+                            enabled = !busy && (!tag.moderated || canManage),
                             label = { Text(tag.name) },
                         )
                     }
@@ -619,7 +622,7 @@ private fun ForumSettingsDialog(
     channel: Channel,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (List<ForumTag>, String, Boolean, String, String, Int) -> Unit,
+    onSave: (List<ForumTag>, String, Boolean, String, String, Int, String) -> Unit,
 ) {
     var tags by remember(channel.id) { mutableStateOf(channel.forumTags.orEmpty()) }
     var guidelines by remember(channel.id) { mutableStateOf(channel.forumGuidelines.orEmpty()) }
@@ -627,6 +630,7 @@ private fun ForumSettingsDialog(
     var layout by remember(channel.id) { mutableStateOf(channel.forumLayout ?: "list") }
     var sortOrder by remember(channel.id) { mutableStateOf(channel.forumSortOrder ?: "activity") }
     var archiveMinutes by remember(channel.id) { mutableStateOf(channel.forumAutoArchiveMinutes ?: 4320) }
+    var defaultEmoji by remember(channel.id) { mutableStateOf(channel.defaultReactionEmoji.orEmpty()) }
     var newTag by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -652,6 +656,16 @@ private fun ForumSettingsDialog(
                 tags.forEach { tag ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tag.name, modifier = Modifier.weight(1f))
+                        FilterChip(
+                            selected = tag.moderated,
+                            onClick = {
+                                tags = tags.map { current ->
+                                    if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
+                                }
+                            },
+                            enabled = !busy,
+                            label = { Text("Solo mods") },
+                        )
                         TextButton(
                             enabled = !busy,
                             onClick = { tags = tags.filterNot { it.id == tag.id } },
@@ -676,6 +690,13 @@ private fun ForumSettingsDialog(
                         },
                     ) { Text("Añadir") }
                 }
+                OutlinedTextField(
+                    value = defaultEmoji,
+                    onValueChange = { defaultEmoji = it.take(64) },
+                    label = { Text("Reacción predeterminada (emoji)") },
+                    singleLine = true,
+                    enabled = !busy,
+                )
                 Text("Diseño", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = layout == "list", onClick = { layout = "list" }, label = { Text("Lista") })
@@ -701,7 +722,7 @@ private fun ForumSettingsDialog(
         confirmButton = {
             Button(
                 enabled = !busy,
-                onClick = { onSave(tags, guidelines, requireTag, layout, sortOrder, archiveMinutes) },
+                onClick = { onSave(tags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji) },
             ) { Text("Guardar") }
         },
         dismissButton = {
