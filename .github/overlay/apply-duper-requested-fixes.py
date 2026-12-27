@@ -237,20 +237,23 @@ if notes_dialog_import not in drawer_source:
         raise SystemExit("Could not add the local Notes dialog import to the drawer.")
     drawer_source = drawer_source.replace(drawer_anchor, notes_dialog_import + drawer_anchor, 1)
 
-notes_state_anchor = "    val channelListState = rememberLazyListState()\n"
-if "var showDuperLocalNotes by remember" not in drawer_source:
-    if drawer_source.count(notes_state_anchor) != 1:
-        raise SystemExit("Could not add local Notes state to ChannelSideDrawer.")
-    drawer_source = drawer_source.replace(
-        notes_state_anchor,
-        notes_state_anchor + "    var showDuperLocalNotes by remember { mutableStateOf(false) }\n",
-        1,
-    )
+# Notes is rendered by DirectMessagesChannelListRenderer, so its state and
+# dialog must live in that same composable scope (not in ChannelSideDrawer).
+renderer_signature = "fun ColumnScope.DirectMessagesChannelListRenderer("
+renderer_start = drawer_source.find(renderer_signature)
+if renderer_start < 0:
+    raise SystemExit("Could not find DirectMessagesChannelListRenderer for local Notes.")
+renderer_body = drawer_source.find("    val scope = rememberCoroutineScope()\n", renderer_start)
+if renderer_body < 0:
+    raise SystemExit("Could not find the DirectMessagesChannelListRenderer body.")
+notes_state = "    var showDuperLocalNotes by remember { mutableStateOf(false) }\n"
+if notes_state not in drawer_source[renderer_start:]:
+    drawer_source = drawer_source[:renderer_body] + notes_state + drawer_source[renderer_body:]
 
-saved_item_start = drawer_source.find('        item(key = "saved_messages") {')
+saved_item_start = drawer_source.find('        item(key = "saved_messages") {', renderer_start)
 saved_item_end = drawer_source.find('        item("divider") {', saved_item_start)
 if saved_item_start < 0 or saved_item_end < 0:
-    raise SystemExit("Could not locate the old self-DM Saved Messages drawer item.")
+    raise SystemExit("Could not locate the Saved Messages drawer item in DirectMessagesChannelListRenderer.")
 new_saved_item = """        item(key = "saved_messages") {
             ChannelItem(
                 channel = Channel(
@@ -271,24 +274,23 @@ new_saved_item = """        item(key = "saved_messages") {
 """
 drawer_source = drawer_source[:saved_item_start] + new_saved_item + drawer_source[saved_item_end:]
 
-notes_render_marker = "\n}\n\n@Composable\nfun ColumnScope.DirectMessagesChannelListRenderer"
-if "if (showDuperLocalNotes) {" not in drawer_source:
-    if drawer_source.count(notes_render_marker) != 1:
-        raise SystemExit("Could not add Notes dialog after the drawer's channel-list row.")
-    drawer_source = drawer_source.replace(
-        notes_render_marker,
-        """
+renderer_end = "\n    }\n}\n\n@Composable\nfun ColumnScope.ServerChannelListRenderer"
+if "if (showDuperLocalNotes) {" not in drawer_source[renderer_start:]:
+    if drawer_source.count(renderer_end) != 1:
+        raise SystemExit("Could not locate the end of DirectMessagesChannelListRenderer.")
+    notes_dialog = """
+    }
+
     if (showDuperLocalNotes) {
         DuperLocalNotesDialog(onDismiss = { showDuperLocalNotes = false })
     }
 }
 
 @Composable
-fun ColumnScope.DirectMessagesChannelListRenderer""",
-        1,
-    )
-write(drawer_file, drawer_source)
+fun ColumnScope.ServerChannelListRenderer"""
+    drawer_source = drawer_source.replace(renderer_end, notes_dialog, 1)
 
+write(drawer_file, drawer_source)
 
 
 # Share Profile: keep the existing QR payload format, but provide a branded
