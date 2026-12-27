@@ -347,33 +347,106 @@ old_role_icon = """                                val roleIcon = authorRoleIcon
 """
 new_role_icon = """                                val roleIcon = roleForMessage?.icon
                                 val roleName = roleForMessage?.name?.takeIf { it.isNotBlank() }
+                                val roleAccent = roleForMessage?.colour?.let { BrushCompat.parseColour(it) }
+                                    ?: Brush.solidColor(MaterialTheme.colorScheme.primary)
                                 var showRoleName by remember(roleIcon?.id, roleName) {
                                     mutableStateOf(false)
                                 }
                                 if (roleIcon != null) {
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Box {
-                                        RemoteImage(
-                                            url = "$STOAT_FILES/icons/" + roleIcon.id,
-                                            contentScale = ContentScale.Fit,
-                                            description = roleName ?: "Role",
+                                        Box(
                                             modifier = Modifier
-                                                .size(18.dp)
+                                                .size(22.dp)
                                                 .clip(MaterialTheme.shapes.small)
-                                                .clickable { showRoleName = !showRoleName }
-                                        )
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .clickable { showRoleName = !showRoleName },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            RemoteImage(
+                                                url = "$STOAT_FILES/icons/" + roleIcon.id,
+                                                contentScale = ContentScale.Fit,
+                                                description = roleName ?: "Role",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                         DropdownMenu(
                                             expanded = showRoleName,
-                                            onDismissRequest = { showRoleName = false }
+                                            onDismissRequest = { showRoleName = false },
+                                            modifier = Modifier.width(220.dp)
                                         ) {
-                                            DropdownMenuItem(
-                                                text = { Text(roleName ?: "Rol") },
-                                                onClick = { showRoleName = false }
-                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(38.dp)
+                                                            .clip(MaterialTheme.shapes.medium)
+                                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        RemoteImage(
+                                                            url = "$STOAT_FILES/icons/" + roleIcon.id,
+                                                            contentScale = ContentScale.Fit,
+                                                            description = roleName ?: "Role",
+                                                            modifier = Modifier.size(26.dp)
+                                                        )
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Text(
+                                                            "ROL DEL SERVIDOR",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                        Text(
+                                                            roleName ?: "Rol",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(1.dp)
+                                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .clip(MaterialTheme.shapes.small)
+                                                            .background(roleAccent)
+                                                    )
+                                                    Text(
+                                                        "Rol asignado al miembro",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
 """
+
 source = read(message_file)
 if old_role_icon in source:
     source = source.replace(old_role_icon, new_role_icon, 1)
