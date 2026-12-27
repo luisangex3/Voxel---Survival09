@@ -77,6 +77,7 @@ jobs:
             apply-runtime-fixes.py \
             apply-composer-notifications.py \
             apply-community-discovery.py \
+            apply-duper-official-server-link.py \
             apply-invite-performance.py \
             apply-extra-performance.py \
             apply-network-performance.py \
@@ -89,6 +90,7 @@ jobs:
             apply-duper-administrator-permission.py \
             apply-external-gif-providers.py \
             apply-giphy-policy.py \
+            apply-duper-provider-gif-fixes.py \
             apply-duper-compile-invariants.py \
             apply-duper-media-reliability.py \
             apply-duper-authenticated-images.py \
