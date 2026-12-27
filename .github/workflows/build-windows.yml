@@ -105,6 +105,8 @@ jobs:
           done
           python3 -m py_compile .github/overlay/apply-duper-desktop-compat.py
           python3 .github/overlay/apply-duper-desktop-compat.py
+          python3 -m py_compile .github/overlay/apply-duper-embed-linebreaks.py
+          python3 .github/overlay/apply-duper-embed-linebreaks.py
           # Re-apply Administrator strings after the shared-source/desktop overlays.
           python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
           python3 .github/overlay/apply-duper-administrator-permission.py
