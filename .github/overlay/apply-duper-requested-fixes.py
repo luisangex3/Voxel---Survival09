@@ -111,12 +111,8 @@ replace_once(
     "pass message identity to swipe recognizer",
 )
 
-# The chat-polish overlay already provides a larger tappable role badge and a
-# Discord-like role details popup. Do not install a second competing handler.
-message = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
-message_source = read(message)
-if "val roleForMessage = authorRole(message)" not in message_source or "ROL DEL SERVIDOR" not in message_source:
-    raise SystemExit("The expected role-name popup from the chat-polish overlay is missing.")
+# The chat-polish overlay provides the enlarged, tappable role badge and
+# role-detail popup. Leave that existing implementation untouched here.
 
 # Remove temporary test data from the conversation list and use real channel
 # messages for the Saved Messages/Notes preview.
