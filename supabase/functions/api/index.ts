@@ -2894,7 +2894,9 @@ Deno.serve(async (req: Request) => {
 
           const newAttachments = requestedIds.map((id) => ({ _id: id, tag: 'attachments' }))
           const uniqueAttachments = new Map<string, any>()
-          for (const attachment of [...oldAttachments, ...newAttachments]) {
+          // New media is placed first so a newly added forum thumbnail becomes
+          // the first image shown on the post card, while older files are kept.
+          for (const attachment of [...newAttachments, ...oldAttachments]) {
             const id = String(attachment?._id ?? attachment?.id ?? '')
             if (id) uniqueAttachments.set(id, attachment)
           }
