@@ -15,6 +15,7 @@ import coil3.request.crossfade
 @Composable
 internal actual fun PlatformRemoteImage(
     url: String,
+    @Suppress("UNUSED_PARAMETER") sessionToken: String,
     description: String?,
     modifier: Modifier,
     contentScale: ContentScale,
