@@ -158,6 +158,8 @@ jobs:
           python3 .github/overlay/apply-duper-forums.py
           python3 -m py_compile .github/overlay/apply-duper-requested-fixes.py
           python3 .github/overlay/apply-duper-requested-fixes.py
+          python3 -m py_compile .github/overlay/apply-duper-wallpaper.py
+          python3 .github/overlay/apply-duper-wallpaper.py
           python3 .github/overlay/diagnose-duper-notes.py
           python3 .github/overlay/diagnose-duper-news-card.py
           # Compress the large transparent login background for Android without changing its Res.drawable.login_bg identifier.
