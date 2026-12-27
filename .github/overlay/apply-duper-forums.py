@@ -219,7 +219,7 @@ role_path = ROOT / roles
 role_source = role_path.read_text(encoding="utf-8")
 if "ChannelType.ForumChannel -> {" not in role_source:
     role_source, role_match_count = re.subn(
-        r"ChannelType\\.TextChannel\\s*,\\s*ChannelType\\.VoiceChannel\\s*->\\s*\\{",
+        r"ChannelType\.TextChannel\s*,\s*ChannelType\.VoiceChannel\s*->\s*\{",
         "ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {",
         role_source,
         count=1,
