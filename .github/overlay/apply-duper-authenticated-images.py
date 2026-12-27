@@ -111,11 +111,40 @@ android = replace_once(
 )
 android = replace_once(
     android,
-    "            val rb = if (onError != null) request.addListener(ErrorListener(onError)) else request\n",
-    "            val scopedRequest = if (attachSession) request.signature(ObjectKey(cachePartition)) else request\n"
-    "            val rb = if (onError != null) scopedRequest.addListener(ErrorListener(onError)) else scopedRequest\n",
-    "Android Glide cache isolation",
+    '''            val cacheAwareRequest = if (cache) {
+                request
+                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                    .skipMemoryCache(false)
+            } else {
+                request
+                    .skipMemoryCache(true)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+            }
+            val rb = if (onError != null) {
+                cacheAwareRequest.addListener(ErrorListener(onError))
+            } else {
+                cacheAwareRequest
+            }
+''',
+    '''            val cacheAwareRequest = if (cache) {
+                request
+                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                    .skipMemoryCache(false)
+            } else {
+                request
+                    .skipMemoryCache(true)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+            }
+            val scopedRequest = if (attachSession) cacheAwareRequest.signature(ObjectKey(cachePartition)) else cacheAwareRequest
+            val rb = if (onError != null) {
+                scopedRequest.addListener(ErrorListener(onError))
+            } else {
+                scopedRequest
+            }
+''',
+    "Android Glide session cache isolation",
 )
+
 write(android_path, android)
 
 # 3. Keep the expect/actual contract synchronized on JVM and iOS. Those
