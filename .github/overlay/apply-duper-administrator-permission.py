@@ -140,9 +140,9 @@ editor_path = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/server/S
 editor = read(editor_path)
 editor = replace_once(
     editor,
-    "import chat.stoat.api.internals.BitDefaults\\n",
-    "import chat.stoat.api.internals.BitDefaults\\n"
-    "import chat.stoat.api.internals.PermissionBit\\n",
+    "import chat.stoat.api.internals.BitDefaults\n",
+    "import chat.stoat.api.internals.BitDefaults\n"
+    "import chat.stoat.api.internals.PermissionBit\n",
     "import Administrator permission bit for role editor",
 )
 editor = replace_once(
@@ -184,10 +184,10 @@ strings = [
     ),
     (
         "shared/src/commonMain/composeResources/values-b+es+419/strings.xml",
-        '<resources>\\n',
-        '<resources>\\n'
-        '    <string name="permission_administrator">Administrador</string>\\n'
-        '    <string name="permission_administrator_description">Concede todos los permisos del servidor e ignora los permisos específicos de cada canal. Concédelo solo a personas de confianza.</string>\\n',
+        '<resources>\n',
+        '<resources>\n'
+        '    <string name="permission_administrator">Administrador</string>\n'
+        '    <string name="permission_administrator_description">Concede todos los permisos del servidor e ignora los permisos específicos de cada canal. Concédelo solo a personas de confianza.</string>\n',
         "Latin American Spanish permission strings",
     ),
 ]
