@@ -90,6 +90,7 @@ jobs:
             apply-giphy-policy.py \
             apply-duper-compile-invariants.py \
             apply-duper-media-reliability.py \
+            apply-duper-authenticated-images.py \
             apply-duper-polls.py \
             apply-duper-game-activity.py \
             apply-duper-friend-game-stories.py \
