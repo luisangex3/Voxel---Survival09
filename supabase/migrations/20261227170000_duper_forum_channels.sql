@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS st_channels_pinned_forum_posts_idx
   WHERE parent_id IS NOT NULL AND forum_pinned = true;
 
 CREATE OR REPLACE FUNCTION public.duper_update_forum_post_activity()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   forum_parent_id text;
 BEGIN
@@ -73,7 +73,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.duper_decrement_forum_post_activity()
 RETURNS trigger LANGUAGE plpgsql AS $$
