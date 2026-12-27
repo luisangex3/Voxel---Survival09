@@ -234,6 +234,30 @@ replace_once(
     "inherit forum role permission overrides",
 )
 
+# Mentions and member suggestions work inside forum channels and their post conversations.
+autocomplete = "shared/src/commonMain/kotlin/chat/stoat/internals/Autocomplete.kt"
+replace_once(
+    autocomplete,
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\n",
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {\n",
+    "forum mention autocomplete",
+)
+
+# Forums participate in the same member-list and invite actions as text channels.
+channel_info = "shared/src/commonMain/kotlin/chat/stoat/sheets/ChannelInfoSheet.kt"
+replace_once(
+    channel_info,
+    "        ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.Group -> {\n",
+    "        ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel, ChannelType.Group -> {\n",
+    "forum channel member list action",
+)
+replace_once(
+    channel_info,
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\n",
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {\n",
+    "forum channel invite action",
+)
+
 # 5. Render a recognizable forum icon in the server channel list.
 icon = "shared/src/commonMain/kotlin/chat/stoat/composables/screens/chat/ChannelIcon.kt"
 replace_once(
