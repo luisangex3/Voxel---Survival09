@@ -266,7 +266,14 @@ new_saved_item = """        item(key = "saved_messages") {
                 onDestinationChanged = {},
                 hasUnread = false,
                 onOpenChannelContextSheet = {},
-                onClick = { showDuperLocalNotes = true },
+                onClick = {
+                    // Close the modal drawer before creating the full-screen Notes dialog.
+                    // This avoids overlapping two platform windows during the same frame.
+                    scope.launch {
+                        drawerState?.close()
+                        showDuperLocalNotes = true
+                    }
+                },
             )
             Spacer(Modifier.height(4.dp))
         }
