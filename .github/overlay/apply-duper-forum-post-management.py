@@ -153,8 +153,7 @@ dialog_block = r'''    val postBeingEdited = editingPost
                     try {
                         val postChannelId = postBeingEdited.channel.id
                             ?: throw IllegalStateException("La publicación no tiene un ID válido.")
-                        val starterId = postBeingEdited.channel.starterMessageId
-                            ?: postBeingEdited.starter?.id
+                        val starterId = postBeingEdited.starter?.id
                             ?: throw IllegalStateException("No se encontró el mensaje inicial de la publicación.")
                         val uploadedIds = imageFile?.let { file ->
                             val mime = file.mimeType()?.toString() ?: "image/jpeg"
@@ -282,7 +281,7 @@ replace_once(
     val selectedTags = tags.filter { it.id in post.tagIds }
     val isOwnPost = currentUserId != null &&
         (post.author?.id == currentUserId || post.starter?.author == currentUserId)
-    val image = (post.starter?.attachments.orEmpty() + post.preview?.attachments.orEmpty())
+    val image = (post.preview?.attachments.orEmpty() + post.starter?.attachments.orEmpty())
         .firstOrNull { item ->
             item.id != null && (
                 item.contentType?.startsWith("image/", true) == true ||
