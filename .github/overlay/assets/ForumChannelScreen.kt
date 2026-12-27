@@ -768,7 +768,10 @@ private fun ForumPostCard(
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
                         Icon(StoatIcons.MoreOptions.painter(), contentDescription = "Opciones de publicación")
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
                             onClick = { menuExpanded = false; onArchive(!post.archived) },
