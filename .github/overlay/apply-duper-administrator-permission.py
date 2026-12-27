@@ -36,7 +36,7 @@ permissions = read(permissions_path)
 # The base patch may already contain the enum entry. This overlay is
 # intentionally run twice by CI, so insertion must be idempotent.
 import re
-administrator_entries = re.findall(r"(?m)^\\s*Administrator\\s*\\([^\\n]*\\),?\\s*$", permissions)
+administrator_entries = re.findall(r"(?m)^\s*Administrator\s*\([^\n]*\),?\s*$", permissions)
 if len(administrator_entries) > 1:
     raise SystemExit(
         f"Administrator permission bit is duplicated ({len(administrator_entries)} entries)."
@@ -44,10 +44,10 @@ if len(administrator_entries) > 1:
 if len(administrator_entries) == 0:
     permissions = replace_once(
         permissions,
-        "    // * Grant all permissions\\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\\n",
-        "    // * Server-wide administrator (bypasses channel permission overrides)\\n"
-        "    Administrator(1L shl 42),\\n\\n"
-        "    // * Grant all permissions\\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\\n",
+        "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
+        "    // * Server-wide administrator (bypasses channel permission overrides)\n"
+        "    Administrator(1L shl 42),\n\n"
+        "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
         "add Administrator permission bit",
     )
 else:
