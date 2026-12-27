@@ -220,22 +220,17 @@ if new_box not in source:
         raise SystemExit("Could not insert the wallpaper image layer below the Duper app root.")
     source = source.replace(old_box, new_box, 1)
 
-# Close the nested MaterialTheme around the root surface and voice overlays.
-old_box_end = """            }
-        }
-
-        MediaViewerHost(LocalMediaViewer.current)
-"""
-new_box_end = """            }
-            }
-        }
-
-        MediaViewerHost(LocalMediaViewer.current)
-"""
-if new_box_end not in source:
-    if source.count(old_box_end) != 1:
-        raise SystemExit("Could not close the wallpaper MaterialTheme around the root content.")
-    source = source.replace(old_box_end, new_box_end, 1)
+# Close the nested MaterialTheme immediately after the main Surface. Keep
+# the voice overlay and the original outer Box at their original nesting level.
+voice_overlay_anchor = """            if (showVoiceUI) { // if tapped outside the voice UI, close it"""
+if "            }\n            if (showVoiceUI)" not in source:
+    if source.count(voice_overlay_anchor) != 1:
+        raise SystemExit("Could not locate the voice overlay after the main app Surface.")
+    source = source.replace(
+        voice_overlay_anchor,
+        "            }\n" + voice_overlay_anchor,
+        1,
+    )
 write(entrypoint, source)
 
 print("Duper local wallpaper picker, private storage, and translucent app background applied.")
