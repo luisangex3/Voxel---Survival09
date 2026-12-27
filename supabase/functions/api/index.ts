@@ -2420,10 +2420,11 @@ Deno.serve(async (req: Request) => {
           const mime = String(attachment.content_type ?? attachment.contentType ?? '').toLowerCase()
           return mime.startsWith('image/') || attachment.metadata?.type === 'Image'
         })
+        const starterIdSet = new Set(starterIds)
         const imagePreviewByPost = new Map<string, any>()
         for (const rawMessage of imageReplyRows ?? []) {
           const message = messageMap.get(rawMessage.id)
-          if (!message || message._id === message.channel /* guard malformed rows */) continue
+          if (!message || starterIdSet.has(message._id)) continue
           if (hasImage(message) && !imagePreviewByPost.has(String(message.channel))) {
             imagePreviewByPost.set(String(message.channel), message)
           }
