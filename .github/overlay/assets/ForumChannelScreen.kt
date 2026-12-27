@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,6 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,6 +76,7 @@ import chat.stoat.api.routes.channel.createForumPost
 import chat.stoat.api.routes.channel.fetchForumPosts
 import chat.stoat.api.routes.channel.patchChannel
 import chat.stoat.api.routes.channel.updateForumPost
+import chat.stoat.api.routes.server.patchServer
 import chat.stoat.callbacks.Action
 import chat.stoat.callbacks.ActionChannel
 import chat.stoat.core.model.data.STOAT_FILES
@@ -438,7 +443,7 @@ fun ForumChannelScreen(
             channel = channel,
             busy = false,
             onDismiss = { showSettings = false },
-            onSave = { updatedTags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji ->
+            onSave = { updatedTags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji, categoryId ->
                 scope.launch {
                     try {
                         patchChannel(
@@ -451,6 +456,21 @@ fun ForumChannelScreen(
                             forumAutoArchiveMinutes = archiveMinutes,
                             defaultReactionEmoji = defaultEmoji,
                         )
+                        val serverId = channel.server
+                        val server = serverId?.let { StoatAPI.serverCache[it] }
+                        if (serverId != null && server != null) {
+                            val updatedCategories = server.categories.orEmpty().map { category ->
+                                val channelIds = category.channels.orEmpty().filterNot { it == channelId }
+                                if (category.id == categoryId) {
+                                    category.copy(channels = channelIds + channelId)
+                                } else {
+                                    category.copy(channels = channelIds)
+                                }
+                            }
+                            if (updatedCategories != server.categories.orEmpty()) {
+                                patchServer(serverId = serverId, categories = updatedCategories)
+                            }
+                        }
                         showSettings = false
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo guardar la configuración."
@@ -742,8 +762,12 @@ private fun ForumSettingsDialog(
     channel: Channel,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (List<ForumTag>, String, Boolean, String, String, Int, String) -> Unit,
+    onSave: (List<ForumTag>, String, Boolean, String, String, Int, String, String?) -> Unit,
 ) {
+    val server = channel.server?.let { StoatAPI.serverCache[it] }
+    val availableCategories = server?.categories.orEmpty()
+    val existingCategory = availableCategories.firstOrNull { channel.id in it.channels.orEmpty() }?.id
+
     var tags by remember(channel.id) { mutableStateOf(channel.forumTags.orEmpty()) }
     var guidelines by remember(channel.id) { mutableStateOf(channel.forumGuidelines.orEmpty()) }
     var requireTag by remember(channel.id) { mutableStateOf(channel.forumRequireTag == true) }
@@ -751,102 +775,246 @@ private fun ForumSettingsDialog(
     var sortOrder by remember(channel.id) { mutableStateOf(channel.forumSortOrder ?: "activity") }
     var archiveMinutes by remember(channel.id) { mutableStateOf(channel.forumAutoArchiveMinutes ?: 4320) }
     var defaultEmoji by remember(channel.id) { mutableStateOf(channel.defaultReactionEmoji.orEmpty()) }
+    var categoryId by remember(channel.id) { mutableStateOf(existingCategory) }
+    var categoryExpanded by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf("") }
-    AlertDialog(
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Configuración del foro") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = guidelines,
-                    onValueChange = { guidelines = it.take(4096) },
-                    label = { Text("Reglas y orientación") },
-                    minLines = 2,
-                    maxLines = 4,
-                    enabled = !busy,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Exigir una etiqueta")
-                        Text("Obliga a elegir una al publicar.", style = MaterialTheme.typography.labelSmall)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss, enabled = !busy) {
+                        Icon(StoatIcons.Back.painter(), contentDescription = "Volver")
                     }
-                    Switch(checked = requireTag, onCheckedChange = { requireTag = it }, enabled = !busy)
-                }
-                Text("Etiquetas", style = MaterialTheme.typography.titleSmall)
-                tags.forEach { tag ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tag.name, modifier = Modifier.weight(1f))
-                        FilterChip(
-                            selected = tag.moderated,
-                            onClick = {
-                                tags = tags.map { current ->
-                                    if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
-                                }
-                            },
-                            enabled = !busy,
-                            label = { Text("Solo mods") },
-                        )
-                        TextButton(
-                            enabled = !busy,
-                            onClick = { tags = tags.filterNot { it.id == tag.id } },
-                        ) { Text("Quitar") }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newTag,
-                        onValueChange = { newTag = it.take(20) },
-                        label = { Text("Nueva etiqueta") },
-                        singleLine = true,
-                        enabled = !busy && tags.size < 20,
+                    Text(
+                        "Ajustes del canal",
+                        style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
-                        enabled = !busy && newTag.isNotBlank() && tags.size < 20 &&
-                            tags.none { it.name.equals(newTag.trim(), true) },
+                        enabled = !busy,
                         onClick = {
-                            tags = tags + ForumTag(id = ULID.makeNext(), name = newTag.trim(), moderated = false)
-                            newTag = ""
+                            onSave(
+                                tags,
+                                guidelines,
+                                requireTag,
+                                layout,
+                                sortOrder,
+                                archiveMinutes,
+                                defaultEmoji,
+                                categoryId,
+                            )
                         },
-                    ) { Text("Añadir") }
-                }
-                OutlinedTextField(
-                    value = defaultEmoji,
-                    onValueChange = { defaultEmoji = it.take(64) },
-                    label = { Text("Reacción predeterminada (emoji)") },
-                    singleLine = true,
-                    enabled = !busy,
-                )
-                Text("Diseño", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = layout == "list", onClick = { layout = "list" }, label = { Text("Lista") })
-                    FilterChip(selected = layout == "gallery", onClick = { layout = "gallery" }, label = { Text("Galería") })
-                }
-                Text("Orden predeterminado", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = sortOrder == "activity", onClick = { sortOrder = "activity" }, label = { Text("Actividad") })
-                    FilterChip(selected = sortOrder == "created", onClick = { sortOrder = "created" }, label = { Text("Creación") })
-                }
-                Text("Archivar por inactividad", style = MaterialTheme.typography.titleSmall)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(60 to "1 hora", 1440 to "24 horas", 4320 to "3 días", 10080 to "1 semana").forEach { (minutes, label) ->
-                        FilterChip(
-                            selected = archiveMinutes == minutes,
-                            onClick = { archiveMinutes = minutes },
-                            label = { Text(label) },
-                        )
+                    ) {
+                        Text("Guardar")
                     }
                 }
+                HorizontalDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text("Etiquetas", style = MaterialTheme.typography.titleMedium)
+                    if (tags.isEmpty()) {
+                        Text(
+                            "Todavía no hay etiquetas. Crea la primera para organizar las publicaciones.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    tags.forEach { tag ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = true,
+                                onClick = {},
+                                enabled = false,
+                                label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                            Spacer(Modifier.weight(1f))
+                            FilterChip(
+                                selected = tag.moderated,
+                                onClick = {
+                                    tags = tags.map { current ->
+                                        if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
+                                    }
+                                },
+                                enabled = !busy,
+                                label = { Text("Solo mods") },
+                            )
+                            TextButton(
+                                enabled = !busy,
+                                onClick = { tags = tags.filterNot { it.id == tag.id } },
+                            ) { Text("Quitar") }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = newTag,
+                            onValueChange = { newTag = it.take(20) },
+                            label = { Text("Nueva etiqueta") },
+                            singleLine = true,
+                            enabled = !busy && tags.size < 20,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            enabled = !busy && newTag.isNotBlank() && tags.size < 20 &&
+                                tags.none { it.name.equals(newTag.trim(), true) },
+                            onClick = {
+                                tags = tags + ForumTag(id = ULID.makeNext(), name = newTag.trim(), moderated = false)
+                                newTag = ""
+                            },
+                        ) { Text("Añadir") }
+                    }
+
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Las etiquetas son obligatorias para publicar")
+                            Text(
+                                "Los miembros tendrán que elegir una etiqueta al crear una publicación.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = requireTag,
+                            onCheckedChange = { requireTag = it },
+                            enabled = !busy,
+                        )
+                    }
+
+                    HorizontalDivider()
+                    Text("Categoría", style = MaterialTheme.typography.titleMedium)
+                    Box {
+                        TextButton(
+                            onClick = { categoryExpanded = true },
+                            enabled = !busy && availableCategories.isNotEmpty(),
+                        ) {
+                            val categoryName = availableCategories.firstOrNull { it.id == categoryId }?.title
+                                ?: "Sin categoría"
+                            Text("▣  $categoryName  ▾")
+                        }
+                        DropdownMenu(
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Sin categoría") },
+                                onClick = { categoryId = null; categoryExpanded = false },
+                            )
+                            availableCategories.forEach { category ->
+                                DropdownMenuItem(
+                                    text = { Text(category.title ?: "Categoría") },
+                                    onClick = { categoryId = category.id; categoryExpanded = false },
+                                )
+                            }
+                        }
+                    }
+                    if (availableCategories.isEmpty()) {
+                        Text(
+                            "Este servidor no tiene categorías disponibles para este canal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HorizontalDivider()
+                    Text("Diseño predeterminado", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilterChip(
+                            selected = layout == "gallery",
+                            onClick = { layout = "gallery" },
+                            enabled = !busy,
+                            label = { Text("Galería") },
+                        )
+                        FilterChip(
+                            selected = layout == "list",
+                            onClick = { layout = "list" },
+                            enabled = !busy,
+                            label = { Text("Vista de lista") },
+                        )
+                    }
+                    Text(
+                        "Los miembros podrán alternar entre las vistas disponibles.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    HorizontalDivider()
+                    Text("Orden predeterminado", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = sortOrder == "activity",
+                            onClick = { sortOrder = "activity" },
+                            enabled = !busy,
+                            label = { Text("Actividad") },
+                        )
+                        FilterChip(
+                            selected = sortOrder == "created",
+                            onClick = { sortOrder = "created" },
+                            enabled = !busy,
+                            label = { Text("Creación") },
+                        )
+                    }
+
+                    HorizontalDivider()
+                    Text("Archivar por inactividad", style = MaterialTheme.typography.titleMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(60 to "1 hora", 1440 to "24 horas", 4320 to "3 días", 10080 to "1 semana").forEach { (minutes, label) ->
+                            FilterChip(
+                                selected = archiveMinutes == minutes,
+                                onClick = { archiveMinutes = minutes },
+                                enabled = !busy,
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = guidelines,
+                        onValueChange = { guidelines = it.take(4096) },
+                        label = { Text("Reglas y orientación") },
+                        minLines = 3,
+                        maxLines = 6,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = defaultEmoji,
+                        onValueChange = { defaultEmoji = it.take(64) },
+                        label = { Text("Reacción predeterminada") },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !busy,
-                onClick = { onSave(tags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji) },
-            ) { Text("Guardar") }
-        },
-        dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") }
-        },
-    )
+        }
+    }
 }
