@@ -766,7 +766,9 @@ private fun ForumSettingsDialog(
 ) {
     val server = channel.server?.let { StoatAPI.serverCache[it] }
     val availableCategories = server?.categories.orEmpty()
-    val existingCategory = availableCategories.firstOrNull { channel.id in it.channels.orEmpty() }?.id
+    val existingCategory = channel.id?.let { currentChannelId ->
+        availableCategories.firstOrNull { currentChannelId in it.channels.orEmpty() }?.id
+    }
 
     var tags by remember(channel.id) { mutableStateOf(channel.forumTags.orEmpty()) }
     var guidelines by remember(channel.id) { mutableStateOf(channel.forumGuidelines.orEmpty()) }
