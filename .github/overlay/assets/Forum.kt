@@ -100,6 +100,18 @@ suspend fun createForumPost(
     }
 }
 
+@Serializable
+private data class ForumPostFollowStatus(
+    val followed: Boolean = false,
+)
+
+suspend fun isForumPostFollowed(channelId: String): Boolean {
+    val response = StoatHttp.get("/channels/$channelId/follow".api())
+    val content = response.bodyAsText()
+    if (!response.status.isSuccess()) throw Exception(apiError(content, response.status.value))
+    return StoatJson.decodeFromString(ForumPostFollowStatus.serializer(), content).followed
+}
+
 suspend fun setForumPostFollowed(channelId: String, followed: Boolean) {
     val response = if (followed) {
         StoatHttp.put("/channels/$channelId/follow".api())
