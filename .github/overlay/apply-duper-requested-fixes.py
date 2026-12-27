@@ -145,9 +145,14 @@ new_preview = """                val preview = remember(lastMessage) {
                 }
 """
 if new_preview not in conv_source:
-    if conv_source.count(old_preview) != 1:
-        raise SystemExit("Could not locate the temporary Notes preview in ConversationsScreen.")
-    conv_source = conv_source.replace(old_preview, new_preview, 1)
+    preview_start = "                val hasAttachments = remember {"
+    preview_end = "\n\n                if (notesChannel != null) {"
+    if conv_source.count(preview_start) == 1 and conv_source.count(preview_end) == 1:
+        start = conv_source.index(preview_start)
+        end = conv_source.index(preview_end, start)
+        conv_source = conv_source[:start] + new_preview + conv_source[end:]
+    elif "Remember to fdjhlfhdsfdsjfds" in conv_source:
+        raise SystemExit("Found the temporary Notes preview but could not isolate its block.")
 
 old_dummy = """            items(1000) {
                 Text(
