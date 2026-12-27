@@ -143,6 +143,7 @@ jobs:
           python3 .github/overlay/install-duper-notification-icon.py
           python3 -m py_compile .github/overlay/apply-duper-chat-quality.py
           python3 .github/overlay/apply-duper-chat-quality.py
+          python3 .github/overlay/diagnose-duper-notes.py
           # Compress the large transparent login background for Android without changing its Res.drawable.login_bg identifier.
           python3 -m venv "$RUNNER_TEMP/duper-image-venv"
           "$RUNNER_TEMP/duper-image-venv/bin/python" -m pip install --quiet --disable-pip-version-check Pillow
