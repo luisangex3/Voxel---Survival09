@@ -103,6 +103,8 @@ import chat.stoat.core.model.schemas.Channel
 import chat.stoat.core.model.schemas.ForumTag
 import chat.stoat.core.model.schemas.User
 import chat.stoat.core.designsystem.components.RemoteImage
+import chat.stoat.composables.markdown.prose.ChatMarkdown
+import androidx.compose.foundation.layout.heightIn
 import chat.stoat.core.designsystem.icons.StoatIcons
 import chat.stoat.core.designsystem.icons.painter
 import chat.stoat.internals.extensions.rememberChannelPermissions
@@ -924,13 +926,19 @@ private fun ForumPostCard(
             }
 
             post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
-                Text(
-                    content,
-                    maxLines = if (isGallery || previewUrl == null) 4 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = if (isGallery || previewUrl == null) 92.dp else 68.dp)
+                        .clip(MaterialTheme.shapes.small),
+                ) {
+                    ChatMarkdown(
+                        content = content,
+                        serverId = post.channel.server,
+                        fontSizeMultiplier = 0.9f,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             if (!isGallery && previewUrl != null) {
