@@ -737,7 +737,8 @@ private fun ForumPostCard(
     val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
     val defaultEmoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
-    val hasReacted = StoatAPI.selfId != null && StoatAPI.selfId in reactionUsers
+    val currentUserId = StoatAPI.selfId
+    val hasReacted = currentUserId != null && currentUserId in reactionUsers
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
