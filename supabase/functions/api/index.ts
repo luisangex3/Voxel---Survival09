@@ -896,53 +896,43 @@ async function sendMessagePush(channel: any, message: any) {
     }
     subscriptions.push(...(data ?? []))
   }
-  const { data: author } = await db.from('st_users')
-    .select('username,display_name,avatar_id')
-    .eq('id', message.author_id)
-    .maybeSingle()
 
   const targets = subscriptions.filter((row: any) =>
     typeof row.auth_secret === 'string' && row.auth_secret.length > 20
   )
   if (!targets.length) return
 
-  let accessToken: string
-  try {
-    accessToken = await fcmAccessToken(account)
-  } catch (error) {
-    console.error('FCM credential could not be used', error)
+  // Resolve the small notification payload and FCM authorization in parallel.
+  // The push must not wait for an avatar lookup, Storage signing request, or
+  // image download before it can reach the recipient's device.
+  const [authorResult, accessTokenResult] = await Promise.allSettled([
+    db.from('st_users')
+      .select('username,display_name')
+      .eq('id', message.author_id)
+      .maybeSingle(),
+    fcmAccessToken(account),
+  ])
+  if (authorResult.status === 'rejected') {
+    console.warn('FCM author lookup failed; using a generic sender name', authorResult.reason)
+  }
+  if (accessTokenResult.status === 'rejected') {
+    console.error('FCM credential could not be used', accessTokenResult.reason)
     return
   }
+  const author = authorResult.status === 'fulfilled' ? authorResult.value.data : null
+  const accessToken = accessTokenResult.value
 
   const authorName = String(author?.display_name || author?.username || 'Duper')
   const body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
-
-  // Notification avatars use a one-hour signed Storage URL because the API
-  // media endpoint is authenticated and Android's notification worker has no
-  // foreground session header available.
-  let authorImage = ''
-  if (author?.avatar_id) {
-    const { data: avatar } = await db.from('st_files').select('object_path')
-      .eq('id', author.avatar_id).eq('tag', 'avatars').maybeSingle()
-    if (avatar?.object_path) {
-      const { data: signedAvatar, error: signedAvatarError } = await db.storage
-        .from(BUCKET)
-        .createSignedUrl(avatar.object_path, 3600)
-      if (signedAvatarError) {
-        console.warn('Could not sign author avatar for FCM notification', signedAvatarError)
-      } else {
-        authorImage = signedAvatar?.signedUrl ?? ''
-      }
-    }
-  }
 
   const data = {
     type: 'push.message',
     author: String(message.author_id),
     body: body.slice(0, 1800),
     author_name: authorName.slice(0, 120),
-    image: authorImage,
+    // Android generates a lightweight letter avatar locally when image is empty.
+    image: '',
     channel: String(channel.id),
     message: String(message.id),
   }
