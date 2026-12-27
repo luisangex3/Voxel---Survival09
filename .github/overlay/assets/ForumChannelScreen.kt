@@ -490,6 +490,7 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo fijar." }
                                 }
                             },
+                            isGallery = true,
                             onFollow = { next ->
                                 scope.launch {
                                     runCatching { setForumPostFollowed(post.channel.id ?: return@launch, next) }
@@ -555,6 +556,7 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo fijar." }
                                 }
                             },
+                            isGallery = false,
                             onFollow = { next ->
                                 scope.launch {
                                     runCatching { setForumPostFollowed(post.channel.id ?: return@launch, next) }
@@ -706,6 +708,9 @@ private fun ForumPostCard(
     onArchive: (Boolean) -> Unit,
     onLock: (Boolean) -> Unit,
     onPin: (Boolean) -> Unit,
+    isGallery: Boolean,
+    onFollow: (Boolean) -> Unit,
+    onReact: () -> Unit,
 ) {
     var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
     var useOriginalImage by remember(post.channel.id) { mutableStateOf(false) }
@@ -723,12 +728,23 @@ private fun ForumPostCard(
     }
     val age = relativeForumAge(post.createdAt ?: post.lastActivityAt)
 
+    val authorName = post.author?.displayName?.takeIf { it.isNotBlank() }
+        ?: post.author?.username ?: "Usuario"
+    val lastReplyName = post.lastReplyAuthor?.displayName?.takeIf { it.isNotBlank() }
+        ?: post.lastReplyAuthor?.username ?: "Alguien"
+    val imageId = image?.id
+    val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
+    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
+    val defaultEmoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() }
+    val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
+    val hasReacted = StoatAPI.selfId != null && StoatAPI.selfId in reactionUsers
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(14.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(if (isGallery) 12.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Row(
@@ -737,32 +753,21 @@ private fun ForumPostCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 selectedTags.take(3).forEach { tag ->
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(5.dp)) {
+                        Text(tag.name, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
                 if (selectedTags.size > 3) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) { Text("+${selectedTags.size - 3}", style = MaterialTheme.typography.labelSmall) }
+                    Text("+${selectedTags.size - 3}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.weight(1f))
+                if (post.pinned) Text("Fijada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (post.locked) Text("Bloqueada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
                         Icon(StoatIcons.MoreOptions.painter(), contentDescription = "Opciones de publicación")
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
                             onClick = { menuExpanded = false; onArchive(!post.archived) },
@@ -783,76 +788,132 @@ private fun ForumPostCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            post.author?.displayName?.takeIf { it.isNotBlank() }
-                                ?: post.author?.username ?: "Usuario",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (age.isNotBlank()) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                age,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Text(
-                        post.channel.name.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
-                        Text(
-                            content,
-                            maxLines = if (image == null) 3 else 4,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "●  ${post.replyCount}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (post.locked) {
-                            Spacer(Modifier.width(8.dp))
-                            Text("Bloqueada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        } else if (post.archived) {
-                            Spacer(Modifier.width(8.dp))
-                            Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                ForumUserAvatar(post.author, 30.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(authorName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(age.ifBlank { "Publicación" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
 
-                if (image?.id != null) {
-                    val originalUrl = "$STOAT_FILES/attachments/${image.id}/${image.filename.orEmpty()}"
-                    val previewUrl = "$STOAT_FILES/attachments/${image.id}"
+            Text(
+                post.channel.name.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            if (isGallery && previewUrl != null) {
+                RemoteImage(
+                    url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
+                    description = image?.filename ?: "Imagen de la publicación",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium),
+                    onError = { if (!useOriginalImage) useOriginalImage = true },
+                )
+            }
+
+            post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
+                Text(
+                    content,
+                    maxLines = if (isGallery || previewUrl == null) 4 else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (!isGallery && previewUrl != null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     RemoteImage(
-                        url = if (useOriginalImage) originalUrl else previewUrl,
-                        description = image.filename ?: "Imagen de la publicación",
+                        url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
+                        description = image?.filename ?: "Imagen de la publicación",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(112.dp)
-                            .clip(MaterialTheme.shapes.medium),
+                        modifier = Modifier.size(width = 116.dp, height = 84.dp).clip(MaterialTheme.shapes.medium),
                         onError = { if (!useOriginalImage) useOriginalImage = true },
                     )
                 }
             }
+
+            if (post.lastReply != null && post.lastReplyAuthor != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ForumUserAvatar(post.lastReplyAuthor, 22.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            "Última respuesta de $lastReplyName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        post.lastReply?.content?.takeIf { it.isNotBlank() }?.let { reply ->
+                            Text(reply, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Text(relativeForumAge(post.lastActivityAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else if (post.archived) {
+                Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text("${post.replyCount} respuestas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (defaultEmoji != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.clickable(enabled = post.starter?.id != null, onClick = onReact),
+                    ) {
+                        Text(
+                            "$defaultEmoji ${reactionUsers.size}",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasReacted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                FilterChip(
+                    selected = post.followed,
+                    onClick = { onFollow(!post.followed) },
+                    label = { Text(if (post.followed) "Siguiendo" else "Seguir") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForumUserAvatar(user: User?, size: Dp) {
+    val avatarId = user?.avatar?.id
+    if (!avatarId.isNullOrBlank()) {
+        RemoteImage(
+            url = "$STOAT_FILES/avatars/$avatarId",
+            description = user.displayName ?: user.username ?: "Avatar",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(CircleShape),
+        )
+    } else {
+        val label = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.username.orEmpty()
+        val initials = label.split(" ").filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
+        Box(
+            modifier = Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(initials, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
