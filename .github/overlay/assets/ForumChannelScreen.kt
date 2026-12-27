@@ -273,7 +273,9 @@ fun ForumChannelScreen(
                 limit = 50,
             )
             val freshIds = firstPage.mapNotNull { it.channel.id }.toSet()
-            val olderPosts = latestPosts.filter { it.channel.id !in freshIds }
+            val olderPosts = latestPosts.filter { post ->
+                post.channel.id == null || post.channel.id !in freshIds
+            }
             val merged = (firstPage + olderPosts).distinctBy { it.channel.id ?: it.createdAt.orEmpty() }
             posts = merged
             nextOffset = merged.size
@@ -298,8 +300,13 @@ fun ForumChannelScreen(
                 refreshJob?.cancel()
                 refreshJob = launch {
                     delay(350)
-                    runCatching { refreshRecentPosts() }
-                        .onFailure { error = it.message ?: "No se pudo actualizar la actividad del foro." }
+                    try {
+                        refreshRecentPosts()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        error = e.message ?: "No se pudo actualizar la actividad del foro."
+                    }
                 }
             }
         }
