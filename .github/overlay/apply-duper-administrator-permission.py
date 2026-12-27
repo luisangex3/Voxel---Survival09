@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Add Discord-style Administrator permission to Duper roles.
+
+The permission uses an unused server permission bit and is expanded server-side
+and client-side to the current safe permission mask. Administrator skips channel
+overrides, while membership checks, role hierarchy and timeout restrictions
+continue to apply.
+"""
+from pathlib import Path
+
+ROOT = Path("for-android")
+
+def read(relative: str) -> str:
+    path = ROOT / relative
+    if not path.is_file():
+        raise SystemExit(f"Missing required source file: {path}")
+    return path.read_text(encoding="utf-8")
+
+def write(relative: str, source: str) -> None:
+    (ROOT / relative).write_text(source, encoding="utf-8")
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count == 0 and new in source:
+        return source
+    if count != 1:
+        raise SystemExit(f"{label}: expected one matching block, found {count}")
+    return source.replace(old, new, 1)
+
+# ---------------------------------------------------------------------------
+# Permission bit: bit 42 is unused by the current Duper permission map.
+# GrantAllSafe already spans bits 0..51, so it includes this flag.
+# ---------------------------------------------------------------------------
+permissions_path = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Permissions.kt"
+permissions = read(permissions_path)
+permissions = replace_once(
+    permissions,
+    "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
+    "    // * Server-wide administrator (bypasses channel permission overrides)\n"
+    "    Administrator(1L shl 42),\n\n"
+    "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
+    "add Administrator permission bit",
+)
+write(permissions_path, permissions)
+
+# ---------------------------------------------------------------------------
+# Client-side effective permission calculation. Aggregate server role grants
+# first, then bypass channel overrides when Administrator is present.
+# Member restrictions (including timeout) are still applied last.
+# ---------------------------------------------------------------------------
+roles_path = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Roles.kt"
+roles = read(roles_path)
+roles = replace_once(
+    roles,
+    """        var calculated = server.defaultPermissions ?: BitDefaults.Server
+        assignedRolesByPriority(server, member).forEach { (_, role) ->
+            calculated = calculated.apply(role.permissions)
+        }
+
+        return calculated.withMemberRestrictions(member)
+""",
+    """        var calculated = server.defaultPermissions ?: BitDefaults.Server
+        assignedRolesByPriority(server, member).forEach { (_, role) ->
+            calculated = calculated.apply(role.permissions)
+        }
+
+        if (calculated.hasPermission(PermissionBit.Administrator)) {
+            calculated = PermissionBit.GrantAllSafe.value
+        }
+
+        return calculated.withMemberRestrictions(member)
+""",
+    "expand server Administrator permission",
+)
+roles = replace_once(
+    roles,
+    """                val roles = assignedRolesByPriority(server, chMember)
+                var calculated = (server.defaultPermissions ?: BitDefaults.Server)
+                    .apply(channel.defaultPermissions)
+                roles.forEach { (_, role) -> calculated = calculated.apply(role.permissions) }
+                roles.forEach { (roleId, _) ->
+                    calculated = calculated.apply(channel.rolePermissions?.get(roleId))
+                }
+
+                calculated = calculated.withMemberRestrictions(chMember)
+""",
+    """                val roles = assignedRolesByPriority(server, chMember)
+                var serverPermissions = server.defaultPermissions ?: BitDefaults.Server
+                roles.forEach { (_, role) ->
+                    serverPermissions = serverPermissions.apply(role.permissions)
+                }
+
+                val isAdministrator =
+                    serverPermissions.hasPermission(PermissionBit.Administrator)
+                var calculated = if (isAdministrator) {
+                    PermissionBit.GrantAllSafe.value
+                } else {
+                    var channelPermissions = serverPermissions.apply(channel.defaultPermissions)
+                    roles.forEach { (roleId, _) ->
+                        channelPermissions =
+                            channelPermissions.apply(channel.rolePermissions?.get(roleId))
+                    }
+                    channelPermissions
+                }
+
+                calculated = calculated.withMemberRestrictions(chMember)
+""",
+    "bypass channel overrides for Administrator",
+)
+write(roles_path, roles)
+
+# ---------------------------------------------------------------------------
+# Show Administrator first in the role editor's Admin group.
+# ---------------------------------------------------------------------------
+groups_path = "shared/src/commonMain/kotlin/chat/stoat/internals/server/ServerRolePermissions.kt"
+groups = read(groups_path)
+groups = replace_once(
+    groups,
+    """        listOf(
+            ServerPermissionOption(
+                PermissionBit.ManageChannel,
+""",
+    """        listOf(
+            ServerPermissionOption(
+                PermissionBit.Administrator,
+                Res.string.permission_administrator,
+                Res.string.permission_administrator_description
+            ),
+            ServerPermissionOption(
+                PermissionBit.ManageChannel,
+""",
+    "add Administrator to role permission picker",
+)
+write(groups_path, groups)
+
+# Users who have ManagePermissions may grant Administrator even when they do
+# not themselves have Administrator. Backend already authorizes this endpoint
+# using ManagePermissions; keep the UI consistent with that rule.
+editor_path = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/server/ServerSettingsRoleEditor.kt"
+editor = read(editor_path)
+editor = replace_once(
+    editor,
+    """                        enabled = editorCapabilities.canManagePermissions &&
+                                permissions!!.hasPermission(option.bit) && !viewModel.saving,
+""",
+    """                        enabled = editorCapabilities.canManagePermissions &&
+                                (
+                                    permissions!!.hasPermission(option.bit) ||
+                                        (option.bit == PermissionBit.Administrator &&
+                                            permissions!!.hasPermission(PermissionBit.ManagePermissions))
+                                ) &&
+                                !viewModel.saving,
+""",
+    "allow permission managers to grant Administrator",
+)
+write(editor_path, editor)
+
+# ---------------------------------------------------------------------------
+# Localized label and a clear security warning in the existing description.
+# ---------------------------------------------------------------------------
+strings = [
+    (
+        "shared/src/commonMain/composeResources/values/strings.xml",
+        '<string name="permission_manage_channels_description">Edit and delete channels.</string>\n',
+        '<string name="permission_manage_channels_description">Edit and delete channels.</string>\n'
+        '    <string name="permission_administrator">Administrator</string>\n'
+        '    <string name="permission_administrator_description">Grants every server permission and bypasses channel-specific permission overrides. Only grant it to people you trust.</string>\n',
+        "English permission strings",
+    ),
+    (
+        "shared/src/commonMain/composeResources/values-es/strings.xml",
+        '<string name="permission_manage_channels_description">Permite editar y eliminar canales.</string>\n',
+        '<string name="permission_manage_channels_description">Permite editar y eliminar canales.</string>\n'
+        '    <string name="permission_administrator">Administrador</string>\n'
+        '    <string name="permission_administrator_description">Concede todos los permisos del servidor e ignora los permisos específicos de cada canal. Concédelo solo a personas de confianza.</string>\n',
+        "Spanish permission strings",
+    ),
+]
+for relative, old, new, label in strings:
+    path = ROOT / relative
+    if not path.is_file():
+        raise SystemExit(f"Missing required resource file: {path}")
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(source, old, new, label)
+    path.write_text(source, encoding="utf-8")
+
+print(
+    "Duper Administrator permission applied: all current safe permissions, "
+    "channel-override bypass, localized role picker, and ManagePermissions grant path."
+)
