@@ -26,6 +26,15 @@ def replace_once(relative: str, old: str, new: str, label: str) -> None:
     write(relative, source.replace(old, new, 1))
 
 
+def replace_text_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one text block, found {count}.")
+    return source.replace(old, new, 1)
+
+
 # The earlier chat-quality overlay already adds displayType() from MIME/extension;
 # preserve it and only patch older source variants that still use metadata.type.
 attachment = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageAttachment.kt"
@@ -455,7 +464,7 @@ if "NotificationDeepLink.pendingUserProfileId.collect" not in router_source:
     }
 
     private fun consumePendingNavigation"""
-    router_source = replace_once(
+    router_source = replace_text_once(
         router_source,
         nav_collect_end,
         replacement,
@@ -473,7 +482,7 @@ profile_effect = """
 
 """
 if "LaunchedEffect(viewModel.pendingUserProfileId)" not in router_source:
-    router_source = replace_once(
+    router_source = replace_text_once(
         router_source,
         profile_state_anchor,
         profile_state_anchor + profile_effect,
@@ -505,7 +514,7 @@ if 'data?.scheme == "duper" && data.host == "qr"' not in main_source:
         }
         val webLink = data?.toString()?.toStoatWebLinkOrNull()
 """
-    main_source = replace_once(main_source, old, new, "handle Duper profile links before channel links")
+    main_source = replace_text_once(main_source, old, new, "handle Duper profile links before channel links")
 write(main_activity, main_source)
 
 manifest = "app/src/main/AndroidManifest.xml"
@@ -528,7 +537,7 @@ if 'android:scheme="duper" android:host="qr"' not in manifest_source:
 
         <activity
             android:name=".activities.InviteActivity"""
-    manifest_source = replace_once(
+    manifest_source = replace_text_once(
         manifest_source,
         activity_anchor,
         replacement,
