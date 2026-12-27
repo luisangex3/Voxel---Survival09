@@ -129,15 +129,27 @@ jobs:
       - name: Zip the Windows app image
         shell: pwsh
         run: |
-          $root = "for-android/desktop/build/compose/binaries/main"
-          $exe = Get-ChildItem -Path $root -Recurse -Filter "Duper.exe" | Select-Object -First 1
+          # Compose Desktop writes the distributable to binaries/main/app on Windows.
+          # Do not assume the launcher executable's filename: use the app image root.
+          $root = "for-android/desktop/build/compose/binaries/main/app"
+          if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+            Get-ChildItem "for-android/desktop/build/compose/binaries" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 150 FullName
+            throw "Compose Desktop app image directory was not produced."
+          }
+          $exe = Get-ChildItem -Path $root -Recurse -File -Filter "*.exe" | Select-Object -First 1
           if (-not $exe) {
-            Get-ChildItem -Path $root -Recurse | Select-Object -First 100 FullName
-            throw "Duper.exe was not produced by the desktop packaging task."
+            Get-ChildItem -Path $root -Recurse | Select-Object -First 150 FullName
+            throw "No Windows launcher executable was found inside the Compose app image."
           }
           $destination = Join-Path $env:RUNNER_TEMP "Duper-Windows"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
-          Compress-Archive -Path (Join-Path $exe.Directory.FullName "*") -DestinationPath (Join-Path $destination "Duper-Windows.zip") -Force
+          $archive = Join-Path $destination "Duper-Windows.zip"
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $archive -Force
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or (Get-Item $archive).Length -le 0) {
+            throw "Windows distribution archive is empty."
+          }
+          Write-Host "Packaged launcher: $($exe.FullName)"
+          Write-Host "Windows archive size: $((Get-Item $archive).Length) bytes"
 
       - name: Upload Windows desktop build
         uses: actions/upload-artifact@v4
