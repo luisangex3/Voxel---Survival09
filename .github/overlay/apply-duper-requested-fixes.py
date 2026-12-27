@@ -208,3 +208,75 @@ print(
     "Duper media, Notes navigation content and interaction fixes applied: metadata-safe image rendering, "
     "message-keyed swipe reply, and tappable role icon label."
 )
+
+
+# The drawer's old Saved Messages item attempted to create a DM to self.
+# Duper Notes are device-local; tapping the drawer entry must never call openDM.
+notes_dialog_asset = Path(".github/overlay/assets/DuperLocalNotesDialog.kt")
+if not notes_dialog_asset.is_file():
+    raise SystemExit("DuperLocalNotesDialog asset is missing.")
+notes_dialog_target = "shared/src/commonMain/kotlin/chat/stoat/screens/main/DuperLocalNotesDialog.kt"
+notes_dialog_text = notes_dialog_asset.read_text(encoding="utf-8")
+write(notes_dialog_target, notes_dialog_text)
+
+drawer_file = "shared/src/commonMain/kotlin/chat/stoat/composables/screens/chat/drawer/ChannelSideDrawer.kt"
+drawer_source = read(drawer_file)
+notes_dialog_import = "import chat.stoat.screens.main.DuperLocalNotesDialog\n"
+if notes_dialog_import not in drawer_source:
+    drawer_anchor = "import chat.stoat.sheets.colourPickerValue\n"
+    if drawer_source.count(drawer_anchor) != 1:
+        raise SystemExit("Could not add the local Notes dialog import to the drawer.")
+    drawer_source = drawer_source.replace(drawer_anchor, notes_dialog_import + drawer_anchor, 1)
+
+notes_state_anchor = "    val channelListState = rememberLazyListState()\n"
+if "var showDuperLocalNotes by remember" not in drawer_source:
+    if drawer_source.count(notes_state_anchor) != 1:
+        raise SystemExit("Could not add local Notes state to ChannelSideDrawer.")
+    drawer_source = drawer_source.replace(
+        notes_state_anchor,
+        notes_state_anchor + "    var showDuperLocalNotes by remember { mutableStateOf(false) }\n",
+        1,
+    )
+
+saved_item_start = drawer_source.find('        item(key = "saved_messages") {')
+saved_item_end = drawer_source.find('        item("divider") {', saved_item_start)
+if saved_item_start < 0 or saved_item_end < 0:
+    raise SystemExit("Could not locate the old self-DM Saved Messages drawer item.")
+new_saved_item = """        item(key = "saved_messages") {
+            ChannelItem(
+                channel = Channel(
+                    id = "duper-local-notes",
+                    name = stringResource(Res.string.channel_notes),
+                    channelType = ChannelType.SavedMessages,
+                ),
+                iconType = ChannelItemIconType.Painter(StoatIcons.NotesChannel.painter()),
+                isCurrent = false,
+                onDestinationChanged = {},
+                hasUnread = false,
+                onOpenChannelContextSheet = {},
+                onClick = { showDuperLocalNotes = true },
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+
+"""
+drawer_source = drawer_source[:saved_item_start] + new_saved_item + drawer_source[saved_item_end:]
+
+notes_render_marker = "\n}\n\n@Composable\nfun ColumnScope.DirectMessagesChannelListRenderer"
+if "if (showDuperLocalNotes) {" not in drawer_source:
+    if drawer_source.count(notes_render_marker) != 1:
+        raise SystemExit("Could not add Notes dialog after the drawer's channel-list row.")
+    drawer_source = drawer_source.replace(
+        notes_render_marker,
+        """
+    if (showDuperLocalNotes) {
+        DuperLocalNotesDialog(onDismiss = { showDuperLocalNotes = false })
+    }
+}
+
+@Composable
+fun ColumnScope.DirectMessagesChannelListRenderer""",
+        1,
+    )
+write(drawer_file, drawer_source)
+
