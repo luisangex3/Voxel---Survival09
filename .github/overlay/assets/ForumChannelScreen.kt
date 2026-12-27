@@ -279,8 +279,10 @@ fun ForumChannelScreen(
             }
             val merged = (firstPage + olderPosts).distinctBy { it.channel.id ?: it.createdAt.orEmpty() }
             posts = merged
-            nextOffset = merged.size
-            hasMore = firstPage.size == 50 || olderPosts.isNotEmpty()
+            // Offsets describe rows fetched from the API, not the merged in-memory list.
+            // Retained older pages must not make the next request skip server rows.
+            nextOffset = firstPage.size
+            hasMore = firstPage.size == 50
             error = null
         }
 
