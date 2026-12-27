@@ -2309,6 +2309,7 @@ Deno.serve(async (req: Request) => {
           const { error: archiveError } = await db.from('st_channels')
             .update({ archived: true, archived_at: new Date().toISOString() })
             .eq('parent_id', forum.id).eq('archived', false).eq('locked', false)
+            .eq('forum_pinned', false)
             .lt('last_activity_at', cutoff)
           if (archiveError) console.error('Forum auto-archive failed', archiveError)
         }
