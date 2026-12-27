@@ -223,7 +223,7 @@ if new_box not in source:
 # Close the nested MaterialTheme immediately after the main Surface. Keep
 # the voice overlay and the original outer Box at their original nesting level.
 voice_overlay_anchor = """            if (showVoiceUI) { // if tapped outside the voice UI, close it"""
-if "            }\n            if (showVoiceUI)" not in source:
+if "            }\n            }\n            if (showVoiceUI)" not in source:
     if source.count(voice_overlay_anchor) != 1:
         raise SystemExit("Could not locate the voice overlay after the main app Surface.")
     source = source.replace(
