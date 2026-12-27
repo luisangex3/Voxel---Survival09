@@ -931,12 +931,12 @@ async function sendMessagePush(channel: any, message: any) {
   )
   if (!targets.length) return
 
-  // Resolve the small notification payload and FCM authorization in parallel.
-  // The push must not wait for an avatar lookup, Storage signing request, or
-  // image download before it can reach the recipient's device.
+  // Resolve the author and FCM authorization in parallel. The receiver fetches
+  // the image from the signed Storage URL; this function never downloads avatar
+  // bytes, and an unavailable avatar must never cancel message delivery.
   const [authorResult, accessTokenResult] = await Promise.allSettled([
     db.from('st_users')
-      .select('username,display_name')
+      .select('username,display_name,avatar_id')
       .eq('id', message.author_id)
       .maybeSingle(),
     fcmAccessToken(account),
@@ -952,6 +952,33 @@ async function sendMessagePush(channel: any, message: any) {
   const accessToken = accessTokenResult.value
 
   const authorName = String(author?.display_name || author?.username || 'Duper')
+  let authorImage = ''
+  if (typeof author?.avatar_id === 'string' && author.avatar_id.length > 0) {
+    try {
+      const { data: avatarFile, error: avatarFileError } = await db.from('st_files')
+        .select('object_path')
+        .eq('id', author.avatar_id)
+        .eq('tag', 'avatars')
+        .maybeSingle()
+      if (avatarFileError) {
+        console.warn('FCM avatar metadata lookup failed', avatarFileError)
+      } else if (avatarFile?.object_path) {
+        // The notification receiver runs without the user's session header.
+        // Give it a short-lived signed URL for the public profile avatar; the
+        // message itself is still delivered if avatar lookup/signing fails.
+        const { data: signedAvatar, error: signedAvatarError } = await db.storage
+          .from(BUCKET)
+          .createSignedUrl(String(avatarFile.object_path), 60 * 60 * 24 * 7)
+        if (signedAvatarError) {
+          console.warn('FCM avatar URL signing failed', signedAvatarError)
+        } else {
+          authorImage = String(signedAvatar?.signedUrl ?? '')
+        }
+      }
+    } catch (avatarError) {
+      console.warn('FCM avatar resolution failed; Android will use sender initials', avatarError)
+    }
+  }
   const body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
 
@@ -960,8 +987,10 @@ async function sendMessagePush(channel: any, message: any) {
     author: String(message.author_id),
     body: body.slice(0, 1800),
     author_name: authorName.slice(0, 120),
-    // Android generates a lightweight letter avatar locally when image is empty.
-    image: '',
+    // A signed URL lets Android load the real profile image without a session header.
+    // Empty means no avatar is configured or Storage signing failed; Android then
+    // generates a deterministic initials avatar.
+    image: authorImage,
     channel: String(channel.id),
     message: String(message.id),
   }
