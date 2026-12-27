@@ -116,6 +116,8 @@ jobs:
           # adjust the shared permission resolver.
           python3 -m py_compile .github/overlay/apply-duper-forums.py
           python3 .github/overlay/apply-duper-forums.py
+          python3 -m py_compile .github/overlay/apply-duper-forum-post-management.py
+          python3 .github/overlay/apply-duper-forum-post-management.py
           # Coil's JVM/Desktop source in the pinned upstream revision does not
           # expose Android cache-policy extensions. Keep desktop image loading
           # simple; Android keeps its own cache configuration unchanged.
