@@ -2373,12 +2373,21 @@ Deno.serve(async (req: Request) => {
           .map((post: any) => post.last_message_id)
           .filter((id: any) => typeof id === 'string' && id.length > 0 && !starterIds.includes(id)))]
 
-        const [{ data: starterRows }, { data: lastReplyRows }, { data: followedRows }] = await Promise.all([
+        const [{ data: starterRows }, { data: lastReplyRows }, { data: imageReplyRows }, { data: followedRows }] = await Promise.all([
           starterIds.length
             ? db.from('st_messages').select('*').in('id', starterIds)
             : Promise.resolve({ data: [] }),
           lastReplyIds.length
             ? db.from('st_messages').select('*').in('id', lastReplyIds)
+            : Promise.resolve({ data: [] }),
+          // Forum cards need their first image-bearing reply even when newer
+          // replies contain only text. Query attachment-bearing messages only;
+          // this preserves gallery thumbnails without scanning every reply.
+          postChannelIds.length
+            ? db.from('st_messages').select('*').in('channel_id', postChannelIds)
+              .neq('attachments', '[]')
+              .order('created_at', { ascending: true })
+              .limit(500)
             : Promise.resolve({ data: [] }),
           postChannelIds.length
             ? db.from('st_forum_post_followers').select('channel_id')
@@ -2387,9 +2396,13 @@ Deno.serve(async (req: Request) => {
         ])
 
         // The exact last_message_id gives us the latest reply without scanning
-        // hundreds of unrelated messages from other forum posts.
+        // all messages, while the narrow attachment query locates preview media.
+        const uniqueMessageRows = new Map<string, any>()
+        for (const row of [...(starterRows ?? []), ...(lastReplyRows ?? []), ...(imageReplyRows ?? [])]) {
+          if (row?.id) uniqueMessageRows.set(String(row.id), row)
+        }
         const hydratedForumMessages = await hydrateMessagePolls(
-          [...(starterRows ?? []), ...(lastReplyRows ?? [])],
+          [...uniqueMessageRows.values()],
           me.id,
         )
         const messageMap = new Map(hydratedForumMessages.map((message: any) => [message._id, message]))
@@ -2403,20 +2416,28 @@ Deno.serve(async (req: Request) => {
         const hydratedAuthors = await userObjects(authorUsers ?? [], me.id)
         const authorMap = new Map((hydratedAuthors ?? []).map((user: any) => [user._id, user]))
         const followedIds = new Set((followedRows ?? []).map((row: any) => String(row.channel_id)))
+        const hasImage = (message: any) => (message?.attachments ?? []).some((attachment: any) => {
+          const mime = String(attachment.content_type ?? attachment.contentType ?? '').toLowerCase()
+          return mime.startsWith('image/') || attachment.metadata?.type === 'Image'
+        })
+        const imagePreviewByPost = new Map<string, any>()
+        for (const rawMessage of imageReplyRows ?? []) {
+          const message = messageMap.get(rawMessage.id)
+          if (!message || message._id === message.channel /* guard malformed rows */) continue
+          if (hasImage(message) && !imagePreviewByPost.has(String(message.channel))) {
+            imagePreviewByPost.set(String(message.channel), message)
+          }
+        }
         return json(rows.map((post: any) => {
           const starter = messageMap.get(post.starter_message_id) ?? null
           const lastMessage = messageMap.get(post.last_message_id) ?? null
           const lastReply = lastMessage && lastMessage._id !== post.starter_message_id
             ? lastMessage
             : null
-          const hasImage = (message: any) => (message?.attachments ?? []).some((attachment: any) => {
-            const mime = String(attachment.content_type ?? attachment.contentType ?? '').toLowerCase()
-            return mime.startsWith('image/') || attachment.metadata?.type === 'Image'
-          })
           return {
             channel: channelObject(post),
             starter,
-            preview: hasImage(lastReply) ? lastReply : null,
+            preview: imagePreviewByPost.get(String(post.id)) ?? null,
             author: authorMap.get(post.owner_id) ?? null,
             last_reply: lastReply,
             last_reply_author: lastReply?.author ? authorMap.get(lastReply.author) ?? null : null,
