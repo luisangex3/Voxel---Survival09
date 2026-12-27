@@ -299,11 +299,11 @@ replace_once(
 # Add edit/delete actions in the same menu as archive/pin/lock.
 replace_once(
     screen,
-    """                    ) {
+    """                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
 """,
-    """                    ) {
+    """                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         if ((isOwnPost || canManage) && !post.locked) {
                             DropdownMenuItem(
                                 text = { Text("Editar publicación") },
