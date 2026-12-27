@@ -318,6 +318,25 @@ replace_once(
     "add author edit/delete actions to post menu",
 )
 
+# Archiving/reopening is a post-management action, so it belongs to the same
+# author/moderator-only menu group as edit and delete (not visible to everyone).
+replace_once(
+    screen,
+    """                        DropdownMenuItem(
+                            text = { Text(if (post.archived) "Reabrir" else "Archivar") },
+                            onClick = { menuExpanded = false; onArchive(!post.archived) },
+                        )
+""",
+    """                        if (isOwnPost || canManage) {
+                            DropdownMenuItem(
+                                text = { Text(if (post.archived) "Reabrir" else "Archivar") },
+                                onClick = { menuExpanded = false; onArchive(!post.archived) },
+                            )
+                        }
+""",
+    "restrict archive and reopen to post owner or moderators",
+)
+
 # Full-screen edit UI, matching the Discord forum composer layout.
 edit_dialog = r'''@Composable
 private fun ForumEditPostDialog(
