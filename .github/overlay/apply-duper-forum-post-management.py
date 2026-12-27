@@ -297,14 +297,31 @@ replace_once(
 )
 
 # Add edit/delete actions in the same menu as archive/pin/lock.
-replace_once(
-    screen,
-    """                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+# The screen may format the Compose DropdownMenu call on one or multiple lines.
+# Accept the current multiline form first and retain an idempotent fallback.
+menu_anchors = [
+    """                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
 """,
     """                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        if ((isOwnPost || canManage) && !post.locked) {
+                        DropdownMenuItem(
+                            text = { Text(if (post.archived) "Reabrir" else "Archivar") },
+""",
+]
+menu_source = read(screen)
+menu_injected = False
+if "Text(\"Editar publicación\")" in menu_source and "Text(\"Eliminar publicación\")" in menu_source:
+    menu_injected = True
+else:
+    for menu_anchor in menu_anchors:
+        if menu_source.count(menu_anchor) == 1:
+            menu_replacement = menu_anchor.replace(
+                "                        DropdownMenuItem(\n                            text = { Text(if (post.archived) \"Reabrir\" else \"Archivar\") },\n",
+                """                        if ((isOwnPost || canManage) && !post.locked) {
                             DropdownMenuItem(
                                 text = { Text("Editar publicación") },
                                 onClick = { menuExpanded = false; onEdit() },
@@ -319,8 +336,15 @@ replace_once(
                         DropdownMenuItem(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
 """,
-    "add author edit/delete actions to post menu",
-)
+                1,
+            )
+            if menu_replacement == menu_anchor:
+                raise SystemExit("Could not construct the owner-actions menu replacement.")
+            write(screen, menu_source.replace(menu_anchor, menu_replacement, 1))
+            menu_injected = True
+            break
+    if not menu_injected:
+        raise SystemExit("Could not locate the forum post dropdown menu for owner actions.")
 
 # Archiving/reopening is a post-management action, so it belongs to the same
 # author/moderator-only menu group as edit and delete (not visible to everyone).
