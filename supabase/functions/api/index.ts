@@ -2337,7 +2337,7 @@ Deno.serve(async (req: Request) => {
         const attachments = [...new Set((Array.isArray(b.attachments) ? b.attachments : [])
           .filter((id: unknown) => typeof id === 'string' && id.length <= 26))] as string[]
         if (attachments.length > 10) return err('TooManyAttachments', 400)
-        if (attachments.length && (access.permissions & (1n << 21n)) === 0n) return err('MissingPermission', 403)
+        if (attachments.length && (access.permissions & (1n << 27n)) === 0n) return err('MissingPermission', 403)
 
         const threadId = ulid()
         const starterId = ulid()
