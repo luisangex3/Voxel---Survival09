@@ -127,6 +127,18 @@ write(roles_path, roles)
 # ---------------------------------------------------------------------------
 groups_path = "shared/src/commonMain/kotlin/chat/stoat/internals/server/ServerRolePermissions.kt"
 groups = read(groups_path)
+# Compose resource accessors require explicit imports in this Kotlin source.
+resource_imports = (
+    "import chat.stoat.shared.resources.permission_administrator\\n"
+    "import chat.stoat.shared.resources.permission_administrator_description\\n"
+)
+if "import chat.stoat.shared.resources.permission_administrator\\n" not in groups:
+    groups = replace_once(
+        groups,
+        "import chat.stoat.shared.resources.permission_manage_channels_description\\n",
+        "import chat.stoat.shared.resources.permission_manage_channels_description\\n" + resource_imports,
+        "import Administrator localized resources",
+    )
 groups = replace_once(
     groups,
     """        listOf(
@@ -151,13 +163,15 @@ write(groups_path, groups)
 # using ManagePermissions; keep the UI consistent with that rule.
 editor_path = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/server/ServerSettingsRoleEditor.kt"
 editor = read(editor_path)
-editor = replace_once(
-    editor,
-    "import chat.stoat.api.internals.BitDefaults\n",
-    "import chat.stoat.api.internals.BitDefaults\n"
-    "import chat.stoat.api.internals.PermissionBit\n",
-    "import Administrator permission bit for role editor",
-)
+# The pinned source may already import PermissionBit; do not add it twice.
+permission_bit_import = "import chat.stoat.api.internals.PermissionBit\\n"
+if permission_bit_import not in editor:
+    editor = replace_once(
+        editor,
+        "import chat.stoat.api.internals.BitDefaults\\n",
+        "import chat.stoat.api.internals.BitDefaults\\n" + permission_bit_import,
+        "import Administrator permission bit for role editor",
+    )
 editor = replace_once(
     editor,
     """                        enabled = editorCapabilities.canManagePermissions &&
