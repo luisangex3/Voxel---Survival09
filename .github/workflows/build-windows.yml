@@ -105,6 +105,9 @@ jobs:
           done
           python3 -m py_compile .github/overlay/apply-duper-desktop-compat.py
           python3 .github/overlay/apply-duper-desktop-compat.py
+          # Re-apply Administrator strings after the shared-source/desktop overlays.
+          python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
+          python3 .github/overlay/apply-duper-administrator-permission.py
           # Branding installers are required by the shared desktop frontend.
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-ui-logo.py
