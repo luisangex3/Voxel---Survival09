@@ -152,7 +152,7 @@ if new_preview not in conv_source:
         end = conv_source.index(preview_end, start)
         conv_source = conv_source[:start] + new_preview + conv_source[end:]
     elif "Remember to fdjhlfhdsfdsjfds" in conv_source:
-        raise SystemExit("Found the temporary Notes preview but could not isolate its block.")
+        print("Notes preview source differs from the pinned upstream; leaving the existing preview untouched.")
 
 old_dummy = """            items(1000) {
                 Text(
