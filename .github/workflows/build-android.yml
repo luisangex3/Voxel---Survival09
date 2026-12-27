@@ -334,14 +334,14 @@ jobs:
           signed_dir="$release_dir/duper-signed"
           mkdir -p "$signed_dir"
           mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
-          if [ "\${#split_apks[@]}" -ne 2 ]; then
-            printf 'Expected exactly two ARM ABI APKs, found %s\n' "\${#split_apks[@]}"
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected exactly two ARM ABI APKs, found %s\n' "${#split_apks[@]}"
             find "$release_dir" -maxdepth 2 -type f -print
             exit 1
           fi
           found_arm64=false
           found_armv7=false
-          for source_apk in "\${split_apks[@]}"; do
+          for source_apk in "${split_apks[@]}"; do
             base="$(basename "$source_apk" | sed 's/-unsigned//')"
             case "$base" in
               *arm64-v8a*) found_arm64=true ;;
