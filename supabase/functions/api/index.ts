@@ -2478,10 +2478,25 @@ Deno.serve(async (req: Request) => {
         )) return err('MissingPermission', 403)
         if (forum.forum_require_tag && requestedTags.length === 0) return err('ForumTagRequired', 400)
 
-        const attachments = [...new Set((Array.isArray(b.attachments) ? b.attachments : [])
-          .filter((id: unknown) => typeof id === 'string' && id.length <= 26))] as string[]
+        if (Array.isArray(b.attachments) && b.attachments.some((id: unknown) =>
+          typeof id !== 'string' || id.length === 0 || id.length > 26
+        )) return err('InvalidAttachments', 400)
+        const attachments = [...new Set((Array.isArray(b.attachments) ? b.attachments : []) as string[])]
         if (attachments.length > 10) return err('TooManyAttachments', 400)
         if (attachments.length && (access.permissions & (1n << 27n)) === 0n) return err('MissingPermission', 403)
+        if (attachments.length) {
+          const { data: ownedFiles, error: ownershipError } = await db.from('st_files')
+            .select('id')
+            .in('id', attachments)
+            .eq('tag', 'attachments')
+            .eq('owner_id', me.id)
+          if (ownershipError) {
+            console.error('Forum post attachment ownership check failed', ownershipError)
+            return err('InternalError', 500)
+          }
+          const ownedIds = new Set((ownedFiles ?? []).map((file: any) => String(file.id)))
+          if (attachments.some((id) => !ownedIds.has(id))) return err('InvalidAttachments', 400)
+        }
 
         const threadId = ulid()
         const starterId = ulid()
