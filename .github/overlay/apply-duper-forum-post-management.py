@@ -374,11 +374,13 @@ private fun ForumEditPostDialog(
     var content by remember(post.channel.id) { mutableStateOf(post.starter?.content.orEmpty()) }
     var selected by remember(post.channel.id) { mutableStateOf(post.tagIds.toSet()) }
     var selectedFiles by remember(post.channel.id) { mutableStateOf<List<PlatformFile>>(emptyList()) }
+    val existingAttachmentCount = post.starter?.attachments.orEmpty().size.coerceAtMost(10)
+    val availableAttachmentSlots = (10 - existingAttachmentCount).coerceAtLeast(0)
     val filePicker = rememberFilePickerLauncher(
         type = FileKitType.File(),
         mode = FileKitMode.Multiple(maxItems = 10),
     ) { files ->
-        selectedFiles = (selectedFiles + files.orEmpty()).take(10)
+        selectedFiles = (selectedFiles + files.orEmpty()).take(availableAttachmentSlots)
     }
 
     Dialog(
@@ -440,15 +442,15 @@ private fun ForumEditPostDialog(
                     }
                 }
                 Text(
-                    if (post.starter?.attachments.orEmpty().isNotEmpty() || post.preview?.attachments.orEmpty().isNotEmpty())
-                        "Los archivos actuales se conservan. Puedes adjuntar hasta 10 archivos más."
+                    if (existingAttachmentCount > 0)
+                        "Los archivos actuales se conservan. Puedes añadir $availableAttachmentSlots archivos más."
                     else
-                        "Puedes adjuntar imágenes, vídeos y otros archivos a esta publicación.",
+                        "Puedes adjuntar imágenes, vídeos y otros archivos a esta publicación (máximo 10).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (selectedFiles.isNotEmpty()) {
-                    Text("Nuevos adjuntos (${selectedFiles.size}/10)", style = MaterialTheme.typography.titleSmall)
+                    Text("Adjuntos (${existingAttachmentCount + selectedFiles.size}/10)", style = MaterialTheme.typography.titleSmall)
                     Column(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -480,7 +482,7 @@ private fun ForumEditPostDialog(
                 ) {
                     TextButton(
                         onClick = { filePicker.launch() },
-                        enabled = !busy && selectedFiles.size < 10,
+                        enabled = !busy && selectedFiles.size < availableAttachmentSlots,
                     ) {
                         Text("＋ Adjuntar archivos")
                     }
