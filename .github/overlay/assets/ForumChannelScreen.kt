@@ -606,21 +606,21 @@ fun ForumChannelScreen(
             canManage = canManage,
             busy = isCreating,
             onDismiss = { if (!isCreating) showComposer = false },
-            onCreate = { title, content, selected, imageFile ->
+            onCreate = { title, content, selected, files ->
                 scope.launch {
                     isCreating = true
                     try {
-                        val uploadedIds = imageFile?.let { file ->
-                            val mime = file.mimeType()?.toString() ?: "image/jpeg"
-                            listOf(
-                                uploadToAutumn(
-                                    file.readBytes(),
-                                    file.name.ifBlank { "forum-image.jpg" },
-                                    "attachments",
-                                    ContentType.parse(mime),
-                                )
+                        val uploadedIds = mutableListOf<String>()
+                        files.take(10).forEachIndexed { index, file ->
+                            val mime = file.mimeType()?.toString() ?: "application/octet-stream"
+                            val fallbackName = "forum-attachment-${index + 1}"
+                            uploadedIds += uploadToAutumn(
+                                file.readBytes(),
+                                file.name.ifBlank { fallbackName },
+                                "attachments",
+                                ContentType.parse(mime),
                             )
-                        }.orEmpty()
+                        }
                         val created = createForumPost(
                             channelId = channelId,
                             title = title,
@@ -925,42 +925,49 @@ private fun ForumCreatePostDialog(
     canManage: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (String, String, List<String>, PlatformFile?) -> Unit,
+    onCreate: (String, String, List<String>, List<PlatformFile>) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedImage by remember { mutableStateOf<PlatformFile?>(null) }
-    val imagePicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
-        selectedImage = file
+    var selectedFiles by remember { mutableStateOf<List<PlatformFile>>(emptyList()) }
+    val filePicker = rememberFilePickerLauncher(
+        type = FileKitType.File(),
+        mode = FileKitMode.Multiple(maxItems = 10),
+    ) { files ->
+        selectedFiles = (selectedFiles + files.orEmpty()).take(10)
     }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        androidx.compose.material3.Surface(
+        Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss, enabled = !busy) {
                         Icon(StoatIcons.Back.painter(), contentDescription = "Cerrar")
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Nueva publicación en el foro", style = MaterialTheme.typography.titleMedium)
-                        Text("Comparte algo con la comunidad", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Nueva publicación", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Comparte algo con la comunidad",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(100) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Título") },
+                    placeholder = { Text("Título de la publicación") },
                     supportingText = { Text("${title.length}/100") },
                     singleLine = true,
                     enabled = !busy,
@@ -969,14 +976,17 @@ private fun ForumCreatePostDialog(
                     value = content,
                     onValueChange = { content = it.take(2000) },
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    placeholder = { Text("Escribir un mensaje...") },
+                    placeholder = { Text("Escribe el contenido de tu publicación...") },
                     minLines = 5,
                     maxLines = 12,
                     enabled = !busy,
                 )
                 if (tags.isNotEmpty()) {
                     Text("Etiquetas", style = MaterialTheme.typography.titleSmall)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         tags.forEach { tag ->
                             FilterChip(
                                 selected = tag.id in selected,
@@ -984,21 +994,44 @@ private fun ForumCreatePostDialog(
                                     selected = if (tag.id in selected) selected - tag.id else selected + tag.id
                                 },
                                 enabled = !busy && (!tag.moderated || canManage),
-                                label = { Text(tag.name) },
+                                label = { Text(tag.name, maxLines = 1) },
                             )
                         }
                     }
                 }
-                selectedImage?.let { file ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Imagen: ${file.name}",
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        TextButton(onClick = { selectedImage = null }, enabled = !busy) { Text("Quitar") }
+                if (selectedFiles.isNotEmpty()) {
+                    Text(
+                        "Archivos adjuntos (${selectedFiles.size}/10)",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        selectedFiles.forEachIndexed { index, file ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    StoatIcons.AttachFile.painter(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    file.name,
+                                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(
+                                    onClick = { selectedFiles = selectedFiles.filterIndexed { i, _ -> i != index } },
+                                    enabled = !busy,
+                                ) { Text("Quitar") }
+                            }
+                        }
                     }
                 }
                 if (requireTag && selected.isEmpty()) {
@@ -1009,16 +1042,21 @@ private fun ForumCreatePostDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(onClick = { imagePicker.launch() }, enabled = !busy) {
-                        Text("＋ Imagen")
+                    TextButton(
+                        onClick = { filePicker.launch() },
+                        enabled = !busy && selectedFiles.size < 10,
+                    ) {
+                        Icon(StoatIcons.AttachFile.painter(), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Adjuntar archivos")
                     }
                     Spacer(Modifier.weight(1f))
                     Button(
                         enabled = !busy && title.isNotBlank() && (!requireTag || selected.isNotEmpty()),
-                        onClick = { onCreate(title.trim(), content.trim(), selected.toList(), selectedImage) },
+                        onClick = { onCreate(title.trim(), content.trim(), selected.toList(), selectedFiles) },
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Publicación")
+                        else Text("Publicar")
                     }
                 }
             }
