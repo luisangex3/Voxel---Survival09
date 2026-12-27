@@ -682,9 +682,10 @@ fun ForumChannelScreen(
                             onReact = {
                                 scope.launch {
                                     val postId = post.channel.id ?: return@launch
-                                    val messageId = post.starter?.id ?: return@launch
+                                    val starter = post.starter ?: return@launch
+                                    val messageId = starter.id ?: return@launch
                                     val emoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
-                                    val users = post.starter.reactions?.get(emoji).orEmpty()
+                                    val users = starter.reactions?.get(emoji).orEmpty()
                                     runCatching {
                                         if (StoatAPI.selfId != null && StoatAPI.selfId in users) unreact(postId, messageId, emoji)
                                         else react(postId, messageId, emoji)
