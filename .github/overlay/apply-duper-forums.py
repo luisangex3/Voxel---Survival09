@@ -216,15 +216,15 @@ replace_once(
 roles = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Roles.kt"
 replace_once(
     roles,
-    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\\n",
-    "            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {\\n",
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\n",
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {\n",
     "include ForumChannel in channel permission calculation",
 )
 replace_once(
     roles,
-    "                val server = StoatAPI.serverCache[channel.server]\\n",
-    "                val permissionChannel = channel.parentId?.let { StoatAPI.channelCache[it] } ?: channel\\n"
-    "                val server = StoatAPI.serverCache[permissionChannel.server]\\n",
+    "                val server = StoatAPI.serverCache[channel.server]\n",
+    "                val permissionChannel = channel.parentId?.let { StoatAPI.channelCache[it] } ?: channel\n"
+    "                val server = StoatAPI.serverCache[permissionChannel.server]\n",
     "resolve parent forum channel for permission calculation",
 )
 replace_once(
