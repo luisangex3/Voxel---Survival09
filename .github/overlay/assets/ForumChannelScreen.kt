@@ -571,7 +571,7 @@ fun ForumChannelScreen(
                                 scope.launch {
                                     val postId = post.channel.id ?: return@launch
                                     val messageId = post.starter?.id ?: return@launch
-                                    val emoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
+                                    val emoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
                                     val users = post.starter.reactions?.get(emoji).orEmpty()
                                     runCatching {
                                         if (StoatAPI.selfId != null && StoatAPI.selfId in users) unreact(postId, messageId, emoji)
@@ -637,7 +637,7 @@ fun ForumChannelScreen(
                                 scope.launch {
                                     val postId = post.channel.id ?: return@launch
                                     val messageId = post.starter?.id ?: return@launch
-                                    val emoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
+                                    val emoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
                                     val users = post.starter.reactions?.get(emoji).orEmpty()
                                     runCatching {
                                         if (StoatAPI.selfId in users) unreact(postId, messageId, emoji)
@@ -804,7 +804,7 @@ private fun ForumPostCard(
     val imageId = image?.id
     val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
     val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
-    val defaultEmoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() }
+    val defaultEmoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
     val hasReacted = currentUserId != null && currentUserId in reactionUsers
