@@ -111,6 +111,7 @@ fun ForumChannelScreen(
     var loading by remember(channelId) { mutableStateOf(true) }
     var error by remember(channelId) { mutableStateOf<String?>(null) }
     var query by remember(channelId) { mutableStateOf("") }
+    var showSearch by remember(channelId) { mutableStateOf(false) }
     var selectedTags by remember(channelId) { mutableStateOf<Set<String>>(emptySet()) }
     var sort by remember(channelId) { mutableStateOf(channel?.forumSortOrder ?: "activity") }
     var viewMode by remember(channelId) { mutableStateOf(channel?.forumLayout ?: "list") }
@@ -184,6 +185,9 @@ fun ForumChannelScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showSearch = !showSearch }) {
+                        Icon(StoatIcons.Search.painter(), contentDescription = "Buscar publicaciones")
+                    }
                     if (canManage) {
                         IconButton(onClick = { showSettings = true }) {
                             Icon(StoatIcons.Settings.painter(), contentDescription = "Configurar foro")
@@ -191,6 +195,15 @@ fun ForumChannelScreen(
                     }
                 },
             )
+        },
+        floatingActionButton = {
+            if (canPost) {
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { showComposer = true },
+                ) {
+                    Icon(StoatIcons.Add.painter(), contentDescription = "Nueva publicación")
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -208,37 +221,13 @@ fun ForumChannelScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it.take(100) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text("Buscar o crear una publicación") },
-                )
-                if (canPost) {
-                    Button(
-                        onClick = { showComposer = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        Icon(StoatIcons.Add.painter(), contentDescription = null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Nueva")
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box {
                     FilterChip(
                         selected = archived || sort != "activity",
                         onClick = { showSortMenu = true },
-                        label = { Text("↕ " + if (sort == "activity") "Actividad" else "Más recientes") },
+                        label = { Text("↕ Ordenar y ver") },
                     )
                     DropdownMenu(
                         expanded = showSortMenu,
@@ -297,6 +286,23 @@ fun ForumChannelScreen(
                         }
                     }
                 }
+            }
+
+            if (showSearch) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(100) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    singleLine = true,
+                    placeholder = { Text("Buscar publicaciones") },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(StoatIcons.ClearSearch.painter(), contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                    },
+                )
             }
 
             when {
