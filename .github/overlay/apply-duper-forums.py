@@ -211,27 +211,28 @@ replace_once(
 )
 
 # 4. Reuse the parent forum's permission overwrites when a user opens a post.
+# This patch runs after Administrator, so it adapts that expanded permission flow.
 roles = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Roles.kt"
 replace_once(
     roles,
-    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\n                val server = StoatAPI.serverCache[channel.server]\n",
+    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\\n                val server = StoatAPI.serverCache[channel.server]\\n",
     """            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {
                 val permissionChannel = channel.parentId?.let { StoatAPI.channelCache[it] } ?: channel
                 val server = StoatAPI.serverCache[permissionChannel.server]
 """,
-    "forum and child channel permission source",
+    "forum and child channel permission source after Administrator",
 )
 replace_once(
     roles,
-    "                    .apply(channel.defaultPermissions)\n",
-    "                    .apply(permissionChannel.defaultPermissions)\n",
-    "inherit forum default permission overrides",
+    "                    var channelPermissions = serverPermissions.apply(channel.defaultPermissions)\\n",
+    "                    var channelPermissions = serverPermissions.apply(permissionChannel.defaultPermissions)\\n",
+    "inherit forum default permission overrides after Administrator",
 )
 replace_once(
     roles,
-    "                    calculated = calculated.apply(channel.rolePermissions?.get(roleId))\n",
-    "                    calculated = calculated.apply(permissionChannel.rolePermissions?.get(roleId))\n",
-    "inherit forum role permission overrides",
+    "                            channelPermissions =\\n                                channelPermissions.apply(channel.rolePermissions?.get(roleId))\\n",
+    "                            channelPermissions =\\n                                channelPermissions.apply(permissionChannel.rolePermissions?.get(roleId))\\n",
+    "inherit forum role permission overrides after Administrator",
 )
 
 # Mentions and member suggestions work inside forum channels and their post conversations.
