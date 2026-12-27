@@ -89,6 +89,7 @@ import chat.stoat.api.routes.channel.unreact
 import chat.stoat.api.routes.channel.setForumPostFollowed
 import chat.stoat.api.routes.channel.updateForumPost
 import chat.stoat.api.realtime.frames.receivable.MessageFrame
+import chat.stoat.api.realtime.frames.receivable.ChannelDeleteFrame
 import chat.stoat.api.realtime.frames.receivable.MessageAppendFrame
 import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame
 import chat.stoat.api.realtime.frames.receivable.MessageDeleteFrame
@@ -283,6 +284,48 @@ fun ForumChannelScreen(
             error = null
         }
 
+        fun scheduleRefresh() {
+            refreshJob?.cancel()
+            refreshJob = launch {
+                delay(350)
+                try {
+                    refreshRecentPosts()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    error = e.message ?: "No se pudo actualizar la actividad del foro."
+                }
+            }
+        }
+
+        // ChannelCreate updates the Compose-observable channel cache; this
+        // catches new forum posts. Compare against loaded posts so the initial
+        // fetch and normal pagination do not cause redundant network requests.
+        launch {
+            var observedChildIds = StoatAPI.channelCache.values
+                .filter { it.parentId == channelId }
+                .mapNotNull { it.id }
+                .toSet()
+            var pendingAddedChannel = false
+            snapshotFlow {
+                val childIds = StoatAPI.channelCache.values
+                    .filter { it.parentId == channelId }
+                    .mapNotNull { it.id }
+                    .toSet()
+                val loadedIds = latestPosts.mapNotNull { it.channel.id }.toSet()
+                Triple(childIds, loadedIds, loading || loadingMore)
+            }.collect { (childIds, loadedIds, isLoading) ->
+                if ((childIds - observedChildIds).isNotEmpty()) {
+                    pendingAddedChannel = true
+                }
+                observedChildIds = childIds
+                if (pendingAddedChannel && !isLoading) {
+                    pendingAddedChannel = false
+                    if ((childIds - loadedIds).isNotEmpty()) scheduleRefresh()
+                }
+            }
+        }
+
         StoatAPI.wsFrameChannel.collect { frame ->
             val visiblePostIds = latestPosts.mapNotNull { it.channel.id }.toSet()
             if (visiblePostIds.isEmpty()) return@collect
@@ -294,20 +337,11 @@ fun ForumChannelScreen(
                 is MessageDeleteFrame -> frame.channel
                 is MessageReactFrame -> frame.channel_id
                 is MessageUnreactFrame -> frame.channel_id
+                is ChannelDeleteFrame -> frame.id
                 else -> null
             }
             if (affectedChannelId != null && affectedChannelId in visiblePostIds) {
-                refreshJob?.cancel()
-                refreshJob = launch {
-                    delay(350)
-                    try {
-                        refreshRecentPosts()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        error = e.message ?: "No se pudo actualizar la actividad del foro."
-                    }
-                }
+                scheduleRefresh()
             }
         }
     }
