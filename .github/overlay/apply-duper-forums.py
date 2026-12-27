@@ -53,6 +53,8 @@ replace_once(
     @SerialName("forum_sort_order") val forumSortOrder: String? = null,
     @SerialName("forum_auto_archive_minutes") val forumAutoArchiveMinutes: Int? = null,
     @SerialName("default_reaction_emoji") val defaultReactionEmoji: String? = null,
+    @SerialName("forum_pinned") val forumPinned: Boolean? = null,
+    @SerialName("forum_pinned_at") val forumPinnedAt: String? = null,
     val archived: Boolean? = null,
     val locked: Boolean? = null,
     @SerialName("archived_at") val archivedAt: String? = null,
@@ -76,6 +78,8 @@ replace_once(
             forumSortOrder = partial.forumSortOrder ?: forumSortOrder,
             forumAutoArchiveMinutes = partial.forumAutoArchiveMinutes ?: forumAutoArchiveMinutes,
             defaultReactionEmoji = partial.defaultReactionEmoji ?: defaultReactionEmoji,
+            forumPinned = partial.forumPinned ?: forumPinned,
+            forumPinnedAt = partial.forumPinnedAt ?: forumPinnedAt,
             archived = partial.archived ?: archived,
             locked = partial.locked ?: locked,
             archivedAt = partial.archivedAt ?: archivedAt,
@@ -142,6 +146,7 @@ replace_once(
     forumSortOrder: String? = null,
     forumAutoArchiveMinutes: Int? = null,
     defaultReactionEmoji: String? = null,
+    forumPinned: Boolean? = null,
     archived: Boolean? = null,
     locked: Boolean? = null,
     pure: Boolean = false
@@ -189,6 +194,9 @@ replace_once(
     }
     defaultReactionEmoji?.let {
         body["default_reaction_emoji"] = StoatJson.encodeToJsonElement(String.serializer(), it)
+    }
+    forumPinned?.let {
+        body["forum_pinned"] = StoatJson.encodeToJsonElement(Boolean.serializer(), it)
     }
     archived?.let {
         body["archived"] = StoatJson.encodeToJsonElement(Boolean.serializer(), it)
