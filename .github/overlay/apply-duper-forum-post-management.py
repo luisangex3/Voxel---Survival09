@@ -349,7 +349,7 @@ replace_once(
                             onClick = { menuExpanded = false; onArchive(!post.archived) },
                         )
 """,
-    """                        if ((isOwnPost || canManage) && !post.locked) {
+    """                        if ((isOwnPost && !post.locked) || canManage) {
                             DropdownMenuItem(
                                 text = { Text(if (post.archived) "Reabrir" else "Archivar") },
                                 onClick = { menuExpanded = false; onArchive(!post.archived) },
