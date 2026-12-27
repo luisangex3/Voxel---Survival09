@@ -427,7 +427,7 @@ private fun ForumEditPostDialog(
                     enabled = !busy,
                 )
                 if (tags.isNotEmpty()) {
-                    Text("Etiquetas", style = MaterialTheme.typography.titleSmall)
+                    Text("Etiquetas (${selected.size}/5)", style = MaterialTheme.typography.titleSmall)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         tags.forEach { tag ->
                             FilterChip(
@@ -435,8 +435,9 @@ private fun ForumEditPostDialog(
                                 onClick = {
                                     selected = if (tag.id in selected) selected - tag.id else selected + tag.id
                                 },
-                                enabled = !busy && (!tag.moderated || canManage),
-                                label = { Text(tag.name) },
+                                enabled = !busy && (!tag.moderated || canManage) &&
+                                    (tag.id in selected || selected.size < 5),
+                                label = { ForumTagContent(tag) },
                             )
                         }
                     }

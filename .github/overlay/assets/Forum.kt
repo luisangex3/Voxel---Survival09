@@ -87,7 +87,7 @@ suspend fun createForumPost(
     val body = CreateForumPostBody(
         title = title.trim().take(100),
         content = content.trim().take(2000),
-        tagIds = tagIds.distinct().take(10),
+        tagIds = tagIds.distinct().take(5),
         attachments = attachments.distinct().take(10),
     )
     val response = StoatHttp.post("/channels/$channelId/posts".api()) {

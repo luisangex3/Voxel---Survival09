@@ -266,6 +266,8 @@ fun ForumChannelScreen(
     LaunchedEffect(channelId, query, selectedTagKey, sort, archived) {
         var refreshJob: Job? = null
 
+        val removedPostIds = mutableSetOf<String>()
+
         suspend fun refreshRecentPosts() {
             val firstPage = fetchForumPosts(
                 channelId = channelId,
@@ -278,7 +280,8 @@ fun ForumChannelScreen(
             )
             val freshIds = firstPage.mapNotNull { it.channel.id }.toSet()
             val olderPosts = latestPosts.filter { post ->
-                post.channel.id == null || post.channel.id !in freshIds
+                val postId = post.channel.id
+                postId != null && postId !in freshIds && postId !in removedPostIds
             }
             val merged = (firstPage + olderPosts).distinctBy { it.channel.id ?: it.createdAt.orEmpty() }
             posts = merged
@@ -312,6 +315,7 @@ fun ForumChannelScreen(
                 .mapNotNull { it.id }
                 .toSet()
             var pendingAddedChannel = false
+            var pendingRemovedChannel = false
             snapshotFlow {
                 val childIds = StoatAPI.channelCache.values
                     .filter { it.parentId == channelId }
@@ -320,13 +324,22 @@ fun ForumChannelScreen(
                 val loadedIds = latestPosts.mapNotNull { it.channel.id }.toSet()
                 Triple(childIds, loadedIds, loading || loadingMore)
             }.collect { (childIds, loadedIds, isLoading) ->
-                if ((childIds - observedChildIds).isNotEmpty()) {
-                    pendingAddedChannel = true
+                val addedIds = childIds - observedChildIds
+                val removedIds = observedChildIds - childIds
+                if (addedIds.isNotEmpty()) pendingAddedChannel = true
+                if (removedIds.isNotEmpty()) {
+                    removedPostIds.addAll(removedIds)
+                    pendingRemovedChannel = true
+                    posts = latestPosts.filterNot { it.channel.id in removedIds }
                 }
                 observedChildIds = childIds
-                if (pendingAddedChannel && !isLoading) {
+                if (!isLoading) {
+                    val shouldRefreshForAdded = pendingAddedChannel &&
+                        (childIds - loadedIds).isNotEmpty()
+                    val shouldRefreshForRemoved = pendingRemovedChannel
                     pendingAddedChannel = false
-                    if ((childIds - loadedIds).isNotEmpty()) scheduleRefresh()
+                    pendingRemovedChannel = false
+                    if (shouldRefreshForAdded || shouldRefreshForRemoved) scheduleRefresh()
                 }
             }
         }
@@ -524,7 +537,7 @@ fun ForumChannelScreen(
                                 selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
                                 else selectedTags + tag.id
                             },
-                            label = { Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, maxLines = 1) },
+                            label = { ForumTagContent(tag) },
                         )
                     }
                 }
@@ -809,6 +822,33 @@ fun ForumChannelScreen(
     }
 }
 
+@Composable
+private fun ForumTagContent(tag: ForumTag) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val customEmojiId = tag.emojiId
+        val unicodeEmoji = tag.emojiName
+        if (!customEmojiId.isNullOrBlank()) {
+            RemoteImage(
+                url = "$STOAT_FILES/emojis/$customEmojiId",
+                description = tag.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(16.dp),
+            )
+        } else if (!unicodeEmoji.isNullOrBlank()) {
+            Text(unicodeEmoji, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+        Text(
+            tag.name,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 private fun relativeForumAge(timestamp: String?): String {
     val instant = timestamp?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return ""
     val seconds = (Clock.System.now() - instant).inWholeSeconds.coerceAtLeast(0)
@@ -849,7 +889,7 @@ private fun ForumPostCard(
                 setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
         )
     }
-    val age = relativeForumAge(post.createdAt ?: post.lastActivityAt)
+    val age = relativeForumAge(post.lastActivityAt ?: post.createdAt)
 
     val authorName = post.author?.displayName?.takeIf { it.isNotBlank() }
         ?: post.author?.username ?: "Usuario"
@@ -895,7 +935,7 @@ private fun ForumPostCard(
             ) {
                 selectedTags.take(3).forEach { tag ->
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(5.dp)) {
-                        Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        ForumTagContent(tag)
                     }
                 }
                 if (selectedTags.size > 3) {
@@ -930,6 +970,14 @@ private fun ForumPostCard(
                 }
             }
 
+            Text(
+                post.channel.name.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -941,14 +989,6 @@ private fun ForumPostCard(
                     Text(age.ifBlank { "Publicación" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
-            Text(
-                post.channel.name.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
 
             if (isGallery && previewUrl != null) {
                 RemoteImage(
@@ -1153,11 +1193,17 @@ private fun ForumCreatePostDialog(
                                 onClick = {
                                     selected = if (tag.id in selected) selected - tag.id else selected + tag.id
                                 },
-                                enabled = !busy && (!tag.moderated || canManage),
-                                label = { Text(tag.name, maxLines = 1) },
+                                enabled = !busy && (!tag.moderated || canManage) &&
+                                    (tag.id in selected || selected.size < 5),
+                                label = { ForumTagContent(tag) },
                             )
                         }
                     }
+                    Text(
+                        "${selected.size}/5 etiquetas seleccionadas",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (selectedFiles.isNotEmpty()) {
                     Text(
@@ -1248,6 +1294,7 @@ private fun ForumSettingsDialog(
     var categoryExpanded by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf("") }
     var newTagEmoji by remember { mutableStateOf("") }
+    var expandedEmojiTag by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1271,7 +1318,7 @@ private fun ForumSettingsDialog(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
-                        enabled = !busy,
+                        enabled = !busy && tags.all { it.name.isNotBlank() },
                         onClick = {
                             onSave(
                                 tags,
@@ -1306,46 +1353,121 @@ private fun ForumSettingsDialog(
                         )
                     }
                     tags.forEach { tag ->
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
-                                selected = true,
-                                onClick = {},
-                                enabled = false,
-                                label = { Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
-                            OutlinedTextField(
-                                value = tag.emojiName.orEmpty(),
-                                onValueChange = { value ->
-                                    tags = tags.map { current ->
-                                        if (current.id == tag.id) current.copy(
-                                            emojiName = value.take(8).takeIf { it.isNotBlank() },
-                                        ) else current
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = tag.name,
+                                    onValueChange = { value ->
+                                        tags = tags.map { current ->
+                                            if (current.id == tag.id) current.copy(name = value.take(20)) else current
+                                        }
+                                    },
+                                    label = { Text("Nombre") },
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = tag.emojiName.orEmpty(),
+                                    onValueChange = { value ->
+                                        tags = tags.map { current ->
+                                            if (current.id == tag.id) current.copy(
+                                                emojiName = value.take(64).takeIf { it.isNotBlank() },
+                                                emojiId = null,
+                                            ) else current
+                                        }
+                                    },
+                                    label = { Text("Emoji Unicode") },
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    modifier = Modifier.width(112.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = { expandedEmojiTag = tag.id },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(if (tag.emojiId.isNullOrBlank()) "Emoji del servidor" else "Cambiar emoji")
                                     }
-                                },
-                                label = { Text("Emoji") },
-                                singleLine = true,
-                                enabled = !busy,
-                                modifier = Modifier.width(86.dp),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            FilterChip(
-                                selected = tag.moderated,
-                                onClick = {
-                                    tags = tags.map { current ->
-                                        if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
+                                    DropdownMenu(
+                                        expanded = expandedEmojiTag == tag.id,
+                                        onDismissRequest = { expandedEmojiTag = null },
+                                    ) {
+                                        StoatAPI.emojiCache.values
+                                            .filter { emoji -> emoji.parent?.id == channel.server && !emoji.id.isNullOrBlank() }
+                                            .take(40)
+                                            .forEach { emoji ->
+                                                val emojiId = emoji.id.orEmpty()
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
+                                                            RemoteImage(
+                                                                url = "$STOAT_FILES/emojis/$emojiId",
+                                                                description = emoji.name ?: "Emoji",
+                                                                contentScale = ContentScale.Fit,
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                            Text(emoji.name ?: "Emoji", maxLines = 1)
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        tags = tags.map { current ->
+                                                            if (current.id == tag.id) current.copy(
+                                                                emojiId = emojiId,
+                                                                emojiName = null,
+                                                            ) else current
+                                                        }
+                                                        expandedEmojiTag = null
+                                                    },
+                                                )
+                                            }
                                     }
-                                },
-                                enabled = !busy,
-                                label = { Text("Solo mods") },
-                            )
-                            TextButton(
-                                enabled = !busy,
-                                onClick = { tags = tags.filterNot { it.id == tag.id } },
-                            ) { Text("Quitar") }
+                                }
+                                if (!tag.emojiId.isNullOrBlank() || !tag.emojiName.isNullOrBlank()) {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = {
+                                            tags = tags.map { current ->
+                                                if (current.id == tag.id) current.copy(emojiId = null, emojiName = null) else current
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp),
+                                    ) { Text("Quitar emoji") }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                FilterChip(
+                                    selected = tag.moderated,
+                                    onClick = {
+                                        tags = tags.map { current ->
+                                            if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    label = { Text("Solo mods") },
+                                )
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = { tags = tags.filterNot { it.id == tag.id } },
+                                    contentPadding = PaddingValues(horizontal = 4.dp),
+                                ) { Text("Quitar") }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         }
                     }
                     Row(

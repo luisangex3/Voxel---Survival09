@@ -2469,7 +2469,7 @@ Deno.serve(async (req: Request) => {
         const availableTags = Array.isArray(forum.forum_tags) ? forum.forum_tags : []
         const requestedTags = [...new Set((Array.isArray(b.tag_ids) ? b.tag_ids : [])
           .filter((id: unknown) => typeof id === 'string'))] as string[]
-        if (requestedTags.length > 10 || requestedTags.some((id) =>
+        if (requestedTags.length > 5 || requestedTags.some((id) =>
           !availableTags.some((tag: any) => tag?.id === id)
         )) return err('InvalidForumTags', 400)
         const canManageForum = (access.permissions & (1n << 0n)) !== 0n
@@ -2669,7 +2669,7 @@ Deno.serve(async (req: Request) => {
           const allowedTags = Array.isArray(parent.forum_tags) ? parent.forum_tags : []
           const ids = [...new Set((Array.isArray(b.forum_tag_ids) ? b.forum_tag_ids : [])
             .filter((id: unknown) => typeof id === 'string'))] as string[]
-          if (ids.length > 10 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
+          if (ids.length > 5 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
             return err('InvalidForumTags', 400)
           }
           if (ids.some((id) =>
@@ -2695,6 +2695,7 @@ Deno.serve(async (req: Request) => {
             const id = String(raw.id ?? '')
             const name = String(raw.name ?? '').trim()
             if (!/^[A-Z0-9]{26}$/.test(id) || !name || name.length > 20 || ids.has(id)) return err('InvalidForumTags', 400)
+            if (raw.emoji_id != null && raw.emoji_name != null) return err('InvalidForumTags', 400)
             if (raw.emoji_id != null &&
               (typeof raw.emoji_id !== 'string' || raw.emoji_id.length > 128)) {
               return err('InvalidForumTags', 400)
