@@ -330,7 +330,9 @@ fun ForumChannelScreen(
                 if (removedIds.isNotEmpty()) {
                     removedPostIds.addAll(removedIds)
                     pendingRemovedChannel = true
-                    posts = latestPosts.filterNot { it.channel.id in removedIds }
+                    posts = latestPosts.filterNot { post ->
+                        post.channel.id?.let { it in removedIds } == true
+                    }
                 }
                 observedChildIds = childIds
                 if (!isLoading) {
@@ -1450,7 +1452,12 @@ private fun ForumSettingsDialog(
                                         contentPadding = PaddingValues(horizontal = 4.dp),
                                     ) { Text("Quitar emoji") }
                                 }
-                                Spacer(Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 FilterChip(
                                     selected = tag.moderated,
                                     onClick = {
@@ -1461,11 +1468,12 @@ private fun ForumSettingsDialog(
                                     enabled = !busy,
                                     label = { Text("Solo mods") },
                                 )
+                                Spacer(Modifier.weight(1f))
                                 TextButton(
                                     enabled = !busy,
                                     onClick = { tags = tags.filterNot { it.id == tag.id } },
                                     contentPadding = PaddingValues(horizontal = 4.dp),
-                                ) { Text("Quitar") }
+                                ) { Text("Quitar etiqueta") }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         }
