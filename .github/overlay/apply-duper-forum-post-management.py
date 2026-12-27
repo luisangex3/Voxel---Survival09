@@ -99,21 +99,20 @@ if "import chat.stoat.api.routes.channel.deleteForumPost\n" not in source:
     source = source.replace(anchor, anchor + "import chat.stoat.api.routes.channel.deleteForumPost\n", 1)
 write(screen, source)
 
-# Track edit/delete dialogs in the parent screen.
-replace_once(
-    screen,
-    """    var showTagMenu by remember { mutableStateOf(false) }
-
-    val selectedTagKey""",
-    """    var showTagMenu by remember { mutableStateOf(false) }
-    var editingPost by remember { mutableStateOf<ForumPost?>(null) }
+# Track edit/delete dialogs in the parent screen. The current Discord-style
+# forum screen no longer has the old showTagMenu state, so use a stable anchor
+# shared by the current list/filters layout and the earlier implementation.
+screen_source = read(screen)
+if "var editingPost by remember" not in screen_source:
+    anchor = "    var guidelinesExpanded by remember(channelId) { mutableStateOf(false) }"
+    if screen_source.count(anchor) != 1:
+        raise SystemExit("Could not find the forum screen state anchor for edit/delete dialogs.")
+    state_block = """    var editingPost by remember { mutableStateOf<ForumPost?>(null) }
     var deletingPost by remember { mutableStateOf<ForumPost?>(null) }
     var isEditingPost by remember { mutableStateOf(false) }
     var isDeletingPost by remember { mutableStateOf(false) }
-
-    val selectedTagKey""",
-    "add forum edit/delete dialog state",
-)
+"""
+    write(screen, screen_source.replace(anchor, state_block + anchor, 1))
 
 # Both list and gallery cards get the signed-in identity and owner actions.
 screen_source = read(screen)
