@@ -84,6 +84,8 @@ jobs:
           python3 .github/overlay/apply-composer-notifications.py
           python3 -m py_compile .github/overlay/apply-community-discovery.py
           python3 .github/overlay/apply-community-discovery.py
+          python3 -m py_compile .github/overlay/apply-duper-forums.py
+          python3 .github/overlay/apply-duper-forums.py
           python3 -m py_compile .github/overlay/apply-duper-official-server-link.py
           python3 .github/overlay/apply-duper-official-server-link.py
           python3 -m py_compile .github/overlay/apply-invite-performance.py
