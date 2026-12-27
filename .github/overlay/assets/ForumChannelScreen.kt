@@ -185,7 +185,11 @@ fun ForumChannelScreen(
                 limit = 50,
             )
             if (nextPage.isNotEmpty()) {
-                posts = posts + nextPage
+                val alreadyLoaded = posts.mapNotNull { it.channel.id }.toSet()
+                val uniquePage = nextPage.filter { post ->
+                    post.channel.id == null || post.channel.id !in alreadyLoaded
+                }
+                posts = posts + uniquePage
                 nextOffset += nextPage.size
             }
             hasMore = nextPage.size == 50
@@ -198,19 +202,19 @@ fun ForumChannelScreen(
         }
     }
 
-    LaunchedEffect(viewMode, posts.size, hasMore, loadingMore, loading) {
-        if (loading || !hasMore) return@LaunchedEffect
-        if (viewMode == "gallery") {
-            snapshotFlow {
-                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            }.collect { lastVisible ->
-                if (lastVisible >= posts.size - 5) loadMore()
+    // Keep this observer alive while paging. Keying the effect on loadingMore
+    // cancels the collector exactly when loadMore() sets loadingMore=true.
+    LaunchedEffect(channelId, viewMode) {
+        snapshotFlow {
+            val lastVisible = if (viewMode == "gallery") {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            } else {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             }
-        } else {
-            snapshotFlow {
-                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            }.collect { lastVisible ->
-                if (lastVisible >= posts.size - 5) loadMore()
+            Triple(lastVisible, posts.size, loading || loadingMore || !hasMore)
+        }.collect { (lastVisible, loadedCount, blocked) ->
+            if (!blocked && loadedCount > 0 && lastVisible >= loadedCount - 5) {
+                loadMore()
             }
         }
     }
@@ -505,7 +509,7 @@ fun ForumChannelScreen(
                                     val emoji = post.channel.defaultReactionEmoji?.takeIf { it.isNotBlank() } ?: return@launch
                                     val users = post.starter.reactions?.get(emoji).orEmpty()
                                     runCatching {
-                                        if (StoatAPI.selfId in users) unreact(postId, messageId, emoji)
+                                        if (StoatAPI.selfId != null && StoatAPI.selfId in users) unreact(postId, messageId, emoji)
                                         else react(postId, messageId, emoji)
                                     }.onSuccess { refresh() }
                                         .onFailure { error = it.message ?: "No se pudo reaccionar." }
