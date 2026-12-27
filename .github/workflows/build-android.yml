@@ -84,6 +84,8 @@ jobs:
           python3 .github/overlay/apply-composer-notifications.py
           python3 -m py_compile .github/overlay/apply-community-discovery.py
           python3 .github/overlay/apply-community-discovery.py
+          python3 -m py_compile .github/overlay/apply-duper-official-server-link.py
+          python3 .github/overlay/apply-duper-official-server-link.py
           python3 -m py_compile .github/overlay/apply-invite-performance.py
           python3 .github/overlay/apply-invite-performance.py
           python3 -m py_compile .github/overlay/apply-extra-performance.py
@@ -108,6 +110,8 @@ jobs:
           python3 .github/overlay/apply-external-gif-providers.py
           python3 -m py_compile .github/overlay/apply-giphy-policy.py
           python3 .github/overlay/apply-giphy-policy.py
+          python3 -m py_compile .github/overlay/apply-duper-provider-gif-fixes.py
+          python3 .github/overlay/apply-duper-provider-gif-fixes.py
           python3 -m py_compile .github/overlay/apply-duper-compile-invariants.py
           python3 .github/overlay/apply-duper-compile-invariants.py
           python3 -m py_compile .github/overlay/apply-duper-media-reliability.py
