@@ -57,6 +57,7 @@ replace_once(
         channelId = channelId,
         name = title.trim().take(100),
         forumTagIds = tagIds.distinct().take(10),
+        archived = false,
     )
     editMessage(
         channelId = channelId,
