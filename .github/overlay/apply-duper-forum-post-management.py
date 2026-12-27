@@ -63,14 +63,8 @@ replace_once(
         channelId = channelId,
         messageId = starterMessageId,
         newContent = content.trim().take(2000),
+        attachments = imageAttachmentIds.distinct().take(10),
     )
-    if (imageAttachmentIds.isNotEmpty()) {
-        sendMessage(
-            channelId = channelId,
-            content = "",
-            attachments = imageAttachmentIds.distinct().take(10),
-        )
-    }
 }
 
 suspend fun deleteForumPost(channelId: String) {
@@ -512,5 +506,43 @@ if "private fun ForumEditPostDialog(" not in screen_source:
         raise SystemExit("Could not find forum settings dialog insertion point.")
     screen_source = screen_source.replace(insert_before, edit_dialog + insert_before, 1)
     write(screen, screen_source)
+
+
+# Editing a forum starter must append new attachments to the original post message,
+# not create a second reply. Keep the existing starter attachments intact.
+message_api = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/channel/Channel.kt"
+replace_once(
+    message_api,
+    """data class EditMessageBody(
+    val content: String?
+)""",
+    """data class EditMessageBody(
+    val content: String?,
+    val attachments: List<String>? = null,
+)""",
+    "support attachment IDs in the message edit body",
+)
+replace_once(
+    message_api,
+    """suspend fun editMessage(channelId: String, messageId: String, newContent: String? = null) {""",
+    """suspend fun editMessage(
+    channelId: String,
+    messageId: String,
+    newContent: String? = null,
+    attachments: List<String>? = null,
+) {""",
+    "accept attachments when editing a message",
+)
+replace_once(
+    message_api,
+    """            EditMessageBody(
+                content = newContent
+            )""",
+    """            EditMessageBody(
+                content = newContent,
+                attachments = attachments,
+            )""",
+    "serialize edited message attachments",
+)
 
 print("Forum posts now support owner editing, deletion, and image replies that become list/gallery thumbnails.")
