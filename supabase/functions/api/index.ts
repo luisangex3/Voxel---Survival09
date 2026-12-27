@@ -595,18 +595,49 @@ const applyOverride = (current: bigint, override: any): bigint => {
   const deny = toBigInt(override.d ?? override.deny ?? 0)
   return (current | allow) & ~deny
 }
+
+// Bit 42 is reserved by Duper for the server-wide Administrator permission.
+// All currently defined safe permission bits fit in the first 52 bits.
+const ADMINISTRATOR_PERMISSION = 1n << 42n
+const ALL_SAFE_PERMISSIONS = (1n << 52n) - 1n
+const VIEW_AND_HISTORY_PERMISSIONS = (1n << 20n) | (1n << 21n)
+
+function serverRolePermissionBits(server: any, member: any): bigint {
+  let permissions = toBigInt(server.default_permissions ?? 7340032)
+  for (const roleId of member.roles ?? []) {
+    permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
+  }
+  return permissions
+}
+
+function applyMemberPermissionRestrictions(permissions: bigint, member: any): bigint {
+  if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
+    // Timeouts remain effective even for administrators.
+    return permissions & VIEW_AND_HISTORY_PERMISSIONS
+  }
+  return permissions
+}
+
 function resolveChannelPermissions(userId: string, c: any, server: any, member: any): bigint {
   // Require membership before granting even an owner's channel permissions.
   if (!server || !member) return 0n
   if (server.owner_id === userId) return (1n << 63n) - 1n
-  let permissions = toBigInt(server.default_permissions ?? 7340032)
-  for (const roleId of member.roles ?? []) permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
-  if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
-    permissions &= (1n << 20n) | (1n << 21n)
+
+  const serverPermissions = serverRolePermissionBits(server, member)
+  const isAdministrator = (serverPermissions & ADMINISTRATOR_PERMISSION) !== 0n
+  let permissions: bigint
+
+  if (isAdministrator) {
+    // Discord-style Administrator bypasses every channel-level allow/deny.
+    permissions = ALL_SAFE_PERMISSIONS
+  } else {
+    permissions = applyOverride(serverPermissions, c.default_permissions)
+    for (const roleId of member.roles ?? []) {
+      permissions = applyOverride(permissions, c.role_permissions?.[roleId])
+    }
   }
-  permissions = applyOverride(permissions, c.default_permissions)
-  for (const roleId of member.roles ?? []) permissions = applyOverride(permissions, c.role_permissions?.[roleId])
-  return permissions
+
+  return applyMemberPermissionRestrictions(permissions, member)
 }
 async function effectiveChannelPermissions(userId: string, c: any): Promise<bigint> {
   if (!c.server_id) return (1n << 63n) - 1n
@@ -620,30 +651,29 @@ async function serverPermission(userId: string, server: any): Promise<bigint> {
   if (server.owner_id === userId) return (1n << 63n) - 1n
   const { data: member } = await db.from('st_members').select('roles,timeout_until').eq('server_id', server.id).eq('user_id', userId).maybeSingle()
   if (!member) return 0n
-  let permissions = toBigInt(server.default_permissions ?? 7340032)
-  for (const roleId of member.roles ?? []) permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
-  if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
-    permissions &= (1n << 20n) | (1n << 21n)
+
+  let permissions = serverRolePermissionBits(server, member)
+  if ((permissions & ADMINISTRATOR_PERMISSION) !== 0n) {
+    permissions = ALL_SAFE_PERMISSIONS
   }
-  return permissions
+  return applyMemberPermissionRestrictions(permissions, member)
 }
 function filterChannelsVisibleToMember(userId: string, server: any, member: any, channels: any[]) {
   if (server.owner_id === userId) return channels
   if (!member) return []
 
-  let permissions = toBigInt(server.default_permissions ?? 7340032)
-  for (const roleId of member.roles ?? []) {
-    permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
-  }
-  if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
-    permissions &= (1n << 20n) | (1n << 21n)
+  const serverPermissions = serverRolePermissionBits(server, member)
+  if ((serverPermissions & ADMINISTRATOR_PERMISSION) !== 0n) {
+    // Administrator can see channels even when @everyone or a role denies VIEW_CHANNEL.
+    return channels
   }
 
   return channels.filter((channel: any) => {
-    let channelPermissions = applyOverride(permissions, channel.default_permissions)
+    let channelPermissions = applyOverride(serverPermissions, channel.default_permissions)
     for (const roleId of member.roles ?? []) {
       channelPermissions = applyOverride(channelPermissions, channel.role_permissions?.[roleId])
     }
+    channelPermissions = applyMemberPermissionRestrictions(channelPermissions, member)
     return (channelPermissions & (1n << 20n)) !== 0n
   })
 }
