@@ -912,14 +912,28 @@ async function sendMessagePush(channel: any, message: any) {
       const mentionedIds = [...new Set((message.mentions ?? []).filter((id: any) =>
         typeof id === 'string' && id.length > 0 && id !== message.author_id
       ))]
-      if (!mentionedIds.length) return
-      const { data: members, error: memberError } = await db.from('st_members')
-        .select('user_id').eq('server_id', channel.server_id).in('user_id', mentionedIds)
-      if (memberError) {
-        console.error('FCM mention recipient lookup failed', memberError)
-        return
+      targetIds = []
+      if (mentionedIds.length) {
+        const { data: members, error: memberError } = await db.from('st_members')
+          .select('user_id').eq('server_id', channel.server_id).in('user_id', mentionedIds)
+        if (memberError) {
+          console.error('FCM mention recipient lookup failed', memberError)
+          return
+        }
+        targetIds.push(...(members ?? []).map((member: any) => String(member.user_id)))
       }
-      targetIds = (members ?? []).map((member: any) => member.user_id)
+      // Forum subscribers receive notifications for replies even when they are
+      // not explicitly mentioned. This is the per-post Follow behavior from Discord.
+      if (channel.parent_id) {
+        const { data: followers, error: followerError } = await db.from('st_forum_post_followers')
+          .select('user_id').eq('channel_id', channel.id)
+        if (followerError) {
+          console.error('Forum follower push lookup failed', followerError)
+        } else {
+          targetIds.push(...(followers ?? []).map((row: any) => String(row.user_id)))
+        }
+      }
+      if (!targetIds.length) return
     }
   } else {
     targetIds = (await recipients(channel.id)).filter((id: string) => id !== message.author_id)
@@ -2282,6 +2296,28 @@ Deno.serve(async (req: Request) => {
       const { data: members } = ids.length ? await db.from('st_users').select('*').in('id', ids) : { data: [] }
       return json(await userObjects(members ?? [], me.id))
     }
+    // Follow/unfollow a single forum discussion. Membership and channel access
+    // are checked before every read or mutation.
+    if (p[0] === 'channels' && p[1] && p[2] === 'follow' && p.length === 3) {
+      const channel = await canReadChannel(me.id, p[1])
+      if (!channel || !channel.parent_id) return err('NotFound', 404)
+      if (req.method === 'GET') {
+        const { data, error } = await db.from('st_forum_post_followers')
+          .select('user_id').eq('channel_id', p[1]).eq('user_id', me.id).maybeSingle()
+        if (error) return err('InternalError', 500)
+        return json({ followed: !!data })
+      }
+      if (req.method === 'PUT') {
+        const { error } = await db.from('st_forum_post_followers')
+          .upsert({ channel_id: p[1], user_id: me.id }, { onConflict: 'channel_id,user_id' })
+        return error ? err('InternalError', 500) : empty()
+      }
+      if (req.method === 'DELETE') {
+        const { error } = await db.from('st_forum_post_followers')
+          .delete().eq('channel_id', p[1]).eq('user_id', me.id)
+        return error ? err('InternalError', 500) : empty()
+      }
+    }
     // Voice calls remain unavailable while this feature is in maintenance.
     if (req.method === 'POST' && p[0] === 'channels' && p[2] === 'join_call') {
       return err('VoiceUnavailable', 503)
@@ -2301,6 +2337,8 @@ Deno.serve(async (req: Request) => {
           .split(',').map((value) => value.trim()).filter(Boolean))].slice(0, 10)
         const sort = String(url.searchParams.get('sort') ?? forum.forum_sort_order ?? 'activity')
         if (sort !== 'activity' && sort !== 'created') return err('InvalidForumSort', 400)
+        const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 50, 50))
+        const offset = Math.max(0, Math.min(Number(url.searchParams.get('offset')) || 0, 100000))
 
         // Archive idle, unlocked posts lazily when the forum is opened.
         if (!archivedView) {
@@ -2319,7 +2357,7 @@ Deno.serve(async (req: Request) => {
           .order('forum_pinned', { ascending: false })
           .order(sort === 'created' ? 'created_at' : 'last_activity_at', { ascending: false })
           .order('id', { ascending: false })
-          .limit(50)
+          .range(offset, offset + limit - 1)
         if (queryText) postsQuery = postsQuery.ilike('name', '%' + queryText.replace(/[%_]/g, '') + '%')
         if (tagIds.length) postsQuery = postsQuery.contains('forum_tag_ids', tagIds)
 
@@ -2331,53 +2369,67 @@ Deno.serve(async (req: Request) => {
         const rows = posts ?? []
         const starterIds = [...new Set(rows.map((post: any) => post.starter_message_id).filter(Boolean))]
         const postChannelIds = rows.map((post: any) => post.id)
-        const [{ data: starterRows }, { data: replyRows }, { data: authorUsers }] = await Promise.all([
+        const lastReplyIds = [...new Set(rows
+          .map((post: any) => post.last_message_id)
+          .filter((id: any) => typeof id === 'string' && id.length > 0 && !starterIds.includes(id)))]
+
+        const [{ data: starterRows }, { data: lastReplyRows }, { data: followedRows }] = await Promise.all([
           starterIds.length
             ? db.from('st_messages').select('*').in('id', starterIds)
             : Promise.resolve({ data: [] }),
-          postChannelIds.length
-            ? db.from('st_messages').select('*').in('channel_id', postChannelIds)
-              .order('created_at', { ascending: false }).limit(400)
+          lastReplyIds.length
+            ? db.from('st_messages').select('*').in('id', lastReplyIds)
             : Promise.resolve({ data: [] }),
-          rows.length
-            ? db.from('st_users').select('*').in('id', [...new Set(rows.map((post: any) => post.owner_id).filter(Boolean))])
+          postChannelIds.length
+            ? db.from('st_forum_post_followers').select('channel_id')
+              .eq('user_id', me.id).in('channel_id', postChannelIds)
             : Promise.resolve({ data: [] }),
         ])
-        const hydratedAuthors = await userObjects(authorUsers ?? [], me.id)
-        const authorMap = new Map((hydratedAuthors ?? []).map((user: any) => [user._id, user]))
-        // Forum previews use the same authenticated attachment metadata hydration
-        // as ordinary chat messages. Without it, image replies were invisible in
-        // the forum card even though opening the discussion showed the file.
+
+        // The exact last_message_id gives us the latest reply without scanning
+        // hundreds of unrelated messages from other forum posts.
         const hydratedForumMessages = await hydrateMessagePolls(
-          [...(starterRows ?? []), ...(replyRows ?? [])],
+          [...(starterRows ?? []), ...(lastReplyRows ?? [])],
           me.id,
         )
         const messageMap = new Map(hydratedForumMessages.map((message: any) => [message._id, message]))
-        const starterIdSet = new Set(starterIds)
-        const previewMap = new Map<string, any>()
-        for (const message of hydratedForumMessages) {
-          if (starterIdSet.has(message._id)) continue
-          const hasImage = (message.attachments ?? []).some((attachment: any) => {
+        const authorIds = [...new Set([
+          ...rows.map((post: any) => post.owner_id),
+          ...(lastReplyRows ?? []).map((message: any) => message.author_id),
+        ].filter((id: any) => typeof id === 'string' && id.length > 0))]
+        const { data: authorUsers } = authorIds.length
+          ? await db.from('st_users').select('*').in('id', authorIds)
+          : { data: [] }
+        const hydratedAuthors = await userObjects(authorUsers ?? [], me.id)
+        const authorMap = new Map((hydratedAuthors ?? []).map((user: any) => [user._id, user]))
+        const followedIds = new Set((followedRows ?? []).map((row: any) => String(row.channel_id)))
+        return json(rows.map((post: any) => {
+          const starter = messageMap.get(post.starter_message_id) ?? null
+          const lastMessage = messageMap.get(post.last_message_id) ?? null
+          const lastReply = lastMessage && lastMessage._id !== post.starter_message_id
+            ? lastMessage
+            : null
+          const hasImage = (message: any) => (message?.attachments ?? []).some((attachment: any) => {
             const mime = String(attachment.content_type ?? attachment.contentType ?? '').toLowerCase()
             return mime.startsWith('image/') || attachment.metadata?.type === 'Image'
           })
-          if (hasImage && !previewMap.has(message.channel)) {
-            previewMap.set(message.channel, message)
+          return {
+            channel: channelObject(post),
+            starter,
+            preview: hasImage(lastReply) ? lastReply : null,
+            author: authorMap.get(post.owner_id) ?? null,
+            last_reply: lastReply,
+            last_reply_author: lastReply?.author ? authorMap.get(lastReply.author) ?? null : null,
+            reply_count: Math.max(0, Number(post.message_count ?? 0) - 1),
+            tag_ids: post.forum_tag_ids ?? [],
+            archived: !!post.archived,
+            locked: !!post.locked,
+            pinned: !!post.forum_pinned,
+            followed: followedIds.has(String(post.id)),
+            created_at: post.created_at,
+            last_activity_at: post.last_activity_at,
           }
-        }
-        return json(rows.map((post: any) => ({
-          channel: channelObject(post),
-          starter: messageMap.get(post.starter_message_id) ?? null,
-          preview: previewMap.get(post.id) ?? null,
-          author: authorMap.get(post.owner_id) ?? null,
-          reply_count: Math.max(0, Number(post.message_count ?? 0) - 1),
-          tag_ids: post.forum_tag_ids ?? [],
-          archived: !!post.archived,
-          locked: !!post.locked,
-          pinned: !!post.forum_pinned,
-          created_at: post.created_at,
-          last_activity_at: post.last_activity_at,
-        })))
+        }))
       }
 
       if (req.method === 'POST') {
@@ -2451,6 +2503,10 @@ Deno.serve(async (req: Request) => {
           message_count: 1,
           last_activity_at: starter.created_at ?? now,
         }).eq('id', threadId)
+        // The author automatically follows their new discussion, matching
+        // Discord's post notification behavior.
+        await db.from('st_forum_post_followers')
+          .upsert({ channel_id: threadId, user_id: me.id }, { onConflict: 'channel_id,user_id' })
         queueMessagePush(thread, starter)
         const { data: author } = await db.from('st_users').select('*').eq('id', me.id).maybeSingle()
         const [mappedAuthor] = await userObjects(author ? [author] : [], me.id)
