@@ -2828,17 +2828,43 @@ Deno.serve(async (req: Request) => {
         const b = await bodyJson(req)
         const { data: old } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
+        if (c.parent_id && c.locked) return err('ThreadLocked', 403)
         const update: any = {
           content: b.content ?? old.content ?? '',
           edited_at: new Date().toISOString(),
         }
         if ('attachments' in b) {
           if (!Array.isArray(b.attachments)) return err('InvalidAttachments', 400)
-          if (b.attachments.length > 10) return err('TooManyAttachments', 400)
+          if (b.attachments.length > 10 || b.attachments.some((id: unknown) =>
+            typeof id !== 'string' || id.length === 0 || id.length > 128
+          )) return err('TooManyAttachments', 400)
+
           const oldAttachments = Array.isArray(old.attachments) ? old.attachments : []
-          const newAttachments = b.attachments
-            .filter((id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 128)
-            .map((id: string) => ({ _id: id, tag: 'attachments' }))
+          const oldAttachmentIds = new Set(oldAttachments.map((attachment: any) =>
+            String(attachment?._id ?? attachment?.id ?? '')
+          ).filter(Boolean))
+          const requestedIds = [...new Set(b.attachments as string[])]
+          const addedIds = requestedIds.filter((id) => !oldAttachmentIds.has(id))
+
+          if (addedIds.length) {
+            const access = await getChannelAccess(me.id, p[1])
+            if (!access || (access.permissions & (1n << 27n)) === 0n) {
+              return err('MissingPermission', 403)
+            }
+            const { data: ownedFiles, error: ownershipError } = await db.from('st_files')
+              .select('id')
+              .in('id', addedIds)
+              .eq('tag', 'attachments')
+              .eq('owner_id', me.id)
+            if (ownershipError) {
+              console.error('Forum edited attachment ownership check failed', ownershipError)
+              return err('InternalError', 500)
+            }
+            const ownedIds = new Set((ownedFiles ?? []).map((file: any) => String(file.id)))
+            if (addedIds.some((id) => !ownedIds.has(id))) return err('InvalidAttachments', 400)
+          }
+
+          const newAttachments = requestedIds.map((id) => ({ _id: id, tag: 'attachments' }))
           const uniqueAttachments = new Map<string, any>()
           for (const attachment of [...oldAttachments, ...newAttachments]) {
             const id = String(attachment?._id ?? attachment?.id ?? '')
