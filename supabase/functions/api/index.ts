@@ -1778,7 +1778,62 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method === 'GET' && p[0] === 'users' && p[2] === 'dm') {
       const targetId = p[1]
-      if (targetId === me.id) return err('InvalidOperation')
+      if (targetId === me.id) {
+        // The Android client opens its private Notes space by requesting a DM to itself.
+        // In Stoat this is a SavedMessages channel, not a regular two-person DM.
+        const findSavedMessages = () => db.from('st_channels').select('*')
+          .eq('channel_type', 'SavedMessages')
+          .is('server_id', null)
+          .eq('user_id', me.id)
+          .order('id', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+
+        const { data: existingSaved, error: lookupError } = await findSavedMessages()
+        if (lookupError) {
+          console.error('Saved messages channel lookup failed', lookupError)
+          return err('InternalError', 500)
+        }
+
+        let savedChannel: any = existingSaved
+        if (!savedChannel) {
+          const { data: createdSaved, error: createError } = await db.from('st_channels')
+            .insert({
+              id: ulid(),
+              channel_type: 'SavedMessages',
+              user_id: me.id,
+              owner_id: me.id,
+              active: true,
+            })
+            .select('*')
+            .single()
+
+          if (createError) {
+            // A second device/request may have created the channel at the same time.
+            const { data: racedSaved, error: racedLookupError } = await findSavedMessages()
+            if (racedLookupError || !racedSaved) {
+              console.error('Saved messages channel creation failed', createError, racedLookupError)
+              return err('InternalError', 500)
+            }
+            savedChannel = racedSaved
+          } else {
+            savedChannel = createdSaved
+          }
+        }
+
+        const { error: recipientError } = await db.from('st_channel_recipients')
+          .upsert(
+            { channel_id: savedChannel.id, user_id: me.id },
+            { onConflict: 'channel_id,user_id', ignoreDuplicates: true },
+          )
+        if (recipientError) {
+          console.error('Saved messages recipient setup failed', recipientError)
+          return err('InternalError', 500)
+        }
+
+        return json(channelObject(savedChannel, [me.id]))
+      }
+
       const { data: target } = await db.from('st_users').select('id').eq('id', targetId).maybeSingle()
       if (!target) return err('NotFound', 404)
       if (await relationStatus(me.id, targetId) === 'Blocked' || await relationStatus(targetId, me.id) === 'Blocked') return err('Blocked', 403)
