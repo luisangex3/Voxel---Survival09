@@ -196,6 +196,26 @@ for relative, old, new, label in strings:
     if not path.is_file():
         raise SystemExit(f"Missing required resource file: {path}")
     source = path.read_text(encoding="utf-8")
+
+    # This overlay runs more than once in CI: first with the shared overlays,
+    # then again after branding/translation updates. The XML anchor remains
+    # unchanged after insertion, so replace_once() would append duplicate keys
+    # on every run. Treat the two resource keys as an atomic, idempotent unit.
+    import re
+    keys = ("permission_administrator", "permission_administrator_description")
+    counts = {
+        key: len(re.findall(r'<string\\s+name="' + re.escape(key) + r'"(?:\\s|>)', source))
+        for key in keys
+    }
+    if all(count == 1 for count in counts.values()):
+        print(f"{label}: already present exactly once; leaving resources unchanged.")
+        continue
+    if any(count != 0 for count in counts.values()):
+        raise SystemExit(
+            f"{label}: expected both Administrator keys absent or present exactly once; "
+            f"found {counts}. Refusing to create invalid XML."
+        )
+
     source = replace_once(source, old, new, label)
     path.write_text(source, encoding="utf-8")
 
