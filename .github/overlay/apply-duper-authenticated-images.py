@@ -26,6 +26,26 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"{label}: expected one matching block, found {count}")
     return source.replace(old, new, 1)
 
+# Keep session-token changes observable to Compose. A plain Kotlin property
+# does not invalidate the app root, so after login/logout Glide could keep using
+# the empty or previous account's token for private attachment requests.
+api_path = "core/api/src/commonMain/kotlin/chat/stoat/api/StoatAPI.kt"
+api_source = read(api_path)
+if "import androidx.compose.runtime.mutableStateOf" not in api_source:
+    api_source = replace_once(
+        api_source,
+        "import androidx.compose.runtime.mutableStateMapOf\n",
+        "import androidx.compose.runtime.mutableStateMapOf\nimport androidx.compose.runtime.mutableStateOf\n",
+        "observable session token import",
+    )
+api_source = replace_once(
+    api_source,
+    '    var sessionToken: String = ""\n        private set\n',
+    '    var sessionToken: String by mutableStateOf("")\n        private set\n',
+    "recompose private image requests after login/logout",
+)
+write(api_path, api_source)
+
 # 1. Add a composition-local token bridge without making the design-system
 # module depend on the network/API module.
 common_path = "core/designsystem/src/commonMain/kotlin/chat/stoat/core/designsystem/components/RemoteImage.kt"
@@ -67,6 +87,7 @@ android_path = "core/designsystem/src/androidMain/kotlin/chat/stoat/core/designs
 android = read(android_path)
 imports = [
     ("import androidx.compose.runtime.Composable\n", "import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.remember\n"),
+    ("import android.graphics.drawable.Drawable\n", "import android.graphics.drawable.Drawable\nimport android.util.Log\n"),
     ("import com.bumptech.glide.load.engine.GlideException\n", "import com.bumptech.glide.load.engine.GlideException\nimport com.bumptech.glide.load.model.GlideUrl\nimport com.bumptech.glide.load.model.LazyHeaders\n"),
     ("import com.bumptech.glide.request.RequestListener\n", "import com.bumptech.glide.request.RequestListener\nimport com.bumptech.glide.signature.ObjectKey\n"),
     ("import com.bumptech.glide.request.target.Target\n", "import com.bumptech.glide.request.target.Target\nimport chat.stoat.core.model.data.STOAT_FILES\nimport java.security.MessageDigest\n"),
@@ -143,6 +164,32 @@ android = replace_once(
             }
 ''',
     "Android Glide session cache isolation",
+)
+
+android = replace_once(
+    android,
+    """    override fun onLoadFailed(
+        e: GlideException?,
+        model: Any?,
+        target: Target<Drawable>,
+        isFirstResource: Boolean
+    ): Boolean {
+        onError()
+        return false
+    }
+""",
+    """    override fun onLoadFailed(
+        e: GlideException?,
+        model: Any?,
+        target: Target<Drawable>,
+        isFirstResource: Boolean
+    ): Boolean {
+        Log.e("DuperRemoteImage", "Private/media image load failed: $model", e)
+        onError()
+        return false
+    }
+""",
+    "log Glide image failure for runtime diagnosis",
 )
 
 write(android_path, android)
