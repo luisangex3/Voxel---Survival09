@@ -306,11 +306,13 @@ replace_once(
                             text = { Text(if (post.archived) "Reabrir" else "Archivar") },
 """,
     """                    ) {
-                        if (isOwnPost || canManage) {
+                        if ((isOwnPost || canManage) && !post.locked) {
                             DropdownMenuItem(
                                 text = { Text("Editar publicación") },
                                 onClick = { menuExpanded = false; onEdit() },
                             )
+                        }
+                        if (isOwnPost || canManage) {
                             DropdownMenuItem(
                                 text = { Text("Eliminar publicación") },
                                 onClick = { menuExpanded = false; onDelete() },
