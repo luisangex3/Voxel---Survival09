@@ -295,7 +295,9 @@ share_additions = [
 ]
 for old, new in share_additions:
     if new not in share_source:
-        share_source = replace_once(share_source, old, new, "Share Profile imports")
+        if share_source.count(old) != 1:
+            raise SystemExit("Share Profile import patch point is missing or ambiguous: " + old)
+        share_source = share_source.replace(old, new, 1)
 new_share_function = r'''@Composable
 fun ShareProfileSheet(user: User) {
     val contents = remember(user) { UserQR.contents(user) }
