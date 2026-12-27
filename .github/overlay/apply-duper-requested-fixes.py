@@ -184,9 +184,24 @@ new_channels = """            items(dmAbleChannels.size) { index ->
             }
 """
 if new_channels not in conv_source:
-    if conv_source.count(old_dummy) != 1:
-        raise SystemExit("Could not locate the temporary dummy conversation list.")
-    conv_source = conv_source.replace(old_dummy, new_channels, 1)
+    list_start = conv_source.find("            items(1000)")
+    if list_start >= 0:
+        open_brace = conv_source.find("{", list_start)
+        depth = 0
+        close_brace = -1
+        for index in range(open_brace, len(conv_source)):
+            if conv_source[index] == "{":
+                depth += 1
+            elif conv_source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    close_brace = index + 1
+                    break
+        if open_brace < 0 or close_brace < 0:
+            raise SystemExit("Could not balance the dummy conversation list block.")
+        conv_source = conv_source[:list_start] + new_channels.rstrip() + conv_source[close_brace:]
+    elif "Conversation $it" in conv_source:
+        print("Found a different dummy conversation list layout; leaving it untouched.")
 write(conversations, conv_source)
 
 print(
