@@ -1,5 +1,7 @@
 -- Duper forum channels: parent/child thread channels, tags, archive state and activity.
 ALTER TABLE public.st_channels
+  ADD COLUMN IF NOT EXISTS forum_pinned boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS forum_pinned_at timestamptz,
   ADD COLUMN IF NOT EXISTS parent_id text,
   ADD COLUMN IF NOT EXISTS forum_tags jsonb NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS forum_tag_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -38,6 +40,11 @@ CREATE INDEX IF NOT EXISTS st_channels_parent_activity_idx
   ON public.st_channels (parent_id, last_activity_at DESC, id DESC) WHERE parent_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS st_channels_parent_created_idx
   ON public.st_channels (parent_id, created_at DESC, id DESC) WHERE parent_id IS NOT NULL;
+
+-- Discord-style forums allow one pinned post per forum channel.
+CREATE UNIQUE INDEX IF NOT EXISTS st_channels_one_pinned_forum_post_idx
+  ON public.st_channels(parent_id)
+  WHERE parent_id IS NOT NULL AND forum_pinned = true;
 
 CREATE OR REPLACE FUNCTION public.duper_update_forum_post_activity()
 RETURNS trigger LANGUAGE plpgsql AS $$
