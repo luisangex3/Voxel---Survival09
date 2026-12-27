@@ -37,6 +37,7 @@ data class ForumPost(
     val locked: Boolean = false,
     val pinned: Boolean = false,
     val followed: Boolean = false,
+    @SerialName("default_reaction_emoji") val defaultReactionEmoji: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("last_activity_at") val lastActivityAt: String? = null,
 )
