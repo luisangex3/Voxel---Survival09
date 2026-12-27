@@ -84,10 +84,10 @@ fun ImageAttachment(attachment: AutumnResource) {
     }
     val safeWidth = attachment.metadata?.width?.takeIf { it > 0L }?.toInt()
     val safeHeight = attachment.metadata?.height?.takeIf { it > 0L }?.toInt()
-    val thumbWidth = (safeWidth ?: 960).coerceIn(1, 1280)
-    val thumbHeight = (safeHeight ?: 720).coerceIn(1, 1280)
-    val previewUrl = originalUrl?.let {
-        it + "?width=$thumbWidth&height=$thumbHeight&quality=76&resize=contain"
+    // Current Stoat file server exposes an optimized preview at /attachments/{id}.
+    // The original remains /attachments/{id}/{filename}; query parameters are unsupported.
+    val previewUrl = attachmentId?.let {
+        "$STOAT_FILES/attachments/" + it
     }
     val imageAspectRatio = if (safeWidth != null && safeHeight != null) {
         (safeWidth.toFloat() / safeHeight.toFloat()).coerceIn(0.45f, 2.4f)
