@@ -429,7 +429,10 @@ if "NotificationDeepLink.pendingUserProfileId.collect" not in router_source:
         }
         viewModelScope.launch {
             NotificationDeepLink.pendingUserProfileId.collect { userId ->
-                if (!userId.isNullOrBlank()) pendingUserProfileId = userId
+                if (!userId.isNullOrBlank()) {
+                    pendingUserProfileId = userId
+                    NotificationDeepLink.pendingUserProfileId.value = null
+                }
             }
         }
     }
