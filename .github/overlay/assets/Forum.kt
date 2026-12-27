@@ -124,6 +124,31 @@ suspend fun setForumPostFollowed(channelId: String, followed: Boolean) {
     }
 }
 
+suspend fun addForumReplyImageToPost(post: ForumPost) {
+    val channelId = post.channel.id ?: throw IllegalArgumentException("Publicación inválida.")
+    val starterId = post.starter?.id ?: throw IllegalArgumentException("La publicación no tiene mensaje inicial.")
+    val existingIds = post.starter.attachments.orEmpty().mapNotNull { it.id }.toSet()
+    val imageIds = post.preview?.attachments.orEmpty()
+        .filter { attachment ->
+            attachment.contentType?.startsWith("image/", ignoreCase = true) == true ||
+                attachment.metadata?.type == "Image" ||
+                attachment.filename?.substringAfterLast('.', "")?.lowercase() in
+                    setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic")
+        }
+        .mapNotNull { it.id }
+        .distinct()
+        .filterNot { it in existingIds }
+    if (imageIds.isEmpty()) throw IllegalStateException("No hay imágenes nuevas para añadir.")
+    if (existingIds.size + imageIds.size > 10) {
+        throw IllegalStateException("La publicación ya alcanzó el límite de 10 archivos.")
+    }
+    editMessage(
+        channelId = channelId,
+        messageId = starterId,
+        attachments = imageIds,
+    )
+}
+
 suspend fun updateForumPost(
     channelId: String,
     archived: Boolean? = null,
