@@ -1228,6 +1228,10 @@ function socket(req: Request) {
             }
           } else if (event.event_type === 'MessageDelete') {
             send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
+          } else if (event.event_type === 'ChannelCreate') {
+            send({ type: 'ChannelCreate', ...payload })
+          } else if (event.event_type === 'ChannelDelete') {
+            send({ type: 'ChannelDelete', id: payload.id })
           } else if (event.event_type === 'PollUpdate') {
             send({ type: 'PollUpdate', ...payload })
           } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
@@ -2542,8 +2546,16 @@ Deno.serve(async (req: Request) => {
           forum_tag_ids: requestedTags,
         }
         const [hydratedStarter] = await hydrateMessagePolls([starter], me.id)
+        const createdChannel = channelObject(createdThread)
+        const { error: channelEventError } = await db.from('st_events').insert({
+          event_type: 'ChannelCreate',
+          server_id: thread.server_id,
+          channel_id: threadId,
+          payload: createdChannel,
+        })
+        if (channelEventError) console.error('Forum post channel create event failed', channelEventError)
         return json({
-          channel: channelObject(createdThread),
+          channel: createdChannel,
           starter: hydratedStarter ?? messageObject(starter),
           preview: null,
           author: mappedAuthor ?? null,
@@ -3018,7 +3030,16 @@ Deno.serve(async (req: Request) => {
       if (!c) return err('NotFound', 404)
       if (c.server_id) {
         if (c.owner_id !== me.id && !await canManageServer(me.id, c.server_id, 1n << 0n)) return err('MissingPermission', 403)
-        await db.from('st_channels').delete().eq('id', p[1])
+        const { error: deleteError } = await db.from('st_channels').delete().eq('id', p[1])
+        if (deleteError) return err('InternalError', 500)
+        if (c.parent_id) {
+          const { error: channelEventError } = await db.from('st_events').insert({
+            event_type: 'ChannelDelete',
+            server_id: c.server_id,
+            payload: { id: c.id },
+          })
+          if (channelEventError) console.error('Forum post channel delete event failed', channelEventError)
+        }
       } else {
         const { error } = await db.from('st_channel_recipients')
           .delete().eq('channel_id', p[1]).eq('user_id', me.id)
