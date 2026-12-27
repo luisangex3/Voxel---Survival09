@@ -2317,9 +2317,14 @@ Deno.serve(async (req: Request) => {
         }
         const rows = posts ?? []
         const starterIds = [...new Set(rows.map((post: any) => post.starter_message_id).filter(Boolean))]
-        const [{ data: starterRows }, { data: authorUsers }] = await Promise.all([
+        const postChannelIds = rows.map((post: any) => post.id)
+        const [{ data: starterRows }, { data: replyRows }, { data: authorUsers }] = await Promise.all([
           starterIds.length
             ? db.from('st_messages').select('*').in('id', starterIds)
+            : Promise.resolve({ data: [] }),
+          postChannelIds.length
+            ? db.from('st_messages').select('*').in('channel_id', postChannelIds)
+              .order('created_at', { ascending: false }).limit(400)
             : Promise.resolve({ data: [] }),
           rows.length
             ? db.from('st_users').select('*').in('id', [...new Set(rows.map((post: any) => post.owner_id).filter(Boolean))])
@@ -2327,12 +2332,30 @@ Deno.serve(async (req: Request) => {
         ])
         const hydratedAuthors = await userObjects(authorUsers ?? [], me.id)
         const authorMap = new Map((hydratedAuthors ?? []).map((user: any) => [user._id, user]))
-        const starterMap = new Map((starterRows ?? []).map((message: any) => [message.id, message]))
+        // Forum previews use the same authenticated attachment metadata hydration
+        // as ordinary chat messages. Without it, image replies were invisible in
+        // the forum card even though opening the discussion showed the file.
+        const hydratedForumMessages = await hydrateMessagePolls(
+          [...(starterRows ?? []), ...(replyRows ?? [])],
+          me.id,
+        )
+        const messageMap = new Map(hydratedForumMessages.map((message: any) => [message._id, message]))
+        const starterIdSet = new Set(starterIds)
+        const previewMap = new Map<string, any>()
+        for (const message of hydratedForumMessages) {
+          if (starterIdSet.has(message._id)) continue
+          const hasImage = (message.attachments ?? []).some((attachment: any) => {
+            const mime = String(attachment.content_type ?? attachment.contentType ?? '').toLowerCase()
+            return mime.startsWith('image/') || attachment.metadata?.type === 'Image'
+          })
+          if (hasImage && !previewMap.has(message.channel)) {
+            previewMap.set(message.channel, message)
+          }
+        }
         return json(rows.map((post: any) => ({
           channel: channelObject(post),
-          starter: starterMap.has(post.starter_message_id)
-            ? messageObject(starterMap.get(post.starter_message_id))
-            : null,
+          starter: messageMap.get(post.starter_message_id) ?? null,
+          preview: previewMap.get(post.id) ?? null,
           author: authorMap.get(post.owner_id) ?? null,
           reply_count: Math.max(0, Number(post.message_count ?? 0) - 1),
           tag_ids: post.forum_tag_ids ?? [],
@@ -2426,9 +2449,11 @@ Deno.serve(async (req: Request) => {
           last_activity_at: starter.created_at ?? now,
           forum_tag_ids: requestedTags,
         }
+        const [hydratedStarter] = await hydrateMessagePolls([starter], me.id)
         return json({
           channel: channelObject(createdThread),
-          starter: messageObject(starter),
+          starter: hydratedStarter ?? messageObject(starter),
+          preview: null,
           author: mappedAuthor ?? null,
           reply_count: 0,
           tag_ids: requestedTags,
