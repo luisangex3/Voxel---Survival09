@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path("for-android")
@@ -214,12 +215,22 @@ replace_once(
 # This overlay runs after Administrator; apply independent idempotent edits so
 # this remains stable if earlier overlays change surrounding formatting.
 roles = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Roles.kt"
-replace_once(
-    roles,
-    "            ChannelType.TextChannel, ChannelType.VoiceChannel -> {\n",
-    "            ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {\n",
-    "include ForumChannel in channel permission calculation",
-)
+role_path = ROOT / roles
+role_source = role_path.read_text(encoding="utf-8")
+if "ChannelType.ForumChannel -> {" not in role_source:
+    role_source, role_match_count = re.subn(
+        r"ChannelType\\.TextChannel\\s*,\\s*ChannelType\\.VoiceChannel\\s*->\\s*\\{",
+        "ChannelType.TextChannel, ChannelType.VoiceChannel, ChannelType.ForumChannel -> {",
+        role_source,
+        count=1,
+    )
+    if role_match_count != 1:
+        candidates = [line.strip() for line in role_source.splitlines() if "ChannelType." in line]
+        raise SystemExit(
+            "Could not add ForumChannel to Roles.permissionFor; matching channel-type cases: "
+            + repr(candidates)
+        )
+    role_path.write_text(role_source, encoding="utf-8")
 replace_once(
     roles,
     "                val server = StoatAPI.serverCache[channel.server]\n",
