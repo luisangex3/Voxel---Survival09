@@ -415,7 +415,7 @@ fun ForumChannelScreen(
                             forumLayout = layout,
                             forumSortOrder = sortOrder,
                             forumAutoArchiveMinutes = archiveMinutes,
-                            defaultReactionEmoji = defaultEmoji.ifBlank { null },
+                            defaultReactionEmoji = defaultEmoji,
                         )
                         showSettings = false
                     } catch (e: Exception) {
@@ -467,6 +467,14 @@ private fun ForumPostCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    if (post.pinned) {
+                        Text(
+                            "📌 Publicación fijada",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     if (selectedTags.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             selectedTags.forEach { tag ->
