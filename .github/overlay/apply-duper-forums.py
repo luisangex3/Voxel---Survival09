@@ -275,7 +275,19 @@ replace_once(
     "forum channel invite action",
 )
 
-# 5. Render a recognizable forum icon in the server channel list.
+# 5. Forum channels have a text composer placeholder when the composer is reused.
+message_field = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    message_field,
+    "        ChannelType.VoiceChannel -> Res.string.message_field_placeholder_voice\\n"
+    "        ChannelType.SavedMessages -> Res.string.message_field_placeholder_notes\\n",
+    "        ChannelType.VoiceChannel -> Res.string.message_field_placeholder_voice\\n"
+    "        ChannelType.ForumChannel -> Res.string.message_field_placeholder_text\\n"
+    "        ChannelType.SavedMessages -> Res.string.message_field_placeholder_notes\\n",
+    "forum channel composer placeholder",
+)
+
+# 6. Render a recognizable forum icon in the server channel list.
 icon = "shared/src/commonMain/kotlin/chat/stoat/composables/screens/chat/ChannelIcon.kt"
 replace_once(
     icon,
