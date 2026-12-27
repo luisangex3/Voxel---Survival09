@@ -2793,7 +2793,26 @@ Deno.serve(async (req: Request) => {
         const b = await bodyJson(req)
         const { data: old } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
-        const { data, error } = await db.from('st_messages').update({ content: b.content ?? '', edited_at: new Date().toISOString() }).eq('id', messageId).select('*').single()
+        const update: any = {
+          content: b.content ?? old.content ?? '',
+          edited_at: new Date().toISOString(),
+        }
+        if ('attachments' in b) {
+          if (!Array.isArray(b.attachments)) return err('InvalidAttachments', 400)
+          if (b.attachments.length > 10) return err('TooManyAttachments', 400)
+          const oldAttachments = Array.isArray(old.attachments) ? old.attachments : []
+          const newAttachments = b.attachments
+            .filter((id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 128)
+            .map((id: string) => ({ _id: id, tag: 'attachments' }))
+          const uniqueAttachments = new Map<string, any>()
+          for (const attachment of [...oldAttachments, ...newAttachments]) {
+            const id = String(attachment?._id ?? attachment?.id ?? '')
+            if (id) uniqueAttachments.set(id, attachment)
+          }
+          if (uniqueAttachments.size > 10) return err('TooManyAttachments', 400)
+          update.attachments = [...uniqueAttachments.values()]
+        }
+        const { data, error } = await db.from('st_messages').update(update).eq('id', messageId).select('*').single()
         if (error) return err('InternalError', 500)
         const [hydratedMessage] = await hydrateMessagePolls([data], me.id)
         return json(hydratedMessage ?? messageObject(data))
