@@ -2464,8 +2464,11 @@ Deno.serve(async (req: Request) => {
           }
         }
         if ('forum_tag_ids' in b) {
-          const { data: parent } = await db.from('st_channels').select('forum_tags').eq('id', c.parent_id).maybeSingle()
-          const allowedTags = Array.isArray(parent?.forum_tags) ? parent.forum_tags : []
+          const { data: parent } = await db.from('st_channels')
+            .select('forum_tags,forum_require_tag')
+            .eq('id', c.parent_id).maybeSingle()
+          if (!parent) return err('InvalidForumPost', 400)
+          const allowedTags = Array.isArray(parent.forum_tags) ? parent.forum_tags : []
           const ids = [...new Set((Array.isArray(b.forum_tag_ids) ? b.forum_tag_ids : [])
             .filter((id: unknown) => typeof id === 'string'))] as string[]
           if (ids.length > 10 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
