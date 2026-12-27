@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: duper-windows-\${{ github.ref }}
+  group: duper-windows-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -51,7 +51,7 @@ jobs:
       - name: Apply the same Duper shared-source overlays
         shell: bash
         env:
-          DUPER_GIPHY_ANDROID_API_KEY: \${{ secrets.DUPER_GIPHY_ANDROID_API_KEY }}
+          DUPER_GIPHY_ANDROID_API_KEY: ${{ secrets.DUPER_GIPHY_ANDROID_API_KEY }}
         run: |
           set -euo pipefail
           cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper-base.patch.xz.b64"
@@ -155,6 +155,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Duper-Windows
-          path: \${{ runner.temp }}/Duper-Windows/Duper-Windows.zip
+          path: ${{ runner.temp }}/Duper-Windows/Duper-Windows.zip
           if-no-files-found: error
           retention-days: 30
