@@ -2691,8 +2691,21 @@ Deno.serve(async (req: Request) => {
             const id = String(raw.id ?? '')
             const name = String(raw.name ?? '').trim()
             if (!/^[A-Z0-9]{26}$/.test(id) || !name || name.length > 20 || ids.has(id)) return err('InvalidForumTags', 400)
+            if (raw.emoji_id != null &&
+              (typeof raw.emoji_id !== 'string' || raw.emoji_id.length > 128)) {
+              return err('InvalidForumTags', 400)
+            }
+            if (raw.emoji_name != null &&
+              (typeof raw.emoji_name !== 'string' || raw.emoji_name.length > 64)) {
+              return err('InvalidForumTags', 400)
+            }
             ids.add(id)
-            tags.push({ id, name, moderated: raw.moderated === true })
+            const tag: any = { id, name, moderated: raw.moderated === true }
+            const emojiId = typeof raw.emoji_id === 'string' ? raw.emoji_id.trim() : ''
+            const emojiName = typeof raw.emoji_name === 'string' ? raw.emoji_name.trim() : ''
+            if (emojiId) tag.emoji_id = emojiId
+            if (emojiName) tag.emoji_name = emojiName
+            tags.push(tag)
           }
           update.forum_tags = tags
         }
