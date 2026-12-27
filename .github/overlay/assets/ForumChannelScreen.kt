@@ -316,6 +316,13 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo bloquear." }
                                 }
                             },
+                            onPin = { next ->
+                                scope.launch {
+                                    runCatching { updateForumPost(post.channel.id ?: return@launch, pinned = next) }
+                                        .onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo fijar." }
+                                }
+                            },
                         )
                     }
                 }
@@ -343,6 +350,13 @@ fun ForumChannelScreen(
                                     runCatching { updateForumPost(post.channel.id ?: return@launch, locked = next) }
                                         .onSuccess { refresh() }
                                         .onFailure { error = it.message ?: "No se pudo bloquear." }
+                                }
+                            },
+                            onPin = { next ->
+                                scope.launch {
+                                    runCatching { updateForumPost(post.channel.id ?: return@launch, pinned = next) }
+                                        .onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo fijar." }
                                 }
                             },
                         )
@@ -419,6 +433,7 @@ private fun ForumPostCard(
     onOpen: () -> Unit,
     onArchive: (Boolean) -> Unit,
     onLock: (Boolean) -> Unit,
+    onPin: (Boolean) -> Unit,
 ) {
     var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
     val selectedTags = tags.filter { it.id in post.tagIds }
@@ -478,6 +493,13 @@ private fun ForumPostCard(
                             },
                         )
                         if (canManage) {
+                            DropdownMenuItem(
+                                text = { Text(if (post.pinned) "Quitar fijado" else "Fijar publicación") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPin(!post.pinned)
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(if (post.locked) "Desbloquear" else "Bloquear") },
                                 onClick = {
