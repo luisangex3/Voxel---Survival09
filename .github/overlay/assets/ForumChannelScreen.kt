@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,12 @@ import chat.stoat.api.routes.channel.react
 import chat.stoat.api.routes.channel.unreact
 import chat.stoat.api.routes.channel.setForumPostFollowed
 import chat.stoat.api.routes.channel.updateForumPost
+import chat.stoat.api.realtime.frames.receivable.MessageFrame
+import chat.stoat.api.realtime.frames.receivable.MessageAppendFrame
+import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame
+import chat.stoat.api.realtime.frames.receivable.MessageDeleteFrame
+import chat.stoat.api.realtime.frames.receivable.MessageReactFrame
+import chat.stoat.api.realtime.frames.receivable.MessageUnreactFrame
 import chat.stoat.api.routes.server.patchServer
 import chat.stoat.callbacks.Action
 import chat.stoat.callbacks.ActionChannel
@@ -101,6 +108,7 @@ import chat.stoat.internals.extensions.rememberChannelPermissions
 import chat.stoat.internals.extensions.rememberServerPermissions
 import chat.stoat.navigation.ChatRouterDestination
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -140,6 +148,7 @@ fun ForumChannelScreen(
     val gridState = rememberLazyGridState()
 
     val selectedTagKey = selectedTags.sorted().joinToString(",")
+    val latestPosts by rememberUpdatedState(posts)
 
     LaunchedEffect(channelId, query, selectedTagKey, sort, archived) {
         if (query.isNotBlank()) delay(300)
@@ -244,6 +253,55 @@ fun ForumChannelScreen(
             error = null
         } finally {
             loading = false
+        }
+    }
+
+    // Refresh only when a realtime event belongs to one of the currently
+    // displayed post conversations. A short debounce groups bursts of replies
+    // and reactions into one metadata request instead of polling the server.
+    LaunchedEffect(channelId, query, selectedTagKey, sort, archived) {
+        var refreshJob: Job? = null
+
+        suspend fun refreshRecentPosts() {
+            val firstPage = fetchForumPosts(
+                channelId = channelId,
+                query = query,
+                tagIds = selectedTagKey.split(',').filter { it.isNotBlank() },
+                sort = sort,
+                archived = archived,
+                offset = 0,
+                limit = 50,
+            )
+            val freshIds = firstPage.mapNotNull { it.channel.id }.toSet()
+            val olderPosts = latestPosts.filter { it.channel.id !in freshIds }
+            val merged = (firstPage + olderPosts).distinctBy { it.channel.id ?: it.createdAt.orEmpty() }
+            posts = merged
+            nextOffset = merged.size
+            hasMore = firstPage.size == 50 || olderPosts.isNotEmpty()
+            error = null
+        }
+
+        StoatAPI.wsFrameChannel.collect { frame ->
+            val visiblePostIds = latestPosts.mapNotNull { it.channel.id }.toSet()
+            if (visiblePostIds.isEmpty()) return@collect
+
+            val affectedChannelId = when (frame) {
+                is MessageFrame -> frame.channel
+                is MessageAppendFrame -> frame.channel
+                is MessageUpdateFrame -> frame.channel
+                is MessageDeleteFrame -> frame.channel
+                is MessageReactFrame -> frame.channel_id
+                is MessageUnreactFrame -> frame.channel_id
+                else -> null
+            }
+            if (affectedChannelId != null && affectedChannelId in visiblePostIds) {
+                refreshJob?.cancel()
+                refreshJob = launch {
+                    delay(350)
+                    runCatching { refreshRecentPosts() }
+                        .onFailure { error = it.message ?: "No se pudo actualizar la actividad del foro." }
+                }
+            }
         }
     }
 
