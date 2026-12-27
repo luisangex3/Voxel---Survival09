@@ -2519,8 +2519,15 @@ Deno.serve(async (req: Request) => {
         }
         if ('archived' in b) {
           if (typeof b.archived !== 'boolean') return err('InvalidForumArchiveState', 400)
+          const remainsLocked = typeof b.locked === 'boolean' ? b.locked : c.locked === true
+          if (b.archived === false && remainsLocked) return err('ThreadLocked', 403)
           update.archived = b.archived
           update.archived_at = b.archived ? new Date().toISOString() : null
+          if (b.archived) {
+            // Like Discord, archiving a pinned forum post removes its pin.
+            update.forum_pinned = false
+            update.forum_pinned_at = null
+          }
         }
         if ('locked' in b) {
           if (typeof b.locked !== 'boolean') return err('InvalidForumLockState', 400)
@@ -2528,6 +2535,8 @@ Deno.serve(async (req: Request) => {
           if (b.locked) {
             update.archived = true
             update.archived_at = new Date().toISOString()
+            update.forum_pinned = false
+            update.forum_pinned_at = null
           }
         }
         if ('forum_tag_ids' in b) {
