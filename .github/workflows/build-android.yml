@@ -134,6 +134,10 @@ jobs:
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
           # The debug Gradle variant overrides app_name from this property.
           sed -i 's/^build.debug.app_name=.*/build.debug.app_name=Duper/' for-android/stoatbuild.properties
+          # The upstream example enables Sentry mapping uploads by default. CI has no Sentry auth token,
+          # so disable only this optional upload task; R8/resource shrinking and runtime Sentry stay enabled.
+          sed -i 's/^sentry.upload_mappings=.*/sentry.upload_mappings=false/' for-android/stoatbuild.properties
+          grep -qx 'sentry.upload_mappings=false' for-android/stoatbuild.properties
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-ui-logo.py
           python3 .github/overlay/install-duper-notification-icon.py
