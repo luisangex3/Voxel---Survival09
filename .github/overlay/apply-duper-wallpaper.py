@@ -160,16 +160,16 @@ new_toaster = """        val toaster = LocalToaster.current
                 baseColorScheme
             } else {
                 baseColorScheme.copy(
-                    background = baseColorScheme.background.copy(alpha = 0.42f),
-                    surface = baseColorScheme.surface.copy(alpha = 0.48f),
-                    surfaceVariant = baseColorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    surfaceDim = baseColorScheme.surfaceDim.copy(alpha = 0.58f),
-                    surfaceBright = baseColorScheme.surfaceBright.copy(alpha = 0.48f),
-                    surfaceContainerLowest = baseColorScheme.surfaceContainerLowest.copy(alpha = 0.34f),
-                    surfaceContainerLow = baseColorScheme.surfaceContainerLow.copy(alpha = 0.42f),
-                    surfaceContainer = baseColorScheme.surfaceContainer.copy(alpha = 0.50f),
-                    surfaceContainerHigh = baseColorScheme.surfaceContainerHigh.copy(alpha = 0.58f),
-                    surfaceContainerHighest = baseColorScheme.surfaceContainerHighest.copy(alpha = 0.66f),
+                    background = baseColorScheme.background.copy(alpha = 0.18f),
+                    surface = baseColorScheme.surface.copy(alpha = 0.22f),
+                    surfaceVariant = baseColorScheme.surfaceVariant.copy(alpha = 0.26f),
+                    surfaceDim = baseColorScheme.surfaceDim.copy(alpha = 0.32f),
+                    surfaceBright = baseColorScheme.surfaceBright.copy(alpha = 0.22f),
+                    surfaceContainerLowest = baseColorScheme.surfaceContainerLowest.copy(alpha = 0.08f),
+                    surfaceContainerLow = baseColorScheme.surfaceContainerLow.copy(alpha = 0.14f),
+                    surfaceContainer = baseColorScheme.surfaceContainer.copy(alpha = 0.20f),
+                    surfaceContainerHigh = baseColorScheme.surfaceContainerHigh.copy(alpha = 0.28f),
+                    surfaceContainerHighest = baseColorScheme.surfaceContainerHighest.copy(alpha = 0.36f),
                 )
             }
         }
@@ -205,7 +205,7 @@ new_box = """        Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.08f))
+                        .background(Color.Black.copy(alpha = 0.02f))
                 )
             }
             MaterialTheme(
