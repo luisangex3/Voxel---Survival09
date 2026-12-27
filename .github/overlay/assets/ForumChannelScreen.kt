@@ -113,6 +113,7 @@ fun ForumChannelScreen(
     var query by remember(channelId) { mutableStateOf("") }
     var selectedTags by remember(channelId) { mutableStateOf<Set<String>>(emptySet()) }
     var sort by remember(channelId) { mutableStateOf(channel?.forumSortOrder ?: "activity") }
+    var viewMode by remember(channelId) { mutableStateOf(channel?.forumLayout ?: "list") }
     var archived by remember(channelId) { mutableStateOf(false) }
     var showComposer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -191,15 +192,6 @@ fun ForumChannelScreen(
                 },
             )
         },
-        floatingActionButton = {
-            if (canPost) {
-                androidx.compose.material3.FloatingActionButton(
-                    onClick = { showComposer = true },
-                ) {
-                    Icon(StoatIcons.Add.painter(), contentDescription = "Crear publicación")
-                }
-            }
-        },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding),
@@ -214,13 +206,29 @@ fun ForumChannelScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(100) },
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                singleLine = true,
-                placeholder = { Text("Buscar publicaciones") },
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(100) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("Buscar o crear una publicación") },
+                )
+                if (canPost) {
+                    Button(
+                        onClick = { showComposer = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Icon(StoatIcons.Add.painter(), contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Nueva")
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -230,7 +238,7 @@ fun ForumChannelScreen(
                     FilterChip(
                         selected = archived || sort != "activity",
                         onClick = { showSortMenu = true },
-                        label = { Text("↕ Ordenar y ver") },
+                        label = { Text("↕ " + if (sort == "activity") "Actividad" else "Más recientes") },
                     )
                     DropdownMenu(
                         expanded = showSortMenu,
@@ -251,6 +259,14 @@ fun ForumChannelScreen(
                         DropdownMenuItem(
                             text = { Text("Publicaciones activas") },
                             onClick = { archived = false; showSortMenu = false },
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(if (viewMode == "list") "Vista de galería" else "Vista de lista") },
+                            onClick = {
+                                viewMode = if (viewMode == "list") "gallery" else "list"
+                                showSortMenu = false
+                            },
                         )
                     }
                 }
@@ -316,7 +332,7 @@ fun ForumChannelScreen(
                     }
                 }
 
-                channel?.forumLayout == "gallery" -> LazyVerticalGrid(
+                viewMode == "gallery" -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(260.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
