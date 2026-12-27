@@ -33,14 +33,27 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 # ---------------------------------------------------------------------------
 permissions_path = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/Permissions.kt"
 permissions = read(permissions_path)
-permissions = replace_once(
-    permissions,
-    "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
-    "    // * Server-wide administrator (bypasses channel permission overrides)\n"
-    "    Administrator(1L shl 42),\n\n"
-    "    // * Grant all permissions\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\n",
-    "add Administrator permission bit",
-)
+# The base patch may already contain the enum entry. This overlay is
+# intentionally run twice by CI, so insertion must be idempotent.
+import re
+administrator_entries = re.findall(r"(?m)^\\s*Administrator\\s*\\([^\\n]*\\),?\\s*$", permissions)
+if len(administrator_entries) > 1:
+    raise SystemExit(
+        f"Administrator permission bit is duplicated ({len(administrator_entries)} entries)."
+    )
+if len(administrator_entries) == 0:
+    permissions = replace_once(
+        permissions,
+        "    // * Grant all permissions\\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\\n",
+        "    // * Server-wide administrator (bypasses channel permission overrides)\\n"
+        "    Administrator(1L shl 42),\\n\\n"
+        "    // * Grant all permissions\\n    GrantAllSafe(0x000FFFFFFFFFFFFFL),\\n",
+        "add Administrator permission bit",
+    )
+else:
+    if "Administrator(1L shl 42)" not in permissions:
+        raise SystemExit("An Administrator enum entry exists with an unexpected permission bit.")
+    print("Administrator permission bit: already present exactly once; leaving enum unchanged.")
 write(permissions_path, permissions)
 
 # ---------------------------------------------------------------------------
