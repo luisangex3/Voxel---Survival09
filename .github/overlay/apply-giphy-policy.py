@@ -165,8 +165,8 @@ replace_once(
 replace_once(
     embed_path,
     "            val proxied = !GifboxEmbeds.isGifbox(embed)\n",
-    "            val proxied = !GifboxEmbeds.isGifbox(embed) && !isGiphy\n",
-    "bypass January proxy for GIPHY video",
+    "            val proxied = !GifboxEmbeds.isGifbox(embed) && !ProviderGifEmbeds.isProviderGif(embed)\n",
+    "load Tenor and GIPHY provider video directly instead of through January proxy",
 )
 replace_once(
     embed_path,
@@ -187,8 +187,8 @@ replace_once(
 replace_once(
     embed_path,
     "                url = asJanuaryProxyUrl(image.url!!),\n",
-    "                url = if (isGiphy) image.url!! else asJanuaryProxyUrl(image.url!!),\n",
-    "bypass January proxy for GIPHY image",
+    "                url = if (ProviderGifEmbeds.isProviderGif(embed)) image.url!! else asJanuaryProxyUrl(image.url!!),\n",
+    "load Tenor and GIPHY provider image media directly",
 )
 replace_once(
     embed_path,
