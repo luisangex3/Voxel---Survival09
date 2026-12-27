@@ -2448,6 +2448,7 @@ Deno.serve(async (req: Request) => {
             locked: !!post.locked,
             pinned: !!post.forum_pinned,
             followed: followedIds.has(String(post.id)),
+            default_reaction_emoji: forum.default_reaction_emoji ?? null,
             created_at: post.created_at,
             last_activity_at: post.last_activity_at,
           }
