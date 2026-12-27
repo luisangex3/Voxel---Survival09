@@ -236,6 +236,7 @@ function channelObject(c: any, recipients?: string[]) {
     parent_id: c.parent_id ?? undefined,
     forum_tags: c.forum_tags ?? [],
     forum_tag_ids: c.forum_tag_ids ?? [],
+    forum_pinned: c.forum_pinned ?? false,
     forum_guidelines: c.forum_guidelines ?? undefined,
     forum_require_tag: c.forum_require_tag ?? false,
     forum_layout: c.forum_layout ?? 'list',
@@ -2272,6 +2273,7 @@ Deno.serve(async (req: Request) => {
 
         let postsQuery = db.from('st_channels').select('*')
           .eq('parent_id', forum.id).eq('archived', archivedView)
+          .order('forum_pinned', { ascending: false })
           .order(sort === 'created' ? 'created_at' : 'last_activity_at', { ascending: false })
           .order('id', { ascending: false })
           .limit(50)
@@ -2306,6 +2308,7 @@ Deno.serve(async (req: Request) => {
           tag_ids: post.forum_tag_ids ?? [],
           archived: !!post.archived,
           locked: !!post.locked,
+          pinned: !!post.forum_pinned,
           created_at: post.created_at,
           last_activity_at: post.last_activity_at,
         })))
@@ -2324,6 +2327,10 @@ Deno.serve(async (req: Request) => {
         if (requestedTags.length > 10 || requestedTags.some((id) =>
           !availableTags.some((tag: any) => tag?.id === id)
         )) return err('InvalidForumTags', 400)
+        const canManageForum = (access.permissions & (1n << 0n)) !== 0n
+        if (requestedTags.some((id) =>
+          availableTags.some((tag: any) => tag?.id === id && tag?.moderated === true) && !canManageForum
+        )) return err('MissingPermission', 403)
         if (forum.forum_require_tag && requestedTags.length === 0) return err('ForumTagRequired', 400)
 
         const attachments = [...new Set((Array.isArray(b.attachments) ? b.attachments : [])
@@ -2343,6 +2350,8 @@ Deno.serve(async (req: Request) => {
           owner_id: me.id,
           description: null,
           forum_tag_ids: requestedTags,
+          forum_pinned: false,
+          forum_pinned_at: null,
           archived: false,
           locked: false,
           starter_message_id: starterId,
@@ -2395,6 +2404,7 @@ Deno.serve(async (req: Request) => {
           tag_ids: requestedTags,
           archived: false,
           locked: false,
+          pinned: false,
           created_at: thread.created_at ?? now,
           last_activity_at: starter.created_at ?? now,
         })
@@ -2418,16 +2428,27 @@ Deno.serve(async (req: Request) => {
       }
       if (c.server_id && !canManageChannel && !(c.parent_id && canEditOwnForumPost)) return err('MissingPermission', 403)
       if (!c.server_id && c.owner_id !== me.id) return err('MissingPermission', 403)
+      if (c.parent_id && !canManageChannel) {
+        const ownPostFields = new Set(['name', 'archived', 'forum_tag_ids'])
+        if (Object.keys(b).some((key) => !ownPostFields.has(key)) || remove.length > 0) {
+          return err('MissingPermission', 403)
+        }
+      }
 
       for (const key of ['name', 'description', 'nsfw', 'slowmode']) if (key in b) update[key] = b[key]
       if ('icon' in b) update.icon_id = b.icon
       if (remove.includes('Description')) update.description = null
       if (remove.includes('Icon')) update.icon_id = null
 
-      if ('archived' in b || 'locked' in b || 'forum_tag_ids' in b) {
+      if ('archived' in b || 'locked' in b || 'forum_tag_ids' in b || 'forum_pinned' in b) {
         if (!c.parent_id) return err('InvalidForumPost', 400)
-        if ('locked' in b && !canManageChannel) return err('MissingPermission', 403)
+        if (('locked' in b || 'forum_pinned' in b) && !canManageChannel) return err('MissingPermission', 403)
         if ('archived' in b && !canManageChannel && !canEditOwnForumPost) return err('MissingPermission', 403)
+        if ('forum_pinned' in b) {
+          if (typeof b.forum_pinned !== 'boolean') return err('InvalidForumPinState', 400)
+          update.forum_pinned = b.forum_pinned
+          update.forum_pinned_at = b.forum_pinned ? new Date().toISOString() : null
+        }
         if ('archived' in b) {
           if (typeof b.archived !== 'boolean') return err('InvalidForumArchiveState', 400)
           update.archived = b.archived
@@ -2449,6 +2470,11 @@ Deno.serve(async (req: Request) => {
           if (ids.length > 10 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
             return err('InvalidForumTags', 400)
           }
+          const canManageForum = (await effectiveChannelPermissions(me.id, parent)) & (1n << 0n)
+          if (ids.some((id) =>
+            allowedTags.some((tag: any) => tag?.id === id && tag?.moderated === true) && canManageForum === 0n
+          )) return err('MissingPermission', 403)
+          if (parent.forum_require_tag && ids.length === 0) return err('ForumTagRequired', 400)
           update.forum_tag_ids = ids
         }
       }
@@ -2483,6 +2509,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const { data, error } = await db.from('st_channels').update(update).eq('id', p[1]).select('*').single()
+      if (error?.code === '23505' && 'forum_pinned' in update) return err('ForumPinAlreadyExists', 409)
       return error ? err('InternalError', 500) : json(channelObject(data, await recipients(data.id)))
     }
     if (p[0] === 'channels' && p[2] === 'permissions' && p[3]) {
