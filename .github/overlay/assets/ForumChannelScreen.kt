@@ -523,7 +523,7 @@ fun ForumChannelScreen(
                                 selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
                                 else selectedTags + tag.id
                             },
-                            label = { Text(tag.name, maxLines = 1) },
+                            label = { Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, maxLines = 1) },
                         )
                     }
                 }
@@ -860,7 +860,7 @@ private fun ForumPostCard(
             ) {
                 selectedTags.take(3).forEach { tag ->
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(5.dp)) {
-                        Text(tag.name, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
                 if (selectedTags.size > 3) {
@@ -1202,6 +1202,7 @@ private fun ForumSettingsDialog(
     var categoryId by remember(channel.id) { mutableStateOf(existingCategory) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf("") }
+    var newTagEmoji by remember { mutableStateOf("") }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1269,7 +1270,21 @@ private fun ForumSettingsDialog(
                                 selected = true,
                                 onClick = {},
                                 enabled = false,
-                                label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                label = { Text((tag.emojiName?.takeIf { it.isNotBlank() }?.plus(" ") ?: "") + tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                            OutlinedTextField(
+                                value = tag.emojiName.orEmpty(),
+                                onValueChange = { value ->
+                                    tags = tags.map { current ->
+                                        if (current.id == tag.id) current.copy(
+                                            emojiName = value.take(8).takeIf { it.isNotBlank() },
+                                        ) else current
+                                    }
+                                },
+                                label = { Text("Emoji") },
+                                singleLine = true,
+                                enabled = !busy,
+                                modifier = Modifier.width(86.dp),
                             )
                             Spacer(Modifier.weight(1f))
                             FilterChip(
@@ -1301,12 +1316,26 @@ private fun ForumSettingsDialog(
                             enabled = !busy && tags.size < 20,
                             modifier = Modifier.weight(1f),
                         )
+                        OutlinedTextField(
+                            value = newTagEmoji,
+                            onValueChange = { newTagEmoji = it.take(8) },
+                            label = { Text("Emoji") },
+                            singleLine = true,
+                            enabled = !busy && tags.size < 20,
+                            modifier = Modifier.width(86.dp),
+                        )
                         Button(
                             enabled = !busy && newTag.isNotBlank() && tags.size < 20 &&
                                 tags.none { it.name.equals(newTag.trim(), true) },
                             onClick = {
-                                tags = tags + ForumTag(id = ULID.makeNext(), name = newTag.trim(), moderated = false)
+                                tags = tags + ForumTag(
+                                    id = ULID.makeNext(),
+                                    name = newTag.trim(),
+                                    moderated = false,
+                                    emojiName = newTagEmoji.trim().takeIf { it.isNotBlank() },
+                                )
                                 newTag = ""
+                                newTagEmoji = ""
                             },
                         ) { Text("Añadir") }
                     }

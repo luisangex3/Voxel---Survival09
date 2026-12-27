@@ -33,6 +33,8 @@ data class ForumTag(
     val id: String,
     val name: String,
     val moderated: Boolean = false,
+    @SerialName("emoji_id") val emojiId: String? = null,
+    @SerialName("emoji_name") val emojiName: String? = null,
 )
 
 @Serializable
