@@ -280,3 +280,244 @@ fun ColumnScope.DirectMessagesChannelListRenderer""",
     )
 write(drawer_file, drawer_source)
 
+
+
+# Share Profile: keep the existing QR payload format, but provide a branded
+# Duper deep link as a second tab. The same payload is readable by Friends QR scan.
+share_sheet = "shared/src/commonMain/kotlin/chat/stoat/sheets/ShareProfileSheet.kt"
+share_source = read(share_sheet)
+share_additions = [
+    ("import androidx.compose.foundation.layout.Column\n", "import androidx.compose.foundation.layout.Column\nimport androidx.compose.foundation.layout.Row\n"),
+    ("import androidx.compose.material3.MaterialTheme\n", "import androidx.compose.material3.Button\nimport androidx.compose.material3.FilterChip\nimport androidx.compose.material3.OutlinedTextField\nimport androidx.compose.material3.MaterialTheme\n"),
+    ("import androidx.compose.runtime.Composable\n", "import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\n"),
+    ("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.platform.LocalClipboardManager\nimport androidx.compose.ui.text.AnnotatedString\n"),
+    ("import chat.stoat.shared.resources.Res\n", "import chat.stoat.platform.LocalToaster\nimport chat.stoat.platform.show\nimport chat.stoat.shared.resources.Res\n"),
+]
+for old, new in share_additions:
+    if new not in share_source:
+        share_source = replace_once(share_source, old, new, "Share Profile imports")
+new_share_function = r'''@Composable
+fun ShareProfileSheet(user: User) {
+    val contents = remember(user) { UserQR.contents(user) }
+    val clipboard = LocalClipboardManager.current
+    val toaster = LocalToaster.current
+    var selectedTab by remember(user.id) { mutableStateOf("qr") }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+    ) {
+        Text(
+            text = stringResource(Res.string.share_profile_sheet_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "Comparte tu perfil con un código QR o un enlace directo de Duper.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(
+                selected = selectedTab == "qr",
+                onClick = { selectedTab = "qr" },
+                label = { Text("QR") },
+            )
+            FilterChip(
+                selected = selectedTab == "link",
+                onClick = { selectedTab = "link" },
+                label = { Text("Link") },
+            )
+        }
+        if (selectedTab == "qr") {
+            QrCode(
+                contents = contents,
+                contentDescription = stringResource(Res.string.share_profile_sheet_qr_description),
+                modifier = Modifier.size(240.dp)
+            )
+            Text(
+                text = user.username.orEmpty() + "#" + user.discriminator.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            Text(
+                "Envía este enlace a un amigo. Al abrirlo en Duper se mostrará tu perfil para que pueda enviarte una solicitud de amistad.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            OutlinedTextField(
+                value = contents,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = {
+                    clipboard.setText(AnnotatedString(contents))
+                    toaster.show("Enlace de perfil copiado.")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Copiar enlace")
+            }
+        }
+    }
+}
+'''
+start = share_source.index("@Composable\nfun ShareProfileSheet(user: User)")
+share_source = share_source[:start] + new_share_function
+write(share_sheet, share_source)
+
+# Use a Duper URI rather than a Stoat-branded QR URL. UserQR.fromUri already
+# decodes the query payload without restricting the URI scheme.
+qr_file = "core/api/src/commonMain/kotlin/chat/stoat/api/internals/UserQR.kt"
+qr_source = read(qr_file)
+qr_source = qr_source.replace(
+    'import chat.stoat.core.model.data.STOAT_MARKETING\n',
+    '',
+)
+if 'return "duper://qr?" +' not in qr_source:
+    if 'return "$STOAT_MARKETING/qr?" +' not in qr_source:
+        raise SystemExit("Could not locate the current UserQR URL prefix.")
+    qr_source = qr_source.replace(
+        'return "$STOAT_MARKETING/qr?" +',
+        'return "duper://qr?" +',
+        1,
+    )
+write(qr_file, qr_source)
+
+# Carry profile IDs received from Duper links into the existing UserInfoSheet.
+deep_link = "shared/src/commonMain/kotlin/chat/stoat/c2dm/NotificationDeepLink.kt"
+deep_source = read(deep_link)
+if "pendingUserProfileId" not in deep_source:
+    deep_source = deep_source.replace(
+        "    val pendingNavigation = MutableStateFlow<StoatWebLink?>(null)\n",
+        "    val pendingNavigation = MutableStateFlow<StoatWebLink?>(null)\n"
+        "    val pendingUserProfileId = MutableStateFlow<String?>(null)\n",
+        1,
+    )
+write(deep_link, deep_source)
+
+router = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/ChatRouterScreen.kt"
+router_source = read(router)
+if "var pendingUserProfileId by mutableStateOf<String?>(null)" not in router_source:
+    router_source = router_source.replace(
+        "    var pendingMessageJump by mutableStateOf<ChannelMessageJump?>(null)\n        private set\n",
+        "    var pendingMessageJump by mutableStateOf<ChannelMessageJump?>(null)\n        private set\n"
+        "    var pendingUserProfileId by mutableStateOf<String?>(null)\n        private set\n",
+        1,
+    )
+if "NotificationDeepLink.pendingUserProfileId.collect" not in router_source:
+    nav_collect_end = """            NotificationDeepLink.pendingNavigation.collect { navigation ->
+                if (navigation != null) consumePendingNavigation(navigation)
+            }
+        }
+    }
+
+    private fun consumePendingNavigation"""
+    replacement = """            NotificationDeepLink.pendingNavigation.collect { navigation ->
+                if (navigation != null) consumePendingNavigation(navigation)
+            }
+        }
+        viewModelScope.launch {
+            NotificationDeepLink.pendingUserProfileId.collect { userId ->
+                if (!userId.isNullOrBlank()) pendingUserProfileId = userId
+            }
+        }
+    }
+
+    fun consumePendingUserProfile() {
+        pendingUserProfileId = null
+    }
+
+    private fun consumePendingNavigation"""
+    router_source = replace_once(
+        router_source,
+        nav_collect_end,
+        replacement,
+        "listen for Duper profile links",
+    )
+profile_state_anchor = "    var userContextSheetServer by remember { mutableStateOf<String?>(null) }\n"
+profile_effect = """
+    LaunchedEffect(viewModel.pendingUserProfileId) {
+        val profileUserId = viewModel.pendingUserProfileId ?: return@LaunchedEffect
+        userContextSheetTarget = profileUserId
+        userContextSheetServer = null
+        showUserContextSheet = true
+        viewModel.consumePendingUserProfile()
+    }
+
+"""
+if "LaunchedEffect(viewModel.pendingUserProfileId)" not in router_source:
+    router_source = replace_once(
+        router_source,
+        profile_state_anchor,
+        profile_state_anchor + profile_effect,
+        "open received profile link in the existing user sheet",
+    )
+write(router, router_source)
+
+# Android custom URI routing. Only the Duper scheme/host is accepted.
+main_activity = "app/src/main/java/chat/stoat/activities/MainActivity.kt"
+main_source = read(main_activity)
+if "import chat.stoat.api.internals.UserQR\n" not in main_source:
+    main_source = main_source.replace(
+        "import chat.stoat.api.StoatAPI\n",
+        "import chat.stoat.api.StoatAPI\nimport chat.stoat.api.internals.UserQR\n",
+        1,
+    )
+if 'data?.scheme == "duper" && data.host == "qr"' not in main_source:
+    old = """    private fun handleNavigationIntent(intent: Intent) {
+        val webLink = intent.data?.toString()?.toStoatWebLinkOrNull()
+"""
+    new = """    private fun handleNavigationIntent(intent: Intent) {
+        val data = intent.data
+        if (data?.scheme == "duper" && data.host == "qr") {
+            val profile = UserQR.fromUri(data.toString())
+            if (profile != null) {
+                NotificationDeepLink.pendingUserProfileId.value = profile.id
+                return
+            }
+        }
+        val webLink = data?.toString()?.toStoatWebLinkOrNull()
+"""
+    main_source = replace_once(main_source, old, new, "handle Duper profile links before channel links")
+write(main_activity, main_source)
+
+manifest = "app/src/main/AndroidManifest.xml"
+manifest_source = read(manifest)
+profile_intent = """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="duper" android:host="qr" />
+            </intent-filter>
+"""
+if 'android:scheme="duper" android:host="qr"' not in manifest_source:
+    activity_anchor = """            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".activities.InviteActivity"""
+    replacement = """            </intent-filter>
+""" + profile_intent + """        </activity>
+
+        <activity
+            android:name=".activities.InviteActivity"""
+    manifest_source = replace_once(
+        manifest_source,
+        activity_anchor,
+        replacement,
+        "register Duper profile deep link",
+    )
+write(manifest, manifest_source)
+
+print("Share Profile now offers QR and a copyable Duper link that opens the existing add-friend profile sheet.")
