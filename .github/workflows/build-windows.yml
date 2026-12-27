@@ -88,7 +88,6 @@ jobs:
             apply-duper-network-efficiency.py \
             apply-duper-chat-polish.py \
             apply-duper-administrator-permission.py \
-            apply-duper-forums.py \
             apply-external-gif-providers.py \
             apply-giphy-policy.py \
             apply-duper-provider-gif-fixes.py \
@@ -113,6 +112,10 @@ jobs:
           python3 .github/overlay/install-branding.py
           python3 .github/overlay/install-ui-logo.py
           python3 .github/overlay/install-duper-notification-icon.py
+          # Apply forum channels after the final Administrator overlay because both
+          # adjust the shared permission resolver.
+          python3 -m py_compile .github/overlay/apply-duper-forums.py
+          python3 .github/overlay/apply-duper-forums.py
           # Coil's JVM/Desktop source in the pinned upstream revision does not
           # expose Android cache-policy extensions. Keep desktop image loading
           # simple; Android keeps its own cache configuration unchanged.
