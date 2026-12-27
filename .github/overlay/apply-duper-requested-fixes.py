@@ -189,7 +189,80 @@ new_role = """                                val roleIcon = authorRoleIcon(mess
 """
 replace_once(message, old_role, new_role, "make role icon open its name")
 
+
+
+# The conversations page carried a temporary fake preview and 1,000 dummy
+# conversation rows. Replace those with actual cached DMs and the saved-notes
+# message so the Notes entry never navigates into a fabricated channel ID.
+conversations = "shared/src/commonMain/kotlin/chat/stoat/screens/main/ConversationsScreen.kt"
+conv_source = read(conversations)
+if "import chat.stoat.api.internals.ChannelUtils\n" not in conv_source:
+    anchor = "import chat.stoat.api.StoatAPI\n"
+    if conv_source.count(anchor) != 1:
+        raise SystemExit("Could not add ChannelUtils to ConversationsScreen.")
+    conv_source = conv_source.replace(
+        anchor,
+        anchor + "import chat.stoat.api.internals.ChannelUtils\n",
+        1,
+    )
+old_preview = """                val hasAttachments = remember {
+                    replyMessageEmptyHasAttachmentsText
+                }
+                val preview = remember(lastMessage) {
+                    (StoatAPI.userCache[StoatAPI.selfId]?.let {
+                        User.resolveDefaultName(
+                            it
+                        )
+                    }
+                        .orEmpty() + ": Remember to fdjhlfhdsfdsjfds").trim()// + (lastMessage?.content ?: hasAttachments)).trim()
+                }
+"""
+new_preview = """                val preview = remember(lastMessage) {
+                    lastMessage?.content?.takeIf { it.isNotBlank() }
+                        ?: if (lastMessage?.attachments?.isNotEmpty() == true) "Adjunto" else ""
+                }
+"""
+if new_preview not in conv_source:
+    if conv_source.count(old_preview) != 1:
+        raise SystemExit("Could not locate the temporary Notes preview in ConversationsScreen.")
+    conv_source = conv_source.replace(old_preview, new_preview, 1)
+
+old_dummy = """            items(1000) {
+                Text(
+                    "Conversation $it", modifier = Modifier
+                        .clickable {
+                            navigator.navigate(Route.Main.Conversation(it.toString()))
+                        }
+                        .fillMaxWidth())
+            }
+"""
+new_channels = """            items(dmAbleChannels.size) { index ->
+                val channel = dmAbleChannels[index]
+                val message = channel.lastMessageID?.let { StoatAPI.messageCache[it] }
+                val preview = message?.content?.takeIf { it.isNotBlank() }
+                    ?: if (message?.attachments?.isNotEmpty() == true) "Adjunto" else ""
+                ListItem(
+                    supportingContent = {
+                        if (preview.isNotBlank()) {
+                            Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    modifier = Modifier.clickable {
+                        channel.id?.let { navigator.navigate(Route.Main.Conversation(it)) }
+                    },
+                ) {
+                    Text(ChannelUtils.resolveName(channel) ?: "Conversación")
+                }
+                HorizontalDivider()
+            }
+"""
+if new_channels not in conv_source:
+    if conv_source.count(old_dummy) != 1:
+        raise SystemExit("Could not locate the temporary dummy conversation list.")
+    conv_source = conv_source.replace(old_dummy, new_channels, 1)
+write(conversations, conv_source)
+
 print(
-    "Duper media and interaction fixes applied: MIME-based image detection, "
+    "Duper media, Notes navigation content and interaction fixes applied: MIME-based image detection, "
     "message-keyed swipe reply, and tappable role icon label."
 )
