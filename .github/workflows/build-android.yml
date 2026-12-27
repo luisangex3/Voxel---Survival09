@@ -110,6 +110,8 @@ jobs:
           python3 .github/overlay/apply-duper-compile-invariants.py
           python3 -m py_compile .github/overlay/apply-duper-media-reliability.py
           python3 .github/overlay/apply-duper-media-reliability.py
+          python3 -m py_compile .github/overlay/apply-duper-authenticated-images.py
+          python3 .github/overlay/apply-duper-authenticated-images.py
           python3 -m py_compile .github/overlay/apply-duper-polls.py
           python3 .github/overlay/apply-duper-polls.py
           python3 -m py_compile .github/overlay/apply-duper-game-activity.py
