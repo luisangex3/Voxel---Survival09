@@ -83,6 +83,7 @@ import chat.stoat.api.internals.hasPermission
 import chat.stoat.api.routes.channel.ForumPost
 import chat.stoat.api.routes.channel.createForumPost
 import chat.stoat.api.routes.channel.fetchForumPosts
+import chat.stoat.api.routes.channel.addForumReplyImageToPost
 import chat.stoat.api.routes.channel.patchChannel
 import chat.stoat.api.routes.channel.react
 import chat.stoat.api.routes.channel.unreact
@@ -618,6 +619,13 @@ fun ForumChannelScreen(
                                         .onFailure { error = it.message ?: "No se pudo reaccionar." }
                                 }
                             },
+                            onAddPreviewToPost = {
+                                scope.launch {
+                                    runCatching { addForumReplyImageToPost(post) }
+                                        .onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo añadir la imagen al post." }
+                                }
+                            },
                         )
                     }
                     if (loadingMore) {
@@ -681,6 +689,13 @@ fun ForumChannelScreen(
                                         else react(postId, messageId, emoji)
                                     }.onSuccess { refresh() }
                                         .onFailure { error = it.message ?: "No se pudo reaccionar." }
+                                }
+                            },
+                            onAddPreviewToPost = {
+                                scope.launch {
+                                    runCatching { addForumReplyImageToPost(post) }
+                                        .onSuccess { refresh() }
+                                        .onFailure { error = it.message ?: "No se pudo añadir la imagen al post." }
                                 }
                             },
                         )
@@ -816,6 +831,7 @@ private fun ForumPostCard(
     isGallery: Boolean,
     onFollow: (Boolean) -> Unit,
     onReact: () -> Unit,
+    onAddPreviewToPost: () -> Unit,
 ) {
     var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
     var useOriginalImage by remember(post.channel.id) { mutableStateOf(false) }
@@ -844,6 +860,23 @@ private fun ForumPostCard(
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
     val hasReacted = currentUserId != null && currentUserId in reactionUsers
+    val starterAttachmentIds = post.starter?.attachments.orEmpty().mapNotNull { it.id }.toSet()
+    val replyImageIds = post.preview?.attachments.orEmpty()
+        .filter { attachment ->
+            attachment.contentType?.startsWith("image/", ignoreCase = true) == true ||
+                attachment.metadata?.type == "Image" ||
+                attachment.filename?.substringAfterLast('.', "")?.lowercase() in
+                    setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic")
+        }
+        .mapNotNull { it.id }
+        .distinct()
+        .filterNot { it in starterAttachmentIds }
+    val canAddPreviewToPost = currentUserId != null &&
+        post.starter?.author == currentUserId &&
+        post.preview?.author == currentUserId &&
+        !post.locked &&
+        replyImageIds.isNotEmpty() &&
+        starterAttachmentIds.size + replyImageIds.size <= 10
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
@@ -976,6 +1009,16 @@ private fun ForumPostCard(
                 }
             } else if (post.archived) {
                 Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            if (canAddPreviewToPost) {
+                TextButton(
+                    onClick = onAddPreviewToPost,
+                    modifier = Modifier.align(Alignment.End),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text("Añadir al post")
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
