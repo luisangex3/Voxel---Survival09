@@ -109,7 +109,7 @@ import chat.stoat.core.designsystem.icons.StoatIcons
 import chat.stoat.core.designsystem.icons.painter
 import chat.stoat.internals.extensions.rememberChannelPermissions
 import chat.stoat.internals.extensions.rememberServerPermissions
-import chat.stoat.navigation.ChatRouterDestination
+import chat.stoat.screens.chat.ChatRouterDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
