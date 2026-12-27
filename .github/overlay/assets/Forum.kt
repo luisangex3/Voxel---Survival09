@@ -126,8 +126,9 @@ suspend fun setForumPostFollowed(channelId: String, followed: Boolean) {
 
 suspend fun addForumReplyImageToPost(post: ForumPost) {
     val channelId = post.channel.id ?: throw IllegalArgumentException("Publicación inválida.")
-    val starterId = post.starter?.id ?: throw IllegalArgumentException("La publicación no tiene mensaje inicial.")
-    val existingIds = post.starter.attachments.orEmpty().mapNotNull { it.id }.toSet()
+    val starter = post.starter ?: throw IllegalArgumentException("La publicación no tiene mensaje inicial.")
+    val starterId = starter.id ?: throw IllegalArgumentException("La publicación no tiene mensaje inicial.")
+    val existingIds = starter.attachments.orEmpty().mapNotNull { it.id }.toSet()
     val imageIds = post.preview?.attachments.orEmpty()
         .filter { attachment ->
             attachment.contentType?.startsWith("image/", ignoreCase = true) == true ||
