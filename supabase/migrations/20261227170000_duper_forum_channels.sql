@@ -47,15 +47,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS st_channels_one_pinned_forum_post_idx
   WHERE parent_id IS NOT NULL AND forum_pinned = true;
 
 CREATE OR REPLACE FUNCTION public.duper_update_forum_post_activity()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+  forum_parent_id text;
 BEGIN
   UPDATE public.st_channels
-  SET last_message_id = NEW.id, last_activity_at = NEW.created_at,
-      message_count = message_count + 1, archived = false, archived_at = NULL
-  WHERE id = NEW.channel_id AND parent_id IS NOT NULL;
+  SET last_message_id = NEW.id,
+      last_activity_at = NEW.created_at,
+      message_count = message_count + 1,
+      archived = false,
+      archived_at = NULL
+  WHERE id = NEW.channel_id
+    AND parent_id IS NOT NULL
+  RETURNING parent_id INTO forum_parent_id;
+
+  IF forum_parent_id IS NOT NULL THEN
+    UPDATE public.st_channels
+    SET last_message_id = NEW.id,
+        last_activity_at = NEW.created_at
+    WHERE id = forum_parent_id
+      AND channel_type = 'ForumChannel';
+  END IF;
+
   RETURN NEW;
 END;
-$$;
+$;
 
 CREATE OR REPLACE FUNCTION public.duper_decrement_forum_post_activity()
 RETURNS trigger LANGUAGE plpgsql AS $$
