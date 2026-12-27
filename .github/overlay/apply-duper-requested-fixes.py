@@ -500,21 +500,25 @@ if "import chat.stoat.api.internals.UserQR\n" not in main_source:
         1,
     )
 if 'data?.scheme == "duper" && data.host == "qr"' not in main_source:
-    old = """    private fun handleNavigationIntent(intent: Intent) {
-        val webLink = intent.data?.toString()?.toStoatWebLinkOrNull()
-"""
-    new = """    private fun handleNavigationIntent(intent: Intent) {
-        val data = intent.data
-        if (data?.scheme == "duper" && data.host == "qr") {
-            val profile = UserQR.fromUri(data.toString())
-            if (profile != null) {
-                NotificationDeepLink.pendingUserProfileId.value = profile.id
+    signature = "private fun handleNavigationIntent(intent: Intent)"
+    start = main_source.find(signature)
+    if start < 0:
+        raise SystemExit("Could not find the Android navigation intent handler. " +
+                         "Available context: " + main_source[:1000])
+    brace = main_source.find("{", start + len(signature))
+    if brace < 0:
+        raise SystemExit("Could not find the start of the navigation intent handler body.")
+    profile_dispatch = """
+        val duperProfileUri = intent.data
+        if (duperProfileUri?.scheme == "duper" && duperProfileUri.host == "qr") {
+            val sharedProfile = UserQR.fromUri(duperProfileUri.toString())
+            if (sharedProfile != null) {
+                NotificationDeepLink.pendingUserProfileId.value = sharedProfile.id
                 return
             }
         }
-        val webLink = data?.toString()?.toStoatWebLinkOrNull()
 """
-    main_source = replace_text_once(main_source, old, new, "handle Duper profile links before channel links")
+    main_source = main_source[:brace + 1] + profile_dispatch + main_source[brace + 1:]
 write(main_activity, main_source)
 
 manifest = "app/src/main/AndroidManifest.xml"
@@ -527,21 +531,15 @@ profile_intent = """            <intent-filter>
             </intent-filter>
 """
 if 'android:scheme="duper" android:host="qr"' not in manifest_source:
-    activity_anchor = """            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".activities.InviteActivity"""
-    replacement = """            </intent-filter>
-""" + profile_intent + """        </activity>
-
-        <activity
-            android:name=".activities.InviteActivity"""
-    manifest_source = replace_text_once(
-        manifest_source,
-        activity_anchor,
-        replacement,
-        "register Duper profile deep link",
+    main_activity_start = manifest_source.find('<activity\n            android:name=".activities.MainActivity"')
+    if main_activity_start < 0:
+        raise SystemExit("Could not find MainActivity manifest entry for profile links.")
+    main_activity_end = manifest_source.find("</activity>", main_activity_start)
+    if main_activity_end < 0:
+        raise SystemExit("Could not find MainActivity manifest closing tag.")
+    manifest_source = (
+        manifest_source[:main_activity_end] + profile_intent +
+        manifest_source[main_activity_end:]
     )
 write(manifest, manifest_source)
 
