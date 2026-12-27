@@ -204,7 +204,7 @@ for relative, old, new, label in strings:
     import re
     keys = ("permission_administrator", "permission_administrator_description")
     counts = {
-        key: len(re.findall(r'<string\\s+name="' + re.escape(key) + r'"(?:\\s|>)', source))
+        key: len(re.findall(r'<string\s+name="' + re.escape(key) + r'"(?:\s|>)', source))
         for key in keys
     }
     if all(count == 1 for count in counts.values()):
