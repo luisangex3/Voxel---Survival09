@@ -38,10 +38,20 @@ if "import androidx.compose.runtime.mutableStateOf" not in api_source:
         "import androidx.compose.runtime.mutableStateMapOf\nimport androidx.compose.runtime.mutableStateOf\n",
         "observable session token import",
     )
+old_session_property = """    var sessionToken: String = ""
+        private set
+"""
+new_session_property = """    private val sessionTokenState = mutableStateOf("")
+    var sessionToken: String
+        get() = sessionTokenState.value
+        private set(value) {
+            sessionTokenState.value = value
+        }
+"""
 api_source = replace_once(
     api_source,
-    '    var sessionToken: String = ""\n        private set\n',
-    '    var sessionToken: String by mutableStateOf("")\n        private set\n',
+    old_session_property,
+    new_session_property,
     "recompose private image requests after login/logout",
 )
 write(api_path, api_source)
