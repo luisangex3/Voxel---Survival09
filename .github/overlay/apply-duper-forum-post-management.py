@@ -29,7 +29,7 @@ def replace_once(relative: str, old: str, new: str, label: str) -> None:
 
 
 # Extend the forum response model with an optional image-bearing reply preview.
-forum_api = "shared/src/commonMain/kotlin/chat/stoat/api/routes/channel/Forum.kt"
+forum_api = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/channel/Forum.kt"
 replace_once(
     forum_api,
     """    val starter: Message? = null,
