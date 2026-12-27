@@ -146,7 +146,7 @@ dialog_block = r'''    val postBeingEdited = editingPost
             canManage = canManage,
             busy = isEditingPost,
             onDismiss = { if (!isEditingPost) editingPost = null },
-            onSave = { title, content, selected, imageFile ->
+            onSave = { title, content, selected, files ->
                 scope.launch {
                     isEditingPost = true
                     try {
@@ -154,17 +154,16 @@ dialog_block = r'''    val postBeingEdited = editingPost
                             ?: throw IllegalStateException("La publicación no tiene un ID válido.")
                         val starterId = postBeingEdited.starter?.id
                             ?: throw IllegalStateException("No se encontró el mensaje inicial de la publicación.")
-                        val uploadedIds = imageFile?.let { file ->
-                            val mime = file.mimeType()?.toString() ?: "image/jpeg"
-                            listOf(
-                                uploadToAutumn(
-                                    file.readBytes(),
-                                    file.name.ifBlank { "forum-image.jpg" },
-                                    "attachments",
-                                    ContentType.parse(mime),
-                                )
+                        val uploadedIds = mutableListOf<String>()
+                        files.take(10).forEachIndexed { index, file ->
+                            val mime = file.mimeType()?.toString() ?: "application/octet-stream"
+                            uploadedIds += uploadToAutumn(
+                                file.readBytes(),
+                                file.name.ifBlank { "forum-attachment-${index + 1}" },
+                                "attachments",
+                                ContentType.parse(mime),
                             )
-                        }.orEmpty()
+                        }
                         editForumPost(
                             channelId = postChannelId,
                             starterMessageId = starterId,
@@ -351,14 +350,17 @@ private fun ForumEditPostDialog(
     canManage: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, List<String>, PlatformFile?) -> Unit,
+    onSave: (String, String, List<String>, List<PlatformFile>) -> Unit,
 ) {
     var title by remember(post.channel.id) { mutableStateOf(post.channel.name.orEmpty()) }
     var content by remember(post.channel.id) { mutableStateOf(post.starter?.content.orEmpty()) }
     var selected by remember(post.channel.id) { mutableStateOf(post.tagIds.toSet()) }
-    var selectedImage by remember(post.channel.id) { mutableStateOf<PlatformFile?>(null) }
-    val imagePicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
-        selectedImage = file
+    var selectedFiles by remember(post.channel.id) { mutableStateOf<List<PlatformFile>>(emptyList()) }
+    val filePicker = rememberFilePickerLauncher(
+        type = FileKitType.File(),
+        mode = FileKitMode.Multiple(maxItems = 10),
+    ) { files ->
+        selectedFiles = (selectedFiles + files.orEmpty()).take(10)
     }
 
     Dialog(
@@ -421,22 +423,33 @@ private fun ForumEditPostDialog(
                 }
                 Text(
                     if (post.starter?.attachments.orEmpty().isNotEmpty() || post.preview?.attachments.orEmpty().isNotEmpty())
-                        "La imagen actual se conserva. Puedes añadir otra imagen como miniatura."
+                        "Los archivos actuales se conservan. Puedes adjuntar hasta 10 archivos más."
                     else
-                        "Puedes añadir una imagen para que aparezca como miniatura de la publicación.",
+                        "Puedes adjuntar imágenes, vídeos y otros archivos a esta publicación.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                selectedImage?.let { file ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Imagen: " + file.name,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        TextButton(onClick = { selectedImage = null }, enabled = !busy) { Text("Quitar") }
+                if (selectedFiles.isNotEmpty()) {
+                    Text("Nuevos adjuntos (${selectedFiles.size}/10)", style = MaterialTheme.typography.titleSmall)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        selectedFiles.forEachIndexed { index, file ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    file.name,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(
+                                    onClick = { selectedFiles = selectedFiles.filterIndexed { i, _ -> i != index } },
+                                    enabled = !busy,
+                                ) { Text("Quitar") }
+                            }
+                        }
                     }
                 }
                 if (requireTag && selected.isEmpty()) {
@@ -447,13 +460,16 @@ private fun ForumEditPostDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(onClick = { imagePicker.launch() }, enabled = !busy) {
-                        Text("＋ Imagen")
+                    TextButton(
+                        onClick = { filePicker.launch() },
+                        enabled = !busy && selectedFiles.size < 10,
+                    ) {
+                        Text("＋ Adjuntar archivos")
                     }
                     Spacer(Modifier.weight(1f))
                     Button(
                         enabled = !busy && title.isNotBlank() && (!requireTag || selected.isNotEmpty()),
-                        onClick = { onSave(title.trim(), content.trim(), selected.toList(), selectedImage) },
+                        onClick = { onSave(title.trim(), content.trim(), selected.toList(), selectedFiles) },
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text("Guardar cambios")
