@@ -2570,6 +2570,18 @@ Deno.serve(async (req: Request) => {
         if ('archived' in b && !canManageChannel && !canEditOwnForumPost) return err('MissingPermission', 403)
         if ('forum_pinned' in b) {
           if (typeof b.forum_pinned !== 'boolean') return err('InvalidForumPinState', 400)
+          if (b.forum_pinned) {
+            // Discord keeps one pinned forum post; pinning another replaces it.
+            const { error: previousPinError } = await db.from('st_channels')
+              .update({ forum_pinned: false, forum_pinned_at: null })
+              .eq('parent_id', c.parent_id)
+              .eq('forum_pinned', true)
+              .neq('id', c.id)
+            if (previousPinError) {
+              console.error('Replacing pinned forum post failed', previousPinError)
+              return err('InternalError', 500)
+            }
+          }
           update.forum_pinned = b.forum_pinned
           update.forum_pinned_at = b.forum_pinned ? new Date().toISOString() : null
         }
