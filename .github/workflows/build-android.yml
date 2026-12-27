@@ -84,8 +84,6 @@ jobs:
           python3 .github/overlay/apply-composer-notifications.py
           python3 -m py_compile .github/overlay/apply-community-discovery.py
           python3 .github/overlay/apply-community-discovery.py
-          python3 -m py_compile .github/overlay/apply-duper-forums.py
-          python3 .github/overlay/apply-duper-forums.py
           python3 -m py_compile .github/overlay/apply-duper-official-server-link.py
           python3 .github/overlay/apply-duper-official-server-link.py
           python3 -m py_compile .github/overlay/apply-invite-performance.py
@@ -156,6 +154,8 @@ jobs:
           # Re-apply Administrator strings after every branding/translation overlay.
           python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
           python3 .github/overlay/apply-duper-administrator-permission.py
+          python3 -m py_compile .github/overlay/apply-duper-forums.py
+          python3 .github/overlay/apply-duper-forums.py
           python3 .github/overlay/diagnose-duper-notes.py
           python3 .github/overlay/diagnose-duper-news-card.py
           # Compress the large transparent login background for Android without changing its Res.drawable.login_bg identifier.
