@@ -237,6 +237,7 @@ function channelObject(c: any, recipients?: string[]) {
     forum_tags: c.forum_tags ?? [],
     forum_tag_ids: c.forum_tag_ids ?? [],
     forum_pinned: c.forum_pinned ?? false,
+    forum_pinned_at: c.forum_pinned_at ?? undefined,
     forum_guidelines: c.forum_guidelines ?? undefined,
     forum_require_tag: c.forum_require_tag ?? false,
     forum_layout: c.forum_layout ?? 'list',
@@ -2470,9 +2471,8 @@ Deno.serve(async (req: Request) => {
           if (ids.length > 10 || ids.some((id) => !allowedTags.some((tag: any) => tag?.id === id))) {
             return err('InvalidForumTags', 400)
           }
-          const canManageForum = (await effectiveChannelPermissions(me.id, parent)) & (1n << 0n)
           if (ids.some((id) =>
-            allowedTags.some((tag: any) => tag?.id === id && tag?.moderated === true) && canManageForum === 0n
+            allowedTags.some((tag: any) => tag?.id === id && tag?.moderated === true) && !canManageChannel
           )) return err('MissingPermission', 403)
           if (parent.forum_require_tag && ids.length === 0) return err('ForumTagRequired', 400)
           update.forum_tag_ids = ids
