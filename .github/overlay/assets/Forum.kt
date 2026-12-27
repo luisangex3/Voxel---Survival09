@@ -9,9 +9,11 @@ import chat.stoat.core.model.schemas.Channel
 import chat.stoat.core.model.schemas.ForumTag
 import chat.stoat.core.model.schemas.Message
 import chat.stoat.core.model.schemas.User
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -27,11 +29,14 @@ data class ForumPost(
     val starter: Message? = null,
     val preview: Message? = null,
     val author: User? = null,
+    @SerialName("last_reply") val lastReply: Message? = null,
+    @SerialName("last_reply_author") val lastReplyAuthor: User? = null,
     @SerialName("reply_count") val replyCount: Int = 0,
     @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
     val archived: Boolean = false,
     val locked: Boolean = false,
     val pinned: Boolean = false,
+    val followed: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("last_activity_at") val lastActivityAt: String? = null,
 )
@@ -50,13 +55,19 @@ suspend fun fetchForumPosts(
     tagIds: List<String> = emptyList(),
     sort: String = "activity",
     archived: Boolean = false,
+    offset: Int = 0,
+    limit: Int = 50,
 ): List<ForumPost> {
     require(sort == "activity" || sort == "created")
+    val safeLimit = limit.coerceIn(1, 50)
+    val safeOffset = offset.coerceAtLeast(0)
     val response = StoatHttp.get("/channels/$channelId/posts".api()) {
         if (query.isNotBlank()) parameter("q", query.take(100))
         if (tagIds.isNotEmpty()) parameter("tags", tagIds.distinct().take(10).joinToString(","))
         parameter("sort", sort)
         parameter("archived", archived)
+        parameter("offset", safeOffset)
+        parameter("limit", safeLimit)
     }
     val content = response.bodyAsText()
     if (!response.status.isSuccess()) throw Exception(apiError(content, response.status.value))
@@ -86,6 +97,17 @@ suspend fun createForumPost(
     if (!response.status.isSuccess()) throw Exception(apiError(result, response.status.value))
     return StoatJson.decodeFromString(ForumPost.serializer(), result).also { post ->
         post.channel.id?.let { StoatAPI.channelCache[it] = post.channel }
+    }
+}
+
+suspend fun setForumPostFollowed(channelId: String, followed: Boolean) {
+    val response = if (followed) {
+        StoatHttp.put("/channels/$channelId/follow".api())
+    } else {
+        StoatHttp.delete("/channels/$channelId/follow".api())
+    }
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(response.bodyAsText(), response.status.value))
     }
 }
 
