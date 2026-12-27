@@ -140,6 +140,13 @@ editor_path = "shared/src/commonMain/kotlin/chat/stoat/screens/settings/server/S
 editor = read(editor_path)
 editor = replace_once(
     editor,
+    "import chat.stoat.api.internals.BitDefaults\\n",
+    "import chat.stoat.api.internals.BitDefaults\\n"
+    "import chat.stoat.api.internals.PermissionBit\\n",
+    "import Administrator permission bit for role editor",
+)
+editor = replace_once(
+    editor,
     """                        enabled = editorCapabilities.canManagePermissions &&
                                 permissions!!.hasPermission(option.bit) && !viewModel.saving,
 """,
@@ -175,6 +182,14 @@ strings = [
         '    <string name="permission_administrator_description">Concede todos los permisos del servidor e ignora los permisos específicos de cada canal. Concédelo solo a personas de confianza.</string>\n',
         "Spanish permission strings",
     ),
+    (
+        "shared/src/commonMain/composeResources/values-b+es+419/strings.xml",
+        '<resources>\\n',
+        '<resources>\\n'
+        '    <string name="permission_administrator">Administrador</string>\\n'
+        '    <string name="permission_administrator_description">Concede todos los permisos del servidor e ignora los permisos específicos de cada canal. Concédelo solo a personas de confianza.</string>\\n',
+        "Latin American Spanish permission strings",
+    ),
 ]
 for relative, old, new, label in strings:
     path = ROOT / relative
@@ -183,6 +198,13 @@ for relative, old, new, label in strings:
     source = path.read_text(encoding="utf-8")
     source = replace_once(source, old, new, label)
     path.write_text(source, encoding="utf-8")
+
+# The Compose resource accessors are generated from the default resource set.
+# Fail early if the new keys did not land in that source file.
+english_resources = read("shared/src/commonMain/composeResources/values/strings.xml")
+for resource_name in ("permission_administrator", "permission_administrator_description"):
+    if f'name="{resource_name}"' not in english_resources:
+        raise SystemExit(f"Compose resource {resource_name} was not installed in the default locale.")
 
 print(
     "Duper Administrator permission applied: all current safe permissions, "
