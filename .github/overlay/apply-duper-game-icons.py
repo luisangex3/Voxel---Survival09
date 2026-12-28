@@ -38,8 +38,12 @@ internal expect fun GameAppIcon(
 
 android = r'''package chat.stoat.screens.chat.views
 
+import android.content.Context
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Process
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -65,12 +69,25 @@ internal actual fun GameAppIcon(
     val context = LocalContext.current
     val bitmap = remember(packageName) {
         runCatching {
-            val drawable = context.packageManager.getApplicationIcon(packageName)
+            // LauncherApps can resolve launcher-visible apps without relying
+            // on broad QUERY_ALL_PACKAGES access. This is the same app source
+            // used by Duper's game picker/tracker.
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            val launcherDrawable = launcherApps
+                ?.getActivityList(packageName, Process.myUserHandle())
+                ?.firstOrNull()
+                ?.getIcon(0)
+            val drawable = launcherDrawable
+                ?: context.packageManager.getApplicationIcon(packageName)
+
             val size = 96
             Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { image ->
+                val canvas = Canvas(image)
                 drawable.setBounds(0, 0, size, size)
-                drawable.draw(Canvas(image))
+                drawable.draw(canvas)
             }.asImageBitmap()
+        }.onFailure { error ->
+            Log.w("DuperGameIcon", "Could not load installed app icon for $packageName", error)
         }.getOrNull()
     }
 
@@ -97,7 +114,6 @@ internal actual fun GameAppIcon(
     }
 }
 '''
-
 jvm = r'''package chat.stoat.screens.chat.views
 
 import androidx.compose.foundation.background
@@ -176,5 +192,26 @@ replace_once(
                         }''',
     "game icon beside friend game name",
 )
+
+
+# Android 11+ hides installed packages unless the app declares what it needs.
+# Only query apps that expose a launcher icon; do not request QUERY_ALL_PACKAGES.
+manifest_path = "app/src/main/AndroidManifest.xml"
+manifest = ROOT / manifest_path
+manifest_source = manifest.read_text(encoding="utf-8")
+launcher_queries = """    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+"""
+if 'android.intent.category.LAUNCHER' not in manifest_source.split("<application", 1)[0]:
+    permission_anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
+    if manifest_source.count(permission_anchor) != 1:
+        raise SystemExit("Could not add the launcher-app visibility query to AndroidManifest.xml.")
+    manifest_source = manifest_source.replace(permission_anchor, launcher_queries + permission_anchor, 1)
+    manifest.write_text(manifest_source, encoding="utf-8")
 
 print("Game activity stories now show installed Android app icons, with a lightweight fallback.")
