@@ -713,34 +713,65 @@ function filterChannelsVisibleToMember(userId: string, server: any, member: any,
   })
 }
 async function getChannelAccess(userId: string, channelId: string): Promise<{ channel: any; permissions: bigint } | null> {
-  // Load the DM recipient relation with the channel itself. This avoids a
-  // second sequential PostgREST request each time someone opens or pages a DM.
-  const { data: c } = await db.from('st_channels')
-    // The channel->server foreign key lets PostgREST embed the server in this
-    // read. DM recipients are embedded too, so channel access needs at most
-    // one follow-up membership query rather than serial channel+server reads.
-    .select('*,st_channel_recipients(user_id),st_servers(*)')
+  // Keep this lookup explicit instead of relying on a nested PostgREST embed.
+  // A failed/empty embedded relation used to look exactly like a non-member,
+  // causing every attachment in an otherwise valid DM to return 404.
+  const { data: c, error: channelError } = await db.from('st_channels')
+    .select('*')
     .eq('id', channelId)
     .maybeSingle()
+  if (channelError) {
+    console.error('Channel access lookup failed', { channelId, message: channelError.message })
+    return null
+  }
   if (!c) return null
+
   if (!c.server_id) {
-    const isRecipient = (c.st_channel_recipients ?? []).some(
-      (recipient: any) => recipient.user_id === userId
-    )
-    return isRecipient ? { channel: c, permissions: (1n << 63n) - 1n } : null
+    // DM and group-DM access is based on the explicit recipient relation.
+    // Query it directly so a missing PostgREST relationship cache cannot
+    // silently make all recipients appear unauthorized.
+    const { data: recipient, error: recipientError } = await db.from('st_channel_recipients')
+      .select('user_id')
+      .eq('channel_id', channelId)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (recipientError) {
+      console.error('DM recipient access lookup failed', {
+        channelId,
+        userId,
+        message: recipientError.message,
+      })
+      return null
+    }
+    return recipient
+      ? { channel: c, permissions: (1n << 63n) - 1n }
+      : null
   }
 
-  const server = c.st_servers
-  const { data: member } = await db.from('st_members')
-    .select('roles,timeout_until')
-    .eq('server_id', c.server_id)
-    .eq('user_id', userId)
-    .maybeSingle()
+  const [{ data: server, error: serverError }, { data: member, error: memberError }] = await Promise.all([
+    db.from('st_servers').select('*').eq('id', c.server_id).maybeSingle(),
+    db.from('st_members').select('roles,timeout_until')
+      .eq('server_id', c.server_id).eq('user_id', userId).maybeSingle(),
+  ])
+  if (serverError || memberError) {
+    console.error('Server channel access lookup failed', {
+      channelId,
+      userId,
+      serverError: serverError?.message ?? null,
+      memberError: memberError?.message ?? null,
+    })
+    return null
+  }
   if (!server || !member) return null
+
   let permissionChannel = c
   if (c.parent_id) {
-    const { data: parent } = await db.from('st_channels').select('*').eq('id', c.parent_id).maybeSingle()
-    if (!parent || parent.channel_type !== 'ForumChannel' || parent.server_id !== c.server_id) return null
+    const { data: parent, error: parentError } = await db.from('st_channels')
+      .select('*').eq('id', c.parent_id).maybeSingle()
+    if (parentError || !parent || parent.channel_type !== 'ForumChannel' || parent.server_id !== c.server_id) {
+      if (parentError) console.error('Parent forum access lookup failed', parentError.message)
+      return null
+    }
     permissionChannel = parent
   }
   return {
@@ -3206,10 +3237,37 @@ Deno.serve(async (req: Request) => {
       const { data: f } = await db.from('st_files').select('*').eq('id', p[1]).eq('tag', p[0]).maybeSingle()
       if (!f) return err('NotFound', 404)
       if (p[0] === 'attachments') {
-        const { data: refs } = await db.from('st_messages').select('channel_id').contains('attachments', [{ _id: f.id }])
+        const { data: refs, error: refsError } = await db.from('st_messages')
+          .select('channel_id')
+          .contains('attachments', [{ _id: f.id }])
+        if (refsError) {
+          console.error('Attachment message-reference lookup failed', {
+            fileId: f.id,
+            message: refsError.message,
+          })
+          return err('InternalError', 500)
+        }
+
         let allowed = f.owner_id === me.id
-        for (const r of refs ?? []) if (await canReadChannel(me.id, (r as any).channel_id)) allowed = true
-        if (!allowed) return err('NotFound', 404)
+        if (!allowed) {
+          for (const reference of refs ?? []) {
+            const channel = await canReadChannel(me.id, String((reference as any).channel_id ?? ''))
+            if (channel) {
+              allowed = true
+              break
+            }
+          }
+        }
+        if (!allowed) {
+          // Do not log the session token or file bytes. IDs are sufficient to
+          // diagnose stale metadata and membership mismatches in Edge logs.
+          console.warn('Attachment access denied', {
+            fileId: f.id,
+            viewerId: me.id,
+            referencedChannels: (refs ?? []).map((reference: any) => reference.channel_id),
+          })
+          return err('NotFound', 404)
+        }
       }
       const isTransformableImage = /^image\/(jpeg|png|webp|avif)$/i.test(String(f.content_type ?? ''))
       const width = Number(url.searchParams.get('width'))
