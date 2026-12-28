@@ -64,7 +64,7 @@ private fun linkifyDuperProfileUris(content: String): String {
             line
         } else {
             duperProfileUriPattern.replace(line) { match ->
-                "[Abrir perfil en Duper](\${match.value})"
+                "[Abrir perfil en Duper](${match.value})"
             }
         }
     }
@@ -92,7 +92,7 @@ uri_replacement = '''                when {
                     uri.startsWith("duper://qr?") -> {
                         val sharedProfile = UserQR.fromUri(uri)
                         if (sharedProfile != null) {
-                            scope.launch { actions.openUser(sharedProfile.id, null) }
+                            scope.launch { actions.openUser(sharedProfile.id, serverId) }
                         } else {
                             toaster.show(linkTypeNoIntentText)
                         }
