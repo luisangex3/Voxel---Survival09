@@ -149,6 +149,7 @@ replace_once(
     forumSortOrder: String? = null,
     forumAutoArchiveMinutes: Int? = null,
     defaultReactionEmoji: String? = null,
+    slowmode: Long? = null,
     forumPinned: Boolean? = null,
     archived: Boolean? = null,
     locked: Boolean? = null,
@@ -197,6 +198,9 @@ replace_once(
     }
     defaultReactionEmoji?.let {
         body["default_reaction_emoji"] = StoatJson.encodeToJsonElement(String.serializer(), it)
+    }
+    slowmode?.let {
+        body["slowmode"] = StoatJson.encodeToJsonElement(Long.serializer(), it)
     }
     forumPinned?.let {
         body["forum_pinned"] = StoatJson.encodeToJsonElement(Boolean.serializer(), it)
