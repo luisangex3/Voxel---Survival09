@@ -22,8 +22,7 @@ embed = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
 
 helper = r'''private fun normalizeEmbedLineBreaks(content: String): String =
     content
-        // Some clients submit CRLF while others send LF; also accept escaped
-        // line endings from older/custom embed composers.
+        // Decode both real line endings and older escaped sequences.
         .replace("\\r\\n", "\n")
         .replace("\\n", "\n")
         .replace("\r\n", "\n")
