@@ -897,8 +897,10 @@ private fun ForumPostCard(
     val lastReplyName = post.lastReplyAuthor?.displayName?.takeIf { it.isNotBlank() }
         ?: post.lastReplyAuthor?.username ?: "Alguien"
     val imageId = image?.id
-    val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
-    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
+    // Prefer the canonical attachment URL. The short /attachments/{id} URL
+    // remains as a fallback for CDN nodes that expose generated previews.
+    val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it/" + image?.filename.orEmpty() }
+    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
     val defaultEmoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
