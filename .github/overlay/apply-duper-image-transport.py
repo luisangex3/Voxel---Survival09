@@ -186,6 +186,45 @@ replace_once(
     "retry failed private Glide requests through StoatHttp",
 )
 
+
+# The full-screen image viewer uses ZoomableGlideImage directly and therefore
+# does not inherit RemoteImage's authenticated request model. Attach the same
+# session header here so tapping a message image opens the actual attachment.
+viewer = "app/src/main/java/chat/stoat/composables/media/ImageViewer.kt"
+for line in [
+    "import chat.stoat.api.StoatAPI\n",
+    "import com.bumptech.glide.load.model.GlideUrl\n",
+    "import com.bumptech.glide.load.model.LazyHeaders\n",
+]:
+    add_import(viewer, "import android.content.ContentValues\n", line, "authenticated full-screen image viewer")
+
+replace_once(
+    viewer,
+    """    val resourceUrl = "$STOAT_FILES/\${resource.tag ?: "attachments"}/\${resource.id}/\${resource.filename}"
+
+    val context = LocalContext.current
+""",
+    """    val resourceUrl = "$STOAT_FILES/\${resource.tag ?: "attachments"}/\${resource.id}/\${resource.filename}"
+    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {
+        GlideUrl(
+            resourceUrl,
+            LazyHeaders.Builder()
+                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)
+                .build(),
+        )
+    }
+
+    val context = LocalContext.current
+""",
+    "use the active Duper session for full-screen image requests",
+)
+replace_once(
+    viewer,
+    "                    model = resourceUrl,\n",
+    "                    model = authenticatedResourceModel,\n",
+    "open message attachments with an authenticated Glide request",
+)
+
 # Keep the image's measured size while the authenticated fallback is downloading
 # or after it failed; the parent ImageAttachment decides when to show its error.
 source = read(android)
