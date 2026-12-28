@@ -3239,7 +3239,7 @@ Deno.serve(async (req: Request) => {
       if (p[0] === 'attachments') {
         const { data: refs, error: refsError } = await db.from('st_messages')
           .select('channel_id')
-          .contains('attachments', [{ _id: f.id }])
+          .contains('attachments', JSON.stringify([{ _id: f.id }]))
         if (refsError) {
           console.error('Attachment message-reference lookup failed', {
             fileId: f.id,
