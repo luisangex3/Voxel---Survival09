@@ -55,6 +55,12 @@ if "val LocalRemoteImageFallbackFetcher" not in source:
 # Provide a fallback loader backed by StoatHttp. Unlike Glide's raw URL request,
 # StoatHttp automatically sends x-session-token and applies the app's HTTP policy.
 entry = "shared/src/commonMain/kotlin/chat/stoat/AppEntrypoint.kt"
+add_import(
+    entry,
+    "import chat.stoat.core.designsystem.components.LocalRemoteImageSessionToken\n",
+    "import chat.stoat.core.designsystem.components.LocalRemoteImageFallbackFetcher\n",
+    "AppEntrypoint image fallback local import",
+)
 for line in [
     "import chat.stoat.api.StoatHttp\n",
     "import io.ktor.client.request.get\n",
