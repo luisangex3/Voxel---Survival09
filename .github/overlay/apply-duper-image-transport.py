@@ -199,7 +199,109 @@ for line in [
     add_import(viewer, "import android.content.ContentValues\n", line, "authenticated full-screen image viewer")
 
 resource_url_expr = (
-    '$STOAT_FILES/$' + '{resource.tag ?: "attachments}/$' +
+    '$STOAT_FILES/
+    '{resource.id}/$' + '{resource.filename}'
+)
+replace_once(
+    viewer,
+    '    val resourceUrl = "' + resource_url_expr + '"\n\n    val context = LocalContext.current\n',
+    '    val resourceUrl = "' + resource_url_expr + '"\n'
+    '    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {\n'
+    '        GlideUrl(\n'
+    '            resourceUrl,\n'
+    '            LazyHeaders.Builder()\n'
+    '                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)\n'
+    '                .build(),\n'
+    '        )\n'
+    '    }\n\n'
+    '    val context = LocalContext.current\n',
+    "use the active Duper session for full-screen image requests",
+)
+replace_once(
+    viewer,
+    "                    model = resourceUrl,\n",
+    "                    model = authenticatedResourceModel,\n",
+    "open message attachments with an authenticated Glide request",
+)
+
+# Keep the image's measured size while the authenticated fallback is downloading
+# or after it failed; the parent ImageAttachment decides when to show its error.
+source = read(android)
+if "if (showHttpFallbackState)" not in source:
+    start_marker = "    GlideImage(\n        model = imageModel,\n"
+    end_marker = "\n    )\n}\n\nprivate class ErrorListener"
+    if source.count(start_marker) != 1:
+        raise SystemExit("Could not locate the Android GlideImage call.")
+    start = source.index(start_marker)
+    end = source.find(end_marker, start)
+    if end < 0:
+        raise SystemExit("Could not locate the end of the Android GlideImage call.")
+    image_call = source[start:end + len("\n    )")]
+    indented_call = "\n".join("    " + line if line else line for line in image_call.splitlines())
+    wrapper = """    if (showHttpFallbackState) {
+        Box(modifier = modifier)
+    } else {
+""" + indented_call + """
+    }"""
+    source = source[:start] + wrapper + source[end + len("\n    )"):]
+    write(android, source)
+
+print(
+    "Authenticated image fallback enabled: Glide is tried first, then failed private "
+    "CDN requests are retried through StoatHttp and decoded from cached bytes."
+)
+ + '{resource.tag ?: "attachments"}/
+    '{resource.id}/$' + '{resource.filename}'
+)
+replace_once(
+    viewer,
+    '    val resourceUrl = "' + resource_url_expr + '"\n\n    val context = LocalContext.current\n',
+    '    val resourceUrl = "' + resource_url_expr + '"\n'
+    '    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {\n'
+    '        GlideUrl(\n'
+    '            resourceUrl,\n'
+    '            LazyHeaders.Builder()\n'
+    '                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)\n'
+    '                .build(),\n'
+    '        )\n'
+    '    }\n\n'
+    '    val context = LocalContext.current\n',
+    "use the active Duper session for full-screen image requests",
+)
+replace_once(
+    viewer,
+    "                    model = resourceUrl,\n",
+    "                    model = authenticatedResourceModel,\n",
+    "open message attachments with an authenticated Glide request",
+)
+
+# Keep the image's measured size while the authenticated fallback is downloading
+# or after it failed; the parent ImageAttachment decides when to show its error.
+source = read(android)
+if "if (showHttpFallbackState)" not in source:
+    start_marker = "    GlideImage(\n        model = imageModel,\n"
+    end_marker = "\n    )\n}\n\nprivate class ErrorListener"
+    if source.count(start_marker) != 1:
+        raise SystemExit("Could not locate the Android GlideImage call.")
+    start = source.index(start_marker)
+    end = source.find(end_marker, start)
+    if end < 0:
+        raise SystemExit("Could not locate the end of the Android GlideImage call.")
+    image_call = source[start:end + len("\n    )")]
+    indented_call = "\n".join("    " + line if line else line for line in image_call.splitlines())
+    wrapper = """    if (showHttpFallbackState) {
+        Box(modifier = modifier)
+    } else {
+""" + indented_call + """
+    }"""
+    source = source[:start] + wrapper + source[end + len("\n    )"):]
+    write(android, source)
+
+print(
+    "Authenticated image fallback enabled: Glide is tried first, then failed private "
+    "CDN requests are retried through StoatHttp and decoded from cached bytes."
+)
+ +
     '{resource.id}/$' + '{resource.filename}'
 )
 replace_once(
