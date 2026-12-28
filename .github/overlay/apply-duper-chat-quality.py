@@ -213,39 +213,47 @@ notification_helpers = """    private fun showGameNotification(packageName: Stri
     }
 
 """
-marker = "    private fun createNotificationChannel() {"
-replace_once(
-    service,
-    marker,
-    notification_helpers + marker,
-    "add dynamic game notification helpers",
-)
-replace_once(
-    service,
-    """                currentPackage = null
-                currentStartedAt = 0L
-                lastPublishedAt = 0L
-                scope.launch { runCatching { clearGameActivity() } }""",
-    """                currentPackage = null
-                currentStartedAt = 0L
-                lastPublishedAt = 0L
-                showIdleNotification()
-                scope.launch { runCatching { clearGameActivity() } }""",
-    "reset the persistent activity notification after leaving a game",
-)
-replace_once(
-    service,
-    """            val label = runCatching {
-                packageManager.getApplicationInfo(pkg, 0).let { packageManager.getApplicationLabel(it).toString() }
-            }.getOrDefault(pkg)
-            lastPublishedAt = now""",
-    """            val label = runCatching {
-                packageManager.getApplicationInfo(pkg, 0).let { packageManager.getApplicationLabel(it).toString() }
-            }.getOrDefault(pkg)
-            showGameNotification(pkg, label, startedAt)
-            lastPublishedAt = now""",
-    "show game icon, title and native elapsed-time chronometer",
-)
+service_source = read(service)
+# apply-duper-game-activity.py already owns the foreground notification and
+# updates it with the game label, installed app icon and elapsed play time.
+# Do not insert a second notification implementation into that service.
+if not ("private fun startAsForeground(" in service_source and "Tiempo de juego:" in service_source):
+    marker = "    private fun createNotificationChannel() {"
+    replace_once(
+        service,
+        marker,
+        notification_helpers + marker,
+        "add dynamic game notification helpers",
+    )
+    replace_once(
+        service,
+        """                currentPackage = null
+                    currentStartedAt = 0L
+                    lastPublishedAt = 0L
+                    scope.launch { runCatching { clearGameActivity() } }""",
+        """                currentPackage = null
+                    currentStartedAt = 0L
+                    lastPublishedAt = 0L
+                    showIdleNotification()
+                    scope.launch { runCatching { clearGameActivity() } }""",
+        "reset the persistent activity notification after leaving a game",
+    )
+    replace_once(
+        service,
+        """            val label = runCatching {
+                    packageManager.getApplicationInfo(pkg, 0).let { packageManager.getApplicationLabel(it).toString() }
+                }.getOrDefault(pkg)
+                lastPublishedAt = now""",
+        """            val label = runCatching {
+                    packageManager.getApplicationInfo(pkg, 0).let { packageManager.getApplicationLabel(it).toString() }
+                }.getOrDefault(pkg)
+                showGameNotification(pkg, label, startedAt)
+                lastPublishedAt = now""",
+        "show game icon, title and native elapsed-time chronometer",
+    )
+    
+else:
+    print("Duper game activity notifications already include game name, app icon and play time.")
 
 # 4. The poll composer is intentionally kept in the plus/attachment panel.
 # Remove the duplicate entry in the compact dropdown.
