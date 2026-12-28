@@ -174,7 +174,8 @@ internal actual fun GameAppIcon(
         }
     }
 }
-'''jvm = r'''package chat.stoat.screens.chat.views
+'''
+jvm = r'''package chat.stoat.screens.chat.views
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
