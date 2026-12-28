@@ -113,8 +113,8 @@ embed = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
 replace_once(
     embed,
     "                content = normalizeEmbedLineBreaks(embed.description!!),\n",
-    "                content = normalizeEmbedLineBreaks(embed.description!!).replace(\"\\n\", \"\\n\\n\"),\n",
-    "force visible line breaks in embed descriptions",
+    "                content = normalizeEmbedLineBreaks(embed.description!!),\n",
+    "let ChatMarkdown render embed line breaks without adding blank paragraphs",
 )
 
 # 3. Reuse the same Android package icon renderer in profile activity cards.
