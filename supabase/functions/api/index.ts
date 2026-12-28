@@ -1036,8 +1036,32 @@ async function sendMessagePush(channel: any, message: any) {
       console.warn('FCM avatar resolution failed; Android will use sender initials', avatarError)
     }
   }
-  const body = String(message.content ?? '').trim()
+  let body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
+
+  // Message bodies store user mentions as <@ULID>. Push notifications are plain
+  // text, so resolve the visible display names rather than exposing internal IDs.
+  const userMentionPattern = /<@!?([0-9A-HJKMNP-TV-Z]{26})>/g
+  const mentionedUserIds = [...new Set(
+    [...body.matchAll(userMentionPattern)].map((match) => match[1]),
+  )].slice(0, 50)
+  const mentionNames = new Map<string, string>()
+  if (mentionedUserIds.length) {
+    const { data: mentionedUsers, error: mentionLookupError } = await db.from('st_users')
+      .select('id,username,display_name')
+      .in('id', mentionedUserIds)
+    if (mentionLookupError) {
+      console.warn('FCM mention-name lookup failed', mentionLookupError)
+    } else {
+      for (const user of mentionedUsers ?? []) {
+        const name = String(user.display_name || user.username || '').trim()
+        if (name) mentionNames.set(String(user.id), name)
+      }
+    }
+    body = body.replace(userMentionPattern, (_token, userId: string) =>
+      '@' + (mentionNames.get(userId) || 'usuario')
+    )
+  }
 
   const data = {
     type: 'push.message',
