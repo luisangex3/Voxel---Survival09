@@ -88,7 +88,7 @@ object DuperWallpaperProvider {
 
         val directory = FileKit.filesDir / "duper-wallpapers"
         directory.createDirectories()
-        val destination = directory / "wallpaper-\${ULID.makeNext()}.$extension"
+        val destination = directory / "wallpaper-${ULID.makeNext()}.$extension"
         source.copyTo(destination)
 
         val newPath = destination.path
