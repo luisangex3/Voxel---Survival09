@@ -447,7 +447,7 @@ fun ForumChannelScreen(
                     onValueChange = { query = it.take(100) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Buscar o crear una publicación") },
+                    placeholder = { Text("Buscar publicaciones") },
                     leadingIcon = {
                         Icon(StoatIcons.Search.painter(), contentDescription = null)
                     },
@@ -880,26 +880,23 @@ private fun ForumPostCard(
     var menuExpanded by remember(post.channel.id) { mutableStateOf(false) }
     var useOriginalImage by remember(post.channel.id) { mutableStateOf(false) }
     val selectedTags = tags.filter { it.id in post.tagIds }
-    // A forum card can preview an image from either the starter post or a reply.
-    // The API hydrates the newest image-bearing reply into post.preview.
     val image = (
         post.starter?.attachments.orEmpty() + post.preview?.attachments.orEmpty()
     ).firstOrNull { item ->
         item.id != null && (
             item.contentType?.startsWith("image/", true) == true ||
             item.filename?.substringAfterLast('.', "")?.lowercase() in
-                setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp")
+                setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic")
         )
     }
     val age = relativeForumAge(post.lastActivityAt ?: post.createdAt)
-
     val authorName = post.author?.displayName?.takeIf { it.isNotBlank() }
         ?: post.author?.username ?: "Usuario"
     val lastReplyName = post.lastReplyAuthor?.displayName?.takeIf { it.isNotBlank() }
         ?: post.lastReplyAuthor?.username ?: "Alguien"
     val imageId = image?.id
     val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
-    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
+    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/\${image?.filename.orEmpty()}" }
     val defaultEmoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
@@ -924,31 +921,57 @@ private fun ForumPostCard(
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(if (isGallery) 12.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Discord-style post metadata: tags and moderation state sit above the title.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 selectedTags.take(3).forEach { tag ->
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(5.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(5.dp),
+                    ) {
                         ForumTagContent(tag)
                     }
                 }
                 if (selectedTags.size > 3) {
-                    Text("+${selectedTags.size - 3}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "+\${selectedTags.size - 3}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (post.pinned) {
+                    Text(
+                        "Fijada",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (post.locked) {
+                    Text(
+                        "Bloqueada",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                if (post.pinned) Text("Fijada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                if (post.locked) Text("Bloqueada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(StoatIcons.MoreOptions.painter(), contentDescription = "Opciones de publicación")
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            StoatIcons.MoreOptions.painter(),
+                            contentDescription = "Opciones de publicación",
+                        )
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -972,59 +995,75 @@ private fun ForumPostCard(
                 }
             }
 
-            Text(
-                post.channel.name.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                ForumUserAvatar(post.author, 30.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(authorName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(age.ifBlank { "Publicación" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
+            // Gallery mode gives the post's first image a full-width cover.
             if (isGallery && previewUrl != null) {
                 RemoteImage(
                     url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
                     description = image?.filename ?: "Imagen de la publicación",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(MaterialTheme.shapes.medium),
                     onError = { if (!useOriginalImage) useOriginalImage = true },
                 )
             }
 
-            post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = if (isGallery || previewUrl == null) 92.dp else 68.dp)
-                        .clip(MaterialTheme.shapes.small),
+            // List mode keeps a compact square thumbnail on the right, as Discord does.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    ChatMarkdown(
-                        content = content,
-                        serverId = post.channel.server,
-                        fontSizeMultiplier = 0.9f,
-                        modifier = Modifier.fillMaxWidth(),
+                    Text(
+                        post.channel.name.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        ForumUserAvatar(post.author, 22.dp)
+                        Text(
+                            "$authorName · \${age.ifBlank { "ahora" }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = if (isGallery) 100.dp else 66.dp)
+                                .clip(MaterialTheme.shapes.small),
+                        ) {
+                            ChatMarkdown(
+                                content = content,
+                                serverId = post.channel.server,
+                                fontSizeMultiplier = 0.9f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
-            }
 
-            if (!isGallery && previewUrl != null) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (!isGallery && previewUrl != null) {
                     RemoteImage(
                         url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
                         description = image?.filename ?: "Imagen de la publicación",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(width = 116.dp, height = 84.dp).clip(MaterialTheme.shapes.medium),
+                        modifier = Modifier
+                            .size(width = 78.dp, height = 78.dp)
+                            .clip(MaterialTheme.shapes.medium),
                         onError = { if (!useOriginalImage) useOriginalImage = true },
                     )
                 }
@@ -1034,25 +1073,29 @@ private fun ForumPostCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    ForumUserAvatar(post.lastReplyAuthor, 22.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            "Última respuesta de $lastReplyName",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        post.lastReply?.content?.takeIf { it.isNotBlank() }?.let { reply ->
-                            Text(reply, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Text(relativeForumAge(post.lastActivityAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ForumUserAvatar(post.lastReplyAuthor, 18.dp)
+                    Text(
+                        "Última respuesta de $lastReplyName",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        relativeForumAge(post.lastActivityAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             } else if (post.archived) {
-                Text("Archivada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Archivada",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (canAddPreviewToPost) {
@@ -1069,23 +1112,32 @@ private fun ForumPostCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("${post.replyCount} respuestas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (defaultEmoji != null) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.clickable(enabled = post.starter?.id != null, onClick = onReact),
+                        color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.clickable(
+                            enabled = post.starter?.id != null,
+                            onClick = onReact,
+                        ),
                     ) {
                         Text(
-                            "$defaultEmoji ${reactionUsers.size}",
+                            "$defaultEmoji \${reactionUsers.size}",
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (hasReacted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (hasReacted) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                Text(
+                    "\${post.replyCount} respuestas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.weight(1f))
                 FilterChip(
                     selected = post.followed,
