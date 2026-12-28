@@ -517,7 +517,7 @@ jobs:
           aab="app/build/outputs/bundle/release/app-release-signed.aab"
           test -s "$aab"
           unzip -tq "$aab"
-          echo "Unsigned AAB ready for upload-key signing: $(stat -c%s "$aab") bytes"
+          echo "Verified signed production AAB: $(stat -c%s "$aab") bytes"
 
       - name: Print production signing SHA-1 for Google OAuth
         if: always() && env.DUPER_RELEASE_READY == 'true'
@@ -651,6 +651,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Duper-Android-AAB
-          path: for-android/app/build/outputs/bundle/release/app-release.aab
+          path: for-android/app/build/outputs/bundle/release/app-release-signed.aab
           if-no-files-found: error
           retention-days: 30
