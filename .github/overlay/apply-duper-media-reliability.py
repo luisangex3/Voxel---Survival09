@@ -84,9 +84,10 @@ fun ImageAttachment(attachment: AutumnResource) {
     }
     val safeWidth = attachment.metadata?.width?.takeIf { it > 0L }?.toInt()
     val safeHeight = attachment.metadata?.height?.takeIf { it > 0L }?.toInt()
-    // Current Stoat file server exposes an optimized preview at /attachments/{id}.
-    // The original remains /attachments/{id}/{filename}; query parameters are unsupported.
-    val previewUrl = attachmentId?.let {
+    // Use the canonical CDN file URL first. It is the most compatible route
+    // across CDN nodes and private attachments. Try the short thumbnail URL only
+    // when the original cannot be decoded.
+    val thumbnailUrl = attachmentId?.let {
         "$STOAT_FILES/attachments/" + it
     }
     val imageAspectRatio = if (safeWidth != null && safeHeight != null) {
@@ -95,11 +96,11 @@ fun ImageAttachment(attachment: AutumnResource) {
         4f / 3f
     }
 
-    var useOriginal by remember(attachment.id, attachment.filename) {
+    var useThumbnailFallback by remember(attachment.id, attachment.filename) {
         mutableStateOf(false)
     }
     var previewFailed by remember(attachment.id, attachment.filename) {
-        mutableStateOf(attachmentId == null)
+        mutableStateOf(attachmentId == null || originalUrl == null)
     }
     var spoilerShown by remember(attachment.id, attachment.filename) {
         mutableStateOf(false)
@@ -112,7 +113,7 @@ fun ImageAttachment(attachment: AutumnResource) {
             .width(imageWidth)
             .aspectRatio(imageAspectRatio)
             .clip(MaterialTheme.shapes.medium)
-        val imageUrl = if (useOriginal) originalUrl else previewUrl
+        val imageUrl = if (useThumbnailFallback) thumbnailUrl else originalUrl
 
         Box {
             if (imageUrl != null && !previewFailed) {
@@ -122,9 +123,10 @@ fun ImageAttachment(attachment: AutumnResource) {
                     modifier = previewModifier,
                     description = filename,
                     blurred = isSpoiler && !spoilerShown,
+                    cache = true,
                     onError = {
-                        if (!useOriginal && originalUrl != null) {
-                            useOriginal = true
+                        if (!useThumbnailFallback && thumbnailUrl != null) {
+                            useThumbnailFallback = true
                         } else {
                             previewFailed = true
                         }
