@@ -759,7 +759,7 @@ class GameActivityService : Service() {
                 currentPackage = null
                 currentStartedAt = 0L
                 lastPublishedAt = 0L
-                startAsForeground()
+                scope.launch(Dispatchers.Main) { startAsForeground() }
                 scope.launch { runCatching { clearGameActivity() } }
             }
             return
@@ -781,7 +781,7 @@ class GameActivityService : Service() {
             lastPublishedAt = now
             // Keep the persistent Android notification in sync with the game,
             // its app icon and the elapsed play time.
-            startAsForeground(pkg, startedAt)
+            scope.launch(Dispatchers.Main) { startAsForeground(pkg, startedAt) }
             scope.launch {
                 try {
                     publishGameActivity(
