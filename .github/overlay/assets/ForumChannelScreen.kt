@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -91,6 +90,7 @@ import chat.stoat.api.routes.channel.createForumPost
 import chat.stoat.api.routes.channel.fetchForumPosts
 import chat.stoat.api.routes.channel.addForumReplyImageToPost
 import chat.stoat.api.routes.channel.patchChannel
+import chat.stoat.api.routes.channel.leaveDeleteOrCloseChannel
 import chat.stoat.api.routes.channel.react
 import chat.stoat.api.routes.channel.unreact
 import chat.stoat.api.routes.channel.setForumPostFollowed
@@ -105,6 +105,7 @@ import chat.stoat.api.realtime.frames.receivable.MessageUnreactFrame
 import chat.stoat.api.routes.server.patchServer
 import chat.stoat.callbacks.Action
 import chat.stoat.callbacks.ActionChannel
+import chat.stoat.navigation.Route
 import chat.stoat.core.model.data.STOAT_FILES
 import chat.stoat.core.model.schemas.Channel
 import chat.stoat.core.model.schemas.ForumTag
@@ -816,7 +817,19 @@ fun ForumChannelScreen(
         ForumSettingsDialog(
             channel = channel,
             busy = isSavingSettings,
+            canManagePermissions = serverPermissions.value?.hasPermission(PermissionBit.ManageRole) == true,
+            canDeleteChannel = canManage,
             onDismiss = { if (!isSavingSettings) showSettings = false },
+            onDeleteChannel = {
+                scope.launch {
+                    runCatching { leaveDeleteOrCloseChannel(channelId) }
+                        .onSuccess {
+                            showSettings = false
+                            ActionChannel.send(Action.TopNavigate(Route.Chat))
+                        }
+                        .onFailure { error = it.message ?: "No se pudo eliminar el canal." }
+                }
+            },
             onSave = { settings ->
                 scope.launch {
                     isSavingSettings = true
@@ -1406,9 +1419,13 @@ private data class ForumSettingsDraft(
 private fun ForumSettingsDialog(
     channel: Channel,
     busy: Boolean,
+    canManagePermissions: Boolean,
+    canDeleteChannel: Boolean,
     onDismiss: () -> Unit,
+    onDeleteChannel: () -> Unit,
     onSave: (ForumSettingsDraft) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val server = channel.server?.let { StoatAPI.serverCache[it] }
     val availableCategories = server?.categories.orEmpty()
     val existingCategory = channel.id?.let { currentChannelId ->
@@ -1440,6 +1457,7 @@ private fun ForumSettingsDialog(
     var tagEditorEmojiId by remember { mutableStateOf<String?>(null) }
     var tagEmojiExpanded by remember { mutableStateOf(false) }
     var tagEditorModerated by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     val slowmodeOptions = listOf(
         0L to "Desactivado",
@@ -1563,6 +1581,68 @@ private fun ForumSettingsDialog(
                             supportingText = { Text("${channelName.length}/64") },
                             enabled = !busy,
                         )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "CATEGORÍA DEL CANAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box {
+                            OutlinedTextField(
+                                value = availableCategories.firstOrNull { it.id == categoryId }?.title ?: "Sin categoría",
+                                onValueChange = {},
+                                readOnly = true,
+                                modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = true },
+                                label = { Text("Categoría") },
+                                trailingIcon = { TextButton(onClick = { categoryExpanded = true }) { Text("Cambiar") } },
+                                enabled = !busy,
+                            )
+                            DropdownMenu(
+                                expanded = categoryExpanded,
+                                onDismissRequest = { categoryExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Sin categoría") },
+                                    onClick = { categoryId = null; categoryExpanded = false },
+                                )
+                                availableCategories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = { Text(category.title ?: "Categoría") },
+                                        onClick = { categoryId = category.id; categoryExpanded = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (canManagePermissions) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val id = channel.id ?: return@clickable
+                                    scope.launch {
+                                        ActionChannel.send(Action.TopNavigate(Route.ChannelSettings.Permissions(id)))
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Permisos del canal", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Controla qué roles pueden ver, publicar y moderar este foro.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(StoatIcons.Permissions.painter(), contentDescription = null)
+                        }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1942,45 +2022,57 @@ private fun ForumSettingsDialog(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "CATEGORÍA DEL CANAL",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Box {
-                            OutlinedTextField(
-                                value = availableCategories.firstOrNull { it.id == categoryId }?.title ?: "Sin categoría",
-                                onValueChange = {},
-                                readOnly = true,
-                                modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = true },
-                                label = { Text("Categoría") },
-                                trailingIcon = { TextButton(onClick = { categoryExpanded = true }) { Text("Cambiar") } },
-                                enabled = !busy,
+                    if (canDeleteChannel) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "ELIMINAR CANAL",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error,
                             )
-                            DropdownMenu(
-                                expanded = categoryExpanded,
-                                onDismissRequest = { categoryExpanded = false },
+                            Text(
+                                "Eliminar este foro también elimina sus publicaciones y no se puede deshacer.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(
+                                onClick = { showDeleteConfirmation = true },
+                                enabled = !busy,
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Sin categoría") },
-                                    onClick = { categoryId = null; categoryExpanded = false },
-                                )
-                                availableCategories.forEach { category ->
-                                    DropdownMenuItem(
-                                        text = { Text(category.title ?: "Categoría") },
-                                        onClick = { categoryId = category.id; categoryExpanded = false },
-                                    )
-                                }
+                                Icon(StoatIcons.Delete.painter(), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Eliminar canal", color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
+
                 }
             }
         }
+    }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showDeleteConfirmation = false },
+            title = { Text("Eliminar canal") },
+            text = { Text("¿Seguro que quieres eliminar este foro y sus publicaciones? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDeleteChannel()
+                    },
+                    enabled = !busy,
+                ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }, enabled = !busy) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 
     if (showTagEditor) {
