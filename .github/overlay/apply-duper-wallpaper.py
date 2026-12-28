@@ -53,6 +53,20 @@ if "import chat.stoat.platform.DuperWallpaperProvider\n" not in source:
         raise SystemExit("Could not add wallpaper provider import to appearance settings.")
     source = source.replace(anchor, "import chat.stoat.platform.DuperWallpaperProvider\n" + anchor, 1)
 
+# Wallpaper crop controls and local preview.
+extra_imports = [
+    ("import androidx.compose.foundation.verticalScroll\n", "import androidx.compose.foundation.shape.RoundedCornerShape\n"),
+    ("import androidx.compose.ui.draw.rotate\n", "import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.clipToBounds\nimport androidx.compose.ui.graphics.graphicsLayer\n"),
+    ("import androidx.compose.ui.unit.dp\n", "import androidx.compose.ui.layout.ContentScale\n"),
+    ("import androidx.compose.material3.Scaffold\n", "import androidx.compose.material3.Slider\n"),
+    ("import chat.stoat.core.designsystem.components.ListHeader\n", "import chat.stoat.core.designsystem.components.RemoteImage\n"),
+]
+for anchor, addition in extra_imports:
+    if addition.splitlines()[0] not in source:
+        if source.count(anchor) != 1:
+            raise SystemExit("Could not add wallpaper crop UI imports: " + anchor)
+        source = source.replace(anchor, anchor + addition, 1)
+
 scope_line = "    val scope = rememberCoroutineScope()\n"
 wallpaper_logic = """    val scope = rememberCoroutineScope()
 
@@ -80,7 +94,7 @@ wallpaper_settings = """                ListHeader {
 
                 ListItem(
                     supportingContent = {
-                        Text("La imagen se copia al almacenamiento privado y solo se guarda en este dispositivo.")
+                        Text("La imagen se guarda de forma privada en este dispositivo.")
                     },
                     trailingContent = {
                         if (DuperWallpaperProvider.wallpaperPath != null) {
@@ -108,7 +122,99 @@ wallpaper_settings = """                ListHeader {
                     )
                 }
 
+                val previewWallpaperUrl = DuperWallpaperProvider.wallpaperPath?.let { path ->
+                    if (path.startsWith("file://")) path else "file://$path"
+                }
+                if (previewWallpaperUrl != null) {
+                    Text(
+                        "Vista previa · ajusta el encuadre",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clipToBounds()
+                    ) {
+                        RemoteImage(
+                            url = previewWallpaperUrl,
+                            description = "Vista previa del fondo de Duper",
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val zoom = DuperWallpaperProvider.wallpaperScale
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = size.width * (zoom - 1f) * 0.5f *
+                                    DuperWallpaperProvider.wallpaperPositionX
+                                translationY = size.height * (zoom - 1f) * 0.5f *
+                                    DuperWallpaperProvider.wallpaperPositionY
+                            },
+                            contentScale = ContentScale.Crop,
+                            width = 16000,
+                            height = 16000,
+                            allowAnimation = false,
+                        )
+                    }
+
+                    Text(
+                        "Zoom · ${(DuperWallpaperProvider.wallpaperScale * 100).toInt()}%",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Slider(
+                        value = DuperWallpaperProvider.wallpaperScale,
+                        onValueChange = { DuperWallpaperProvider.updateTransform(scale = it) },
+                        onValueChangeFinished = {
+                            scope.launch { DuperWallpaperProvider.persistTransform() }
+                        },
+                        valueRange = 1f..3f,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    Text(
+                        "Mover a izquierda o derecha",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Slider(
+                        value = DuperWallpaperProvider.wallpaperPositionX,
+                        onValueChange = { DuperWallpaperProvider.updateTransform(positionX = it) },
+                        onValueChangeFinished = {
+                            scope.launch { DuperWallpaperProvider.persistTransform() }
+                        },
+                        valueRange = -1f..1f,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    Text(
+                        "Mover arriba o abajo",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Slider(
+                        value = DuperWallpaperProvider.wallpaperPositionY,
+                        onValueChange = { DuperWallpaperProvider.updateTransform(positionY = it) },
+                        onValueChangeFinished = {
+                            scope.launch { DuperWallpaperProvider.persistTransform() }
+                        },
+                        valueRange = -1f..1f,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    TextButton(
+                        onClick = {
+                            scope.launch { DuperWallpaperProvider.resetTransform() }
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Text("Restablecer encuadre")
+                    }
+                }
+
 """
+
 appearance_anchor = """                Spacer(modifier = Modifier.height(20.dp))
 
                 Row(
@@ -140,6 +246,12 @@ if "import chat.stoat.core.designsystem.components.RemoteImage\n" not in source:
     if source.count(anchor) != 1:
         raise SystemExit("Could not add RemoteImage import to AppEntrypoint.")
     source = source.replace(anchor, anchor + "import chat.stoat.core.designsystem.components.RemoteImage\n", 1)
+if "import androidx.compose.ui.draw.clipToBounds\n" not in source:
+    anchor = "import androidx.compose.ui.draw.scale\n"
+    source = source.replace(anchor, anchor + "import androidx.compose.ui.draw.clipToBounds\n", 1)
+if "import androidx.compose.ui.graphics.graphicsLayer\n" not in source:
+    anchor = "import androidx.compose.ui.graphics.TransformOrigin\n"
+    source = source.replace(anchor, anchor + "import androidx.compose.ui.graphics.graphicsLayer\n", 1)
 if "import chat.stoat.platform.DuperWallpaperProvider\n" not in source:
     anchor = "import chat.stoat.platform.LocalToaster\n"
     if source.count(anchor) != 1:
@@ -191,12 +303,20 @@ old_box = """        Box(
         ) {
             Surface(
 """
-new_box = """        Box(Modifier.fillMaxSize()) {
+new_box = """        Box(Modifier.fillMaxSize().clipToBounds()) {
             if (wallpaperUrl != null) {
                 RemoteImage(
                     url = wallpaperUrl,
                     description = "Fondo de Duper",
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val zoom = DuperWallpaperProvider.wallpaperScale
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = size.width * (zoom - 1f) * 0.5f *
+                            DuperWallpaperProvider.wallpaperPositionX
+                        translationY = size.height * (zoom - 1f) * 0.5f *
+                            DuperWallpaperProvider.wallpaperPositionY
+                    },
                     contentScale = ContentScale.Crop,
                     width = 16000,
                     height = 16000,
