@@ -1057,16 +1057,54 @@ private fun ForumPostCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            post.starter?.content?.trim()?.takeIf { it.isNotBlank() }?.let { content ->
-                Text(
-                    authorName + ": " + content.replace('\n', ' '),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (isGallery) 2 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ForumUserAvatar(post.author, 18.dp)
+                        Text(
+                            authorName + " · " + age.ifBlank { "ahora" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    post.starter?.content?.trim()?.takeIf { it.isNotBlank() }?.let { content ->
+                        Text(
+                            content.replace('\n', ' '),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (isGallery) 2 else 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // Discord list posts keep the cover compact and beside the text.
+                if (!isGallery && previewUrl != null) {
+                    RemoteImage(
+                        url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
+                        description = image?.filename ?: "Imagen de publicación",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(MaterialTheme.shapes.medium),
+                        onError = { if (!useOriginalImage) useOriginalImage = true },
+                    )
+                }
             }
 
+            // Discord gallery tiles use a larger image area below the title/excerpt.
             if (isGallery && galleryImages.isNotEmpty()) {
                 if (galleryImages.size == 1) {
                     val attachment = galleryImages.first()
@@ -1113,18 +1151,6 @@ private fun ForumPostCard(
                         }
                     }
                 }
-            } else if (!isGallery && previewUrl != null) {
-                RemoteImage(
-                    url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
-                    description = image?.filename ?: "Imagen de publicación",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 104.dp)
-                        .aspectRatio(16f / 9f)
-                        .clip(MaterialTheme.shapes.medium),
-                    onError = { if (!useOriginalImage) useOriginalImage = true },
-                )
             }
 
             if (canAddPreviewToPost) {
