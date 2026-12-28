@@ -946,13 +946,18 @@ async function sendMessagePush(channel: any, message: any) {
       if (server.owner_id) targetIds.push(String(server.owner_id))
 
       if (onlineMention && targetIds.length) {
-        const { data: users, error: usersError } = await db.from('st_users')
-          .select('id,auth_id').in('id', targetIds)
-        if (usersError) {
-          console.error('FCM online-mention user lookup failed', usersError)
-          return
+        const users: any[] = []
+        for (let offset = 0; offset < targetIds.length; offset += 200) {
+          const { data, error } = await db.from('st_users')
+            .select('id,auth_id')
+            .in('id', targetIds.slice(offset, offset + 200))
+          if (error) {
+            console.error('FCM online-mention user lookup failed', error)
+            return
+          }
+          users.push(...(data ?? []))
         }
-        const authIds = [...new Set((users ?? []).map((user: any) => user.auth_id).filter(Boolean))]
+        const authIds = [...new Set(users.map((user: any) => user.auth_id).filter(Boolean))]
         const activeAuthIds = new Set<string>()
         for (let offset = 0; offset < authIds.length; offset += 200) {
           const { data: sessions, error: sessionError } = await db.from('st_sessions')
