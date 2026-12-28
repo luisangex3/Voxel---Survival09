@@ -1433,6 +1433,8 @@ private fun ForumSettingsDialog(
     var editingTagId by remember { mutableStateOf<String?>(null) }
     var tagEditorName by remember { mutableStateOf("") }
     var tagEditorEmoji by remember { mutableStateOf("") }
+    var tagEditorEmojiId by remember { mutableStateOf<String?>(null) }
+    var tagEmojiExpanded by remember { mutableStateOf(false) }
     var tagEditorModerated by remember { mutableStateOf(false) }
 
     val slowmodeOptions = listOf(
@@ -1464,6 +1466,8 @@ private fun ForumSettingsDialog(
         editingTagId = tag?.id
         tagEditorName = tag?.name.orEmpty()
         tagEditorEmoji = tag?.emojiName.orEmpty()
+        tagEditorEmojiId = tag?.emojiId
+        tagEmojiExpanded = false
         tagEditorModerated = tag?.moderated ?: false
         showTagEditor = true
     }
@@ -1976,12 +1980,64 @@ private fun ForumSettingsDialog(
                     )
                     OutlinedTextField(
                         value = tagEditorEmoji,
-                        onValueChange = { tagEditorEmoji = it.take(8) },
+                        onValueChange = {
+                            tagEditorEmoji = it.take(8)
+                            if (it.isNotBlank()) tagEditorEmojiId = null
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Emoji") },
+                        label = { Text("Emoji Unicode") },
                         singleLine = true,
                         enabled = !busy,
                     )
+                    Box {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = { tagEmojiExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            val selectedServerEmoji = StoatAPI.emojiCache.values
+                                .firstOrNull { it.id == tagEditorEmojiId }
+                            Text(
+                                when {
+                                    selectedServerEmoji != null -> "Emoji del servidor: ${selectedServerEmoji.name.orEmpty()}"
+                                    tagEditorEmojiId != null -> "Emoji del servidor seleccionado"
+                                    else -> "Elegir emoji del servidor"
+                                }
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = tagEmojiExpanded,
+                            onDismissRequest = { tagEmojiExpanded = false },
+                        ) {
+                            StoatAPI.emojiCache.values
+                                .filter { emoji -> emoji.parent?.id == channel.server && !emoji.id.isNullOrBlank() }
+                                .take(60)
+                                .forEach { emoji ->
+                                    val emojiId = emoji.id.orEmpty()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                RemoteImage(
+                                                    url = "$STOAT_FILES/emojis/$emojiId",
+                                                    description = emoji.name ?: "Emoji",
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                                Text(emoji.name ?: "Emoji")
+                                            }
+                                        },
+                                        onClick = {
+                                            tagEditorEmojiId = emojiId
+                                            tagEditorEmoji = ""
+                                            tagEmojiExpanded = false
+                                        },
+                                    )
+                                }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Solo moderadores")
@@ -2000,7 +2056,8 @@ private fun ForumSettingsDialog(
                             id = current?.id ?: ULID.makeNext(),
                             name = tagEditorName.trim(),
                             moderated = tagEditorModerated,
-                            emojiId = if (tagEditorEmoji.isNotBlank()) null else current?.emojiId,
+                            emojiId = tagEditorEmojiId
+                                ?: if (tagEditorEmoji.isNotBlank()) null else current?.emojiId,
                             emojiName = tagEditorEmoji.trim().takeIf { it.isNotBlank() },
                         )
                         tags = if (current == null) tags + next
