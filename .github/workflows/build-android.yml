@@ -312,6 +312,37 @@ jobs:
             exit 1
           fi
 
+      - name: Configure Gradle memory for Android packaging
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("gradle.properties")
+          properties = path.read_text(encoding="utf-8") if path.exists() else ""
+
+          def set_property(source: str, key: str, value: str) -> str:
+              pattern = re.compile(r"^\\s*" + re.escape(key) + r"\\s*=.*$", re.MULTILINE)
+              replacement = f"{key}={value}"
+              if pattern.search(source):
+                  return pattern.sub(replacement, source)
+              return source.rstrip() + "\\n" + replacement + "\\n"
+
+          properties = set_property(
+              properties,
+              "org.gradle.jvmargs",
+              "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8",
+          )
+          properties = set_property(properties, "org.gradle.workers.max", "2")
+          properties = set_property(properties, "org.gradle.parallel", "false")
+          properties = set_property(properties, "kotlin.compiler.execution.strategy", "in-process")
+          path.write_text(properties, encoding="utf-8")
+          print("Gradle configured with a 4 GiB heap and bounded worker concurrency.")
+          PY
+
       - name: Run chat rendering and scroll regression tests
         working-directory: for-android
         run: ./gradlew --no-daemon :app:testDebugUnitTest --tests chat.stoat.screens.chat.views.channel.MessageWindowTest
