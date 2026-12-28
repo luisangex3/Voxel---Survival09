@@ -198,24 +198,23 @@ for line in [
 ]:
     add_import(viewer, "import android.content.ContentValues\n", line, "authenticated full-screen image viewer")
 
+resource_url_expr = (
+    '$STOAT_FILES/$' + '{resource.tag ?: "attachments}/$' +
+    '{resource.id}/$' + '{resource.filename}'
+)
 replace_once(
     viewer,
-    """    val resourceUrl = "$STOAT_FILES/\${resource.tag ?: "attachments"}/\${resource.id}/\${resource.filename}"
-
-    val context = LocalContext.current
-""",
-    """    val resourceUrl = "$STOAT_FILES/\${resource.tag ?: "attachments"}/\${resource.id}/\${resource.filename}"
-    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {
-        GlideUrl(
-            resourceUrl,
-            LazyHeaders.Builder()
-                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)
-                .build(),
-        )
-    }
-
-    val context = LocalContext.current
-""",
+    '    val resourceUrl = "' + resource_url_expr + '"\n\n    val context = LocalContext.current\n',
+    '    val resourceUrl = "' + resource_url_expr + '"\n'
+    '    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {\n'
+    '        GlideUrl(\n'
+    '            resourceUrl,\n'
+    '            LazyHeaders.Builder()\n'
+    '                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)\n'
+    '                .build(),\n'
+    '        )\n'
+    '    }\n\n'
+    '    val context = LocalContext.current\n',
     "use the active Duper session for full-screen image requests",
 )
 replace_once(
