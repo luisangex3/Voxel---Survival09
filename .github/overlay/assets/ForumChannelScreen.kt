@@ -1462,8 +1462,10 @@ private fun ForumSettingsDialog(
 
     val applyGuidelineFormat: (String, String) -> Unit = { prefix, suffix ->
         val current = guidelinesField
-        val start = current.selection.start.coerceIn(0, current.text.length)
-        val end = current.selection.end.coerceIn(start, current.text.length)
+        val start = minOf(current.selection.start, current.selection.end)
+            .coerceIn(0, current.text.length)
+        val end = maxOf(current.selection.start, current.selection.end)
+            .coerceIn(start, current.text.length)
         val selected = current.text.substring(start, end).ifBlank { "texto" }
         val updated = current.text.substring(0, start) +
             prefix + selected + suffix + current.text.substring(end)
@@ -2007,6 +2009,16 @@ private fun ForumSettingsDialog(
                         singleLine = true,
                         enabled = !busy,
                     )
+                    if (tagEditorEmojiId != null || tagEditorEmoji.isNotBlank()) {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                tagEditorEmojiId = null
+                                tagEditorEmoji = ""
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) { Text("Quitar emoji") }
+                    }
                     Box {
                         TextButton(
                             enabled = !busy,
