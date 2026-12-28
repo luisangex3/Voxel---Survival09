@@ -199,8 +199,8 @@ for line in [
     add_import(viewer, "import android.content.ContentValues\n", line, "authenticated full-screen image viewer")
 
 resource_url_expr = (
-    '$STOAT_FILES/
-    '{resource.id}/$' + '{resource.filename}'
+    '$STOAT_FILES/' + '$' + '{resource.tag ?: "attachments"}' + '/' +
+    '$' + '{resource.id}' + '/' + '$' + '{resource.filename}'
 )
 replace_once(
     viewer,
