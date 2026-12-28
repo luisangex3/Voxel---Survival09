@@ -1386,9 +1386,27 @@ Deno.serve(async (req: Request) => {
 
     if (route === 'POST /auth/account/create') {
       const b = await bodyJson(req)
-      if (!b.email || String(b.password ?? '').length < 8) return err('ShortPassword')
-      const { error } = await db.auth.admin.createUser({ email: String(b.email).trim().toLowerCase(), password: String(b.password), email_confirm: true })
-      if (error) return err(error.message.toLowerCase().includes('already') ? 'EmailAlreadyRegistered' : 'FailedValidation', 400)
+      const email = String(b.email ?? '').trim().toLowerCase()
+      const password = String(b.password ?? '')
+      const captchaToken = typeof b.captcha === 'string' ? b.captcha.trim() : ''
+      if (!email.includes('@')) return err('InvalidEmail')
+      if (password.length < 8) return err('ShortPassword')
+
+      const client = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } })
+      const { error } = await client.auth.signUp({
+        email,
+        password,
+        options: captchaToken ? { captchaToken } : {},
+      })
+      if (error) {
+        const message = String(error.message ?? '').toLowerCase()
+        if (message.includes('already') || message.includes('registered')) {
+          return err('EmailAlreadyRegistered', 400)
+        }
+        if (message.includes('captcha')) return err('CaptchaFailed', 400)
+        console.warn('Duper account registration failed', { name: error.name, message: error.message })
+        return err('FailedValidation', 400)
+      }
       return empty()
     }
     if (route === 'POST /auth/session/login') {
@@ -1611,8 +1629,16 @@ Deno.serve(async (req: Request) => {
       }
       const email = String(b.email ?? '').trim().toLowerCase()
       if (!email.includes('@')) return err('InvalidEmail')
-      const { error } = await db.auth.admin.updateUserById(authId, { email, email_confirm: true })
-      return error ? err('EmailAlreadyRegistered', 409) : empty()
+      const { error } = await client.auth.updateUser({ email })
+      if (error) {
+        const message = String(error.message ?? '').toLowerCase()
+        if (message.includes('already') || message.includes('registered')) {
+          return err('EmailAlreadyRegistered', 409)
+        }
+        console.warn('Duper email change request failed', { name: error.name, message: error.message })
+        return err('FailedValidation', 400)
+      }
+      return empty()
     }
     if (route === 'POST /auth/account/delete' || route === 'POST /auth/account/disable') {
       if (route.endsWith('/delete')) {
