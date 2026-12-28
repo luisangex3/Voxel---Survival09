@@ -50,15 +50,89 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val gameIconCache = mutableMapOf<String, ImageBitmap>()
+
+private fun cachedGameIcon(key: String): ImageBitmap? =
+    synchronized(gameIconCache) { gameIconCache[key] }
+
+private fun cacheGameIcon(key: String, bitmap: ImageBitmap) {
+    synchronized(gameIconCache) {
+        if (gameIconCache.size >= 48 && key !in gameIconCache) {
+            gameIconCache.keys.firstOrNull()?.let(gameIconCache::remove)
+        }
+        gameIconCache[key] = bitmap
+    }
+}
+
+private fun resolveGameIcon(
+    context: Context,
+    packageName: String,
+    gameName: String,
+): ImageBitmap? {
+    val packageManager = context.packageManager
+    val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+
+    // Use the same visible launcher-app inventory as Duper's game picker.
+    // If the backend package id is stale/blank, match the installed app label.
+    val activities = runCatching {
+        launcherApps?.getActivityList(null, Process.myUserHandle()).orEmpty()
+    }.getOrElse { error ->
+        Log.w("DuperGameIcon", "Could not enumerate launcher apps", error)
+        emptyList()
+    }
+
+    val normalizedPackage = packageName.trim()
+    val normalizedName = gameName.trim()
+    val byPackage = activities.firstOrNull { activity ->
+        normalizedPackage.isNotEmpty() &&
+            activity.applicationInfo.packageName.equals(normalizedPackage, ignoreCase = true)
+    }
+    val byName = if (normalizedName.isBlank()) null else activities.firstOrNull { activity ->
+        val label = activity.label?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?: activity.applicationInfo.loadLabel(packageManager).toString()
+        label.trim().equals(normalizedName, ignoreCase = true)
+    }
+
+    val drawable = byPackage?.getIcon(0)
+        ?: byPackage?.applicationInfo?.loadIcon(packageManager)
+        ?: byName?.getIcon(0)
+        ?: byName?.applicationInfo?.loadIcon(packageManager)
+        ?: runCatching {
+            if (normalizedPackage.isNotEmpty()) {
+                packageManager.getApplicationIcon(normalizedPackage)
+            } else {
+                null
+            }
+        }.getOrNull()
+        ?: return null
+
+    val size = 96
+    return runCatching {
+        Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            drawable.mutate().apply {
+                setBounds(0, 0, size, size)
+                draw(Canvas(bitmap))
+            }
+        }.asImageBitmap()
+    }.onFailure { error ->
+        Log.w("DuperGameIcon", "Could not render app icon for $normalizedName ($normalizedPackage)", error)
+    }.getOrNull()
+}
 
 @Composable
 internal actual fun GameAppIcon(
@@ -67,33 +141,20 @@ internal actual fun GameAppIcon(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val bitmap = remember(packageName) {
-        runCatching {
-            // LauncherApps can resolve launcher-visible apps without relying
-            // on broad QUERY_ALL_PACKAGES access. This is the same app source
-            // used by Duper's game picker/tracker.
-            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-            val launcherDrawable = launcherApps
-                ?.getActivityList(packageName, Process.myUserHandle())
-                ?.firstOrNull()
-                ?.getIcon(0)
-            val drawable = launcherDrawable
-                ?: context.packageManager.getApplicationIcon(packageName)
-
-            val size = 96
-            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { image ->
-                val canvas = Canvas(image)
-                drawable.setBounds(0, 0, size, size)
-                drawable.draw(canvas)
-            }.asImageBitmap()
-        }.onFailure { error ->
-            Log.w("DuperGameIcon", "Could not load installed app icon for $packageName", error)
-        }.getOrNull()
+    val cacheKey = packageName.trim().lowercase() + "|" + gameName.trim().lowercase()
+    val bitmap by produceState<ImageBitmap?>(initialValue = cachedGameIcon(cacheKey), cacheKey) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                resolveGameIcon(context, packageName, gameName)?.also {
+                    cacheGameIcon(cacheKey, it)
+                }
+            }
+        }
     }
 
     if (bitmap != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = bitmap!!,
             contentDescription = "$gameName icon",
             modifier = modifier.clip(RoundedCornerShape(5.dp)),
         )
@@ -113,8 +174,7 @@ internal actual fun GameAppIcon(
         }
     }
 }
-'''
-jvm = r'''package chat.stoat.screens.chat.views
+'''jvm = r'''package chat.stoat.screens.chat.views
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
