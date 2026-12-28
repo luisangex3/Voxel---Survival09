@@ -55,7 +55,7 @@ if "import chat.stoat.platform.DuperWallpaperProvider\n" not in source:
 
 # Wallpaper crop controls and local preview.
 extra_imports = [
-    ("import androidx.compose.foundation.verticalScroll\n", "import androidx.compose.foundation.shape.RoundedCornerShape\n"),
+    ("import androidx.compose.foundation.verticalScroll\n", "import androidx.compose.foundation.shape.RoundedCornerShape\nimport androidx.compose.foundation.layout.BoxWithConstraints\n"),
     ("import androidx.compose.ui.draw.rotate\n", "import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.clipToBounds\nimport androidx.compose.ui.graphics.graphicsLayer\n"),
     ("import androidx.compose.ui.unit.dp\n", "import androidx.compose.ui.layout.ContentScale\n"),
     ("import androidx.compose.material3.Scaffold\n", "import androidx.compose.material3.Slider\n"),
@@ -131,7 +131,7 @@ wallpaper_settings = """                ListHeader {
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Box(
+                    BoxWithConstraints(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -152,8 +152,8 @@ wallpaper_settings = """                ListHeader {
                                     DuperWallpaperProvider.wallpaperPositionY
                             },
                             contentScale = ContentScale.Crop,
-                            width = 16000,
-                            height = 16000,
+                            width = maxWidth.value.toInt().coerceAtLeast(1),
+                            height = maxHeight.value.toInt().coerceAtLeast(1),
                             allowAnimation = false,
                         )
                     }
@@ -246,6 +246,11 @@ if "import chat.stoat.core.designsystem.components.RemoteImage\n" not in source:
     if source.count(anchor) != 1:
         raise SystemExit("Could not add RemoteImage import to AppEntrypoint.")
     source = source.replace(anchor, anchor + "import chat.stoat.core.designsystem.components.RemoteImage\n", 1)
+if "import androidx.compose.foundation.layout.BoxWithConstraints\n" not in source:
+    anchor = "import androidx.compose.foundation.layout.Box\n"
+    if source.count(anchor) != 1:
+        raise SystemExit("Could not add BoxWithConstraints import to AppEntrypoint.")
+    source = source.replace(anchor, anchor + "import androidx.compose.foundation.layout.BoxWithConstraints\n", 1)
 if "import androidx.compose.ui.draw.clipToBounds\n" not in source:
     anchor = "import androidx.compose.ui.draw.scale\n"
     source = source.replace(anchor, anchor + "import androidx.compose.ui.draw.clipToBounds\n", 1)
@@ -303,7 +308,7 @@ old_box = """        Box(
         ) {
             Surface(
 """
-new_box = """        Box(Modifier.fillMaxSize().clipToBounds()) {
+new_box = """        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             if (wallpaperUrl != null) {
                 RemoteImage(
                     url = wallpaperUrl,
@@ -318,8 +323,8 @@ new_box = """        Box(Modifier.fillMaxSize().clipToBounds()) {
                             DuperWallpaperProvider.wallpaperPositionY
                     },
                     contentScale = ContentScale.Crop,
-                    width = 16000,
-                    height = 16000,
+                    width = maxWidth.value.toInt().coerceAtLeast(1),
+                    height = maxHeight.value.toInt().coerceAtLeast(1),
                     allowAnimation = false,
                 )
                 Box(
