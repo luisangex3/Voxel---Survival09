@@ -319,17 +319,19 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           path = Path("gradle.properties")
           properties = path.read_text(encoding="utf-8") if path.exists() else ""
 
           def set_property(source: str, key: str, value: str) -> str:
-              pattern = re.compile(r"^\\s*" + re.escape(key) + r"\\s*=.*$", re.MULTILINE)
-              replacement = f"{key}={value}"
-              if pattern.search(source):
-                  return pattern.sub(replacement, source)
-              return source.rstrip() + "\\n" + replacement + "\\n"
+              lines = source.splitlines()
+              for index, line in enumerate(lines):
+                  if line.partition("=")[0].strip() == key:
+                      lines[index] = f"{key}={value}"
+                      break
+              else:
+                  lines.append(f"{key}={value}")
+              return "\n".join(lines) + "\n"
 
           properties = set_property(
               properties,
