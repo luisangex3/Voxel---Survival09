@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
@@ -123,6 +124,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlin.math.roundToInt
 
 @Composable
 fun ForumChannelScreen(
@@ -1856,24 +1858,30 @@ private fun ForumSettingsDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Box {
-                            FilterChip(
-                                selected = slowmodeSeconds > 0L,
-                                onClick = { slowmodeExpanded = true },
-                                enabled = !busy,
-                                label = { Text(slowmodeLabel + "  ▾") },
-                            )
-                            DropdownMenu(
-                                expanded = slowmodeExpanded,
-                                onDismissRequest = { slowmodeExpanded = false },
-                            ) {
-                                slowmodeOptions.forEach { (seconds, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(if (slowmodeSeconds == seconds) "✓ $label" else label) },
-                                        onClick = { slowmodeSeconds = seconds; slowmodeExpanded = false },
-                                    )
-                                }
-                            }
+                        Text(
+                            slowmodeLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val slowmodeIndex = slowmodeOptions.indexOfFirst { it.first == slowmodeSeconds }
+                            .coerceAtLeast(0)
+                        Slider(
+                            value = slowmodeIndex.toFloat(),
+                            onValueChange = { position ->
+                                slowmodeSeconds = slowmodeOptions[
+                                    position.roundToInt().coerceIn(0, slowmodeOptions.lastIndex)
+                                ].first
+                            },
+                            valueRange = 0f..slowmodeOptions.lastIndex.toFloat(),
+                            steps = (slowmodeOptions.size - 2).coerceAtLeast(0),
+                            enabled = !busy,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Desactivado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("6 horas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
