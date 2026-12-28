@@ -865,6 +865,29 @@ async function fcmAccessToken(account: any): Promise<string> {
   return cachedFcmAccessToken
 }
 
+async function fetchAllServerMembers(serverId: string) {
+  const members: any[] = []
+  const pageSize = 500
+  const maximumRows = 100_000
+
+  for (let offset = 0; offset < maximumRows; offset += pageSize) {
+    const { data, error } = await db.from('st_members')
+      .select('user_id,roles,timeout_until')
+      .eq('server_id', serverId)
+      .order('user_id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) return { data: null, error }
+    const page = data ?? []
+    members.push(...page)
+    if (page.length < pageSize) return { data: members, error: null }
+  }
+
+  return {
+    data: null,
+    error: new Error('Server member list exceeded the supported notification batch size.'),
+  }
+}
+
 async function sendMessagePush(channel: any, message: any) {
   if (!channel?.id || !message?.id || !message?.author_id) return
   const rawCredential = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')
@@ -892,13 +915,20 @@ async function sendMessagePush(channel: any, message: any) {
   const messageText = String(message.content ?? '')
   const everyoneMention = /(?:^|\s)@everyone\b|<@EVERYONE>/i.test(messageText)
   const onlineMention = /(?:^|\s)@online\b|<@ONLINE>/i.test(messageText)
+  // The Android client serializes role mentions as <%ROLE_ID>. Also accept
+  // the older <@&ROLE_ID> notation for compatibility with previously sent text.
+  const roleMentionIds = [...new Set(
+    [...messageText.matchAll(/<%([0-9A-HJKMNP-TV-Z]{26})>|<@&([A-Z0-9]{26})>/g)]
+      .map((match) => String(match[1] ?? match[2] ?? ''))
+      .filter(Boolean),
+  )].slice(0, 20)
 
   let targetIds: string[]
   if (channel.server_id) {
     if (everyoneMention || onlineMention) {
       const [{ data: server, error: serverError }, { data: members, error: memberError }] = await Promise.all([
         db.from('st_servers').select('*').eq('id', channel.server_id).maybeSingle(),
-        db.from('st_members').select('user_id,roles,timeout_until').eq('server_id', channel.server_id),
+        fetchAllServerMembers(String(channel.server_id)),
       ])
       if (serverError || memberError || !server) {
         console.error('FCM mass-mention recipient lookup failed', serverError ?? memberError)
@@ -952,6 +982,20 @@ async function sendMessagePush(channel: any, message: any) {
           return
         }
         targetIds.push(...(members ?? []).map((member: any) => String(member.user_id)))
+      }
+      if (roleMentionIds.length) {
+        const { data: members, error: memberError } = await fetchAllServerMembers(String(channel.server_id))
+        if (memberError) {
+          console.error('FCM role-mention recipient lookup failed', memberError)
+          return
+        }
+        const requestedRoles = new Set(roleMentionIds)
+        targetIds.push(...(members ?? [])
+          .filter((member: any) =>
+            Array.isArray(member.roles) &&
+            member.roles.some((roleId: unknown) => requestedRoles.has(String(roleId)))
+          )
+          .map((member: any) => String(member.user_id)))
       }
       // Forum subscribers receive notifications for replies even when they are
       // not explicitly mentioned. This is the per-post Follow behavior from Discord.
@@ -1085,8 +1129,56 @@ async function sendMessagePush(channel: any, message: any) {
       console.warn('FCM avatar resolution failed; Android will use sender initials', avatarError)
     }
   }
-  const body = String(message.content ?? '').trim()
+  let body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
+
+  // Push notifications use plain text; resolve internal user IDs to visible
+  // names without changing the message stored in the conversation.
+  const userMentionPattern = /<@!?([0-9A-HJKMNP-TV-Z]{26})>/g
+  const mentionedUserIds = [...new Set(
+    [...body.matchAll(userMentionPattern)].map((match) => match[1]),
+  )].slice(0, 50)
+  if (mentionedUserIds.length) {
+    const { data: users, error: userLookupError } = await db.from('st_users')
+      .select('id,username,display_name')
+      .in('id', mentionedUserIds)
+    const userNames = new Map<string, string>()
+    if (userLookupError) {
+      console.warn('FCM mention-name lookup failed', userLookupError)
+    } else {
+      for (const user of users ?? []) {
+        const name = String(user.display_name || user.username || '').trim()
+        if (name) userNames.set(String(user.id), name)
+      }
+    }
+    body = body.replace(userMentionPattern, (_token, userId: string) =>
+      '@' + (userNames.get(userId) || 'usuario')
+    )
+  }
+
+  const roleBodyPattern = /<%([0-9A-HJKMNP-TV-Z]{26})>|<@&([A-Z0-9]{26})>/g
+  const bodyRoleIds = [...new Set(
+    [...body.matchAll(roleBodyPattern)].map((match) => String(match[1] ?? match[2] ?? '')),
+  )].slice(0, 20)
+  if (channel.server_id && bodyRoleIds.length) {
+    const { data: serverRoles, error: rolesError } = await db.from('st_servers')
+      .select('roles').eq('id', channel.server_id).maybeSingle()
+    if (rolesError) {
+      console.warn('FCM role-name lookup failed', rolesError)
+    }
+    const roles = serverRoles?.roles && typeof serverRoles.roles === 'object'
+      ? serverRoles.roles
+      : {}
+    const roleNames = new Map<string, string>()
+    for (const roleId of bodyRoleIds) {
+      const name = String(roles[roleId]?.name ?? '').trim()
+      if (name) roleNames.set(roleId, name)
+    }
+    body = body.replace(roleBodyPattern, (_token, currentId: string, legacyId: string) => {
+      const roleId = String(currentId ?? legacyId ?? '')
+      return '@' + (roleNames.get(roleId) || 'rol')
+    })
+  }
 
   const data = {
     type: 'push.message',
@@ -2868,7 +2960,7 @@ Deno.serve(async (req: Request) => {
         const b = await bodyJson(req), content = String(b.content ?? '').trim()
         if (content.length > 2000) return err('MessageTooLong')
         const hasMassMention = /(?:^|\s)@(everyone|online)\b|<@(EVERYONE|ONLINE)>/i.test(content)
-        const hasRoleMention = /<@&[A-Z0-9]{26}>/.test(content)
+        const hasRoleMention = /<%[0-9A-HJKMNP-TV-Z]{26}>|<@&[A-Z0-9]{26}>/.test(content)
         if (c.server_id && hasMassMention && (access.permissions & (1n << 37n)) === 0n) {
           return err('MissingPermission', 403)
         }
