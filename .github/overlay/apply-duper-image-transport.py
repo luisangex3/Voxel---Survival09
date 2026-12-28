@@ -202,19 +202,26 @@ resource_url_expr = (
     '$STOAT_FILES/' + '$' + '{resource.tag ?: "attachments"}' + '/' +
     '$' + '{resource.id}' + '/' + '$' + '{resource.filename}'
 )
+old_viewer_block = (
+    '    val resourceUrl = "' + resource_url_expr + '"\n'
+    + '\n    val context = LocalContext.current\n'
+)
+new_viewer_block = (
+    '    val resourceUrl = "' + resource_url_expr + '"\n'
+    + '    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {\n'
+    + '        GlideUrl(\n'
+    + '            resourceUrl,\n'
+    + '            LazyHeaders.Builder()\n'
+    + '                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)\n'
+    + '                .build(),\n'
+    + '        )\n'
+    + '    }\n'
+    + '\n    val context = LocalContext.current\n'
+)
 replace_once(
     viewer,
-    '    val resourceUrl = "' + resource_url_expr + '"\n\n    val context = LocalContext.current\n',
-    '    val resourceUrl = "' + resource_url_expr + '"\n'
-    '    val authenticatedResourceModel = remember(resourceUrl, StoatAPI.sessionToken) {\n'
-    '        GlideUrl(\n'
-    '            resourceUrl,\n'
-    '            LazyHeaders.Builder()\n'
-    '                .addHeader(StoatAPI.TOKEN_HEADER_NAME, StoatAPI.sessionToken)\n'
-    '                .build(),\n'
-    '        )\n'
-    '    }\n\n'
-    '    val context = LocalContext.current\n',
+    old_viewer_block,
+    new_viewer_block,
     "use the active Duper session for full-screen image requests",
 )
 replace_once(
