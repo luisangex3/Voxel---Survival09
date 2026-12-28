@@ -964,6 +964,55 @@ async function sendMessagePush(channel: any, message: any) {
           targetIds.push(...(followers ?? []).map((row: any) => String(row.user_id)))
         }
       }
+      // A mention or an old forum follow must not bypass channel visibility.
+      // Re-check membership and the current parent forum's permissions before
+      // notifying anyone, because memberships and channel overwrites can change.
+      if (targetIds.length) {
+        const candidateIds = [...new Set(targetIds)]
+        const { data: server, error: serverError } = await db.from('st_servers')
+          .select('*').eq('id', channel.server_id).maybeSingle()
+        if (serverError || !server) {
+          console.error('FCM mention visibility server lookup failed', serverError)
+          return
+        }
+
+        let visibilityChannel = channel
+        if (channel.parent_id) {
+          const { data: parentChannel, error: parentError } = await db.from('st_channels')
+            .select('*').eq('id', channel.parent_id).maybeSingle()
+          if (parentError || !parentChannel || parentChannel.channel_type !== 'ForumChannel') {
+            console.warn('FCM forum follower visibility lookup failed', parentError)
+            return
+          }
+          visibilityChannel = parentChannel
+        }
+
+        const { data: eligibleMembers, error: visibilityError } = await db.from('st_members')
+          .select('user_id,roles,timeout_until')
+          .eq('server_id', channel.server_id)
+          .in('user_id', candidateIds)
+        if (visibilityError) {
+          console.error('FCM mention visibility membership lookup failed', visibilityError)
+          return
+        }
+
+        const visibleIds = new Set<string>(
+          (eligibleMembers ?? [])
+            .filter((member: any) =>
+              filterChannelsVisibleToMember(
+                String(member.user_id),
+                server,
+                member,
+                [visibilityChannel],
+              ).length > 0
+            )
+            .map((member: any) => String(member.user_id))
+        )
+        if (server.owner_id && candidateIds.includes(String(server.owner_id))) {
+          visibleIds.add(String(server.owner_id))
+        }
+        targetIds = candidateIds.filter((id) => visibleIds.has(id))
+      }
       if (!targetIds.length) return
     }
   } else {
@@ -1036,32 +1085,8 @@ async function sendMessagePush(channel: any, message: any) {
       console.warn('FCM avatar resolution failed; Android will use sender initials', avatarError)
     }
   }
-  let body = String(message.content ?? '').trim()
+  const body = String(message.content ?? '').trim()
     || ((message.attachments ?? []).length ? 'Te ha enviado un archivo' : 'Te ha enviado un mensaje')
-
-  // Message bodies store user mentions as <@ULID>. Push notifications are plain
-  // text, so resolve the visible display names rather than exposing internal IDs.
-  const userMentionPattern = /<@!?([0-9A-HJKMNP-TV-Z]{26})>/g
-  const mentionedUserIds = [...new Set(
-    [...body.matchAll(userMentionPattern)].map((match) => match[1]),
-  )].slice(0, 50)
-  const mentionNames = new Map<string, string>()
-  if (mentionedUserIds.length) {
-    const { data: mentionedUsers, error: mentionLookupError } = await db.from('st_users')
-      .select('id,username,display_name')
-      .in('id', mentionedUserIds)
-    if (mentionLookupError) {
-      console.warn('FCM mention-name lookup failed', mentionLookupError)
-    } else {
-      for (const user of mentionedUsers ?? []) {
-        const name = String(user.display_name || user.username || '').trim()
-        if (name) mentionNames.set(String(user.id), name)
-      }
-    }
-    body = body.replace(userMentionPattern, (_token, userId: string) =>
-      '@' + (mentionNames.get(userId) || 'usuario')
-    )
-  }
 
   const data = {
     type: 'push.message',
