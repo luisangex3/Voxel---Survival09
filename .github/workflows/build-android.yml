@@ -122,6 +122,8 @@ jobs:
           python3 .github/overlay/apply-duper-image-transport.py
           python3 -m py_compile .github/overlay/apply-duper-polls.py
           python3 .github/overlay/apply-duper-polls.py
+          python3 -m py_compile .github/overlay/apply-duper-local-notes-action.py
+          python3 .github/overlay/apply-duper-local-notes-action.py
           python3 -m py_compile .github/overlay/apply-duper-game-activity.py
           python3 .github/overlay/apply-duper-game-activity.py
           python3 -m py_compile .github/overlay/apply-duper-friend-game-stories.py
