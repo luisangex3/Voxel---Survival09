@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
@@ -146,6 +147,7 @@ fun ForumChannelScreen(
     var showComposer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
+    var isSavingSettings by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showAllTagsMenu by remember { mutableStateOf(false) }
     var guidelinesExpanded by remember(channelId) { mutableStateOf(false) }
@@ -811,27 +813,31 @@ fun ForumChannelScreen(
     if (showSettings && channel != null) {
         ForumSettingsDialog(
             channel = channel,
-            busy = false,
-            onDismiss = { showSettings = false },
-            onSave = { updatedTags, guidelines, requireTag, layout, sortOrder, archiveMinutes, defaultEmoji, categoryId ->
+            busy = isSavingSettings,
+            onDismiss = { if (!isSavingSettings) showSettings = false },
+            onSave = { settings ->
                 scope.launch {
+                    isSavingSettings = true
                     try {
                         patchChannel(
                             channelId = channelId,
-                            forumTags = updatedTags,
-                            forumGuidelines = guidelines,
-                            forumRequireTag = requireTag,
-                            forumLayout = layout,
-                            forumSortOrder = sortOrder,
-                            forumAutoArchiveMinutes = archiveMinutes,
-                            defaultReactionEmoji = defaultEmoji,
+                            name = settings.channelName.trim().take(64),
+                            forumTags = settings.tags,
+                            forumGuidelines = settings.guidelines,
+                            forumRequireTag = settings.requireTag,
+                            forumLayout = settings.layout,
+                            forumSortOrder = settings.sortOrder,
+                            forumAutoArchiveMinutes = settings.archiveMinutes,
+                            defaultReactionEmoji = settings.defaultEmoji,
+                            nsfw = settings.ageRestricted,
+                            slowmode = settings.slowmodeSeconds,
                         )
                         val serverId = channel.server
                         val server = serverId?.let { StoatAPI.serverCache[it] }
                         if (serverId != null && server != null) {
                             val updatedCategories = server.categories.orEmpty().map { category ->
                                 val channelIds = category.channels.orEmpty().filterNot { it == channelId }
-                                if (category.id == categoryId) {
+                                if (category.id == settings.categoryId) {
                                     category.copy(channels = channelIds + channelId)
                                 } else {
                                     category.copy(channels = channelIds)
@@ -844,6 +850,8 @@ fun ForumChannelScreen(
                         showSettings = false
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo guardar la configuración."
+                    } finally {
+                        isSavingSettings = false
                     }
                 }
             },
@@ -1377,12 +1385,27 @@ private fun ForumCreatePostDialog(
     }
 }
 
+
+private data class ForumSettingsDraft(
+    val channelName: String,
+    val tags: List<ForumTag>,
+    val guidelines: String,
+    val requireTag: Boolean,
+    val layout: String,
+    val sortOrder: String,
+    val archiveMinutes: Int,
+    val defaultEmoji: String,
+    val categoryId: String?,
+    val ageRestricted: Boolean,
+    val slowmodeSeconds: Long,
+)
+
 @Composable
 private fun ForumSettingsDialog(
     channel: Channel,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (List<ForumTag>, String, Boolean, String, String, Int, String, String?) -> Unit,
+    onSave: (ForumSettingsDraft) -> Unit,
 ) {
     val server = channel.server?.let { StoatAPI.serverCache[it] }
     val availableCategories = server?.categories.orEmpty()
@@ -1390,21 +1413,63 @@ private fun ForumSettingsDialog(
         availableCategories.firstOrNull { currentChannelId in it.channels.orEmpty() }?.id
     }
 
+    var channelName by remember(channel.id) { mutableStateOf(channel.name.orEmpty()) }
     var tags by remember(channel.id) { mutableStateOf(channel.forumTags.orEmpty()) }
     var guidelines by remember(channel.id) { mutableStateOf(channel.forumGuidelines.orEmpty()) }
     var requireTag by remember(channel.id) { mutableStateOf(channel.forumRequireTag == true) }
     var layout by remember(channel.id) { mutableStateOf(channel.forumLayout ?: "list") }
     var sortOrder by remember(channel.id) { mutableStateOf(channel.forumSortOrder ?: "activity") }
-    var archiveMinutes by remember(channel.id) { mutableStateOf(channel.forumAutoArchiveMinutes ?: 4320) }
+    var archiveMinutes by remember(channel.id) { mutableIntStateOf(channel.forumAutoArchiveMinutes ?: 4320) }
     var defaultEmoji by remember(channel.id) { mutableStateOf(channel.defaultReactionEmoji.orEmpty()) }
     var categoryId by remember(channel.id) { mutableStateOf(existingCategory) }
+    var ageRestricted by remember(channel.id) { mutableStateOf(channel.nsfw == true) }
+    var slowmodeSeconds by remember(channel.id) { mutableStateOf(channel.slowmode ?: 0L) }
+
     var categoryExpanded by remember { mutableStateOf(false) }
-    var newTag by remember { mutableStateOf("") }
-    var newTagEmoji by remember { mutableStateOf("") }
-    var expandedEmojiTag by remember { mutableStateOf<String?>(null) }
+    var slowmodeExpanded by remember { mutableStateOf(false) }
+    var reactionExpanded by remember { mutableStateOf(false) }
+
+    var showTagEditor by remember { mutableStateOf(false) }
+    var editingTagId by remember { mutableStateOf<String?>(null) }
+    var tagEditorName by remember { mutableStateOf("") }
+    var tagEditorEmoji by remember { mutableStateOf("") }
+    var tagEditorModerated by remember { mutableStateOf(false) }
+
+    val slowmodeOptions = listOf(
+        0L to "Desactivado",
+        5L to "5 segundos",
+        10L to "10 segundos",
+        15L to "15 segundos",
+        30L to "30 segundos",
+        60L to "1 minuto",
+        120L to "2 minutos",
+        300L to "5 minutos",
+        600L to "10 minutos",
+        900L to "15 minutos",
+        1800L to "30 minutos",
+        3600L to "1 hora",
+        7200L to "2 horas",
+        21600L to "6 horas",
+    )
+    val slowmodeLabel = slowmodeOptions.firstOrNull { it.first == slowmodeSeconds }?.second
+        ?: "${slowmodeSeconds}s"
+
+    val appendGuidelineFormat: (String, String, String) -> Unit = { prefix, suffix, sample ->
+        val formatted = prefix + sample + suffix
+        guidelines = if (guidelines.isBlank()) formatted else guidelines.trimEnd() + "\n" + formatted
+    }
+    val codeMarker = 96.toChar().toString()
+
+    val openTagEditor: (ForumTag?) -> Unit = { tag ->
+        editingTagId = tag?.id
+        tagEditorName = tag?.name.orEmpty()
+        tagEditorEmoji = tag?.emojiName.orEmpty()
+        tagEditorModerated = tag?.moderated ?: false
+        showTagEditor = true
+    }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
@@ -1419,27 +1484,38 @@ private fun ForumSettingsDialog(
                     IconButton(onClick = onDismiss, enabled = !busy) {
                         Icon(StoatIcons.Back.painter(), contentDescription = "Volver")
                     }
-                    Text(
-                        "Ajustes del canal",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Ajustes del canal", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "#${channel.name.orEmpty()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     TextButton(
-                        enabled = !busy && tags.all { it.name.isNotBlank() },
+                        enabled = !busy && channelName.isNotBlank() && tags.all { it.name.isNotBlank() },
                         onClick = {
                             onSave(
-                                tags,
-                                guidelines,
-                                requireTag,
-                                layout,
-                                sortOrder,
-                                archiveMinutes,
-                                defaultEmoji,
-                                categoryId,
+                                ForumSettingsDraft(
+                                    channelName = channelName,
+                                    tags = tags,
+                                    guidelines = guidelines,
+                                    requireTag = requireTag,
+                                    layout = layout,
+                                    sortOrder = sortOrder,
+                                    archiveMinutes = archiveMinutes,
+                                    defaultEmoji = defaultEmoji.trim(),
+                                    categoryId = categoryId,
+                                    ageRestricted = ageRestricted,
+                                    slowmodeSeconds = slowmodeSeconds,
+                                )
                             )
                         },
                     ) {
-                        Text("Guardar")
+                        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Text("Guardar")
                     }
                 }
                 HorizontalDivider()
@@ -1448,306 +1524,506 @@ private fun ForumSettingsDialog(
                         .fillMaxWidth()
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Text("Etiquetas", style = MaterialTheme.typography.titleMedium)
-                    if (tags.isEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Todavía no hay etiquetas. Crea la primera para organizar las publicaciones.",
+                            "NOMBRE DEL CANAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
                         )
-                    }
-                    tags.forEach { tag ->
-                        Column(
+                        OutlinedTextField(
+                            value = channelName,
+                            onValueChange = { channelName = it.replace(" ", "-").take(64) },
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = tag.name,
-                                    onValueChange = { value ->
-                                        tags = tags.map { current ->
-                                            if (current.id == tag.id) current.copy(name = value.take(20)) else current
-                                        }
-                                    },
-                                    label = { Text("Nombre") },
-                                    singleLine = true,
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OutlinedTextField(
-                                    value = tag.emojiName.orEmpty(),
-                                    onValueChange = { value ->
-                                        tags = tags.map { current ->
-                                            if (current.id == tag.id) current.copy(
-                                                emojiName = value.take(64).takeIf { it.isNotBlank() },
-                                                emojiId = null,
-                                            ) else current
-                                        }
-                                    },
-                                    label = { Text("Emoji Unicode") },
-                                    singleLine = true,
-                                    enabled = !busy,
-                                    modifier = Modifier.width(112.dp),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box {
-                                    TextButton(
-                                        enabled = !busy,
-                                        onClick = { expandedEmojiTag = tag.id },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(if (tag.emojiId.isNullOrBlank()) "Emoji del servidor" else "Cambiar emoji")
-                                    }
-                                    DropdownMenu(
-                                        expanded = expandedEmojiTag == tag.id,
-                                        onDismissRequest = { expandedEmojiTag = null },
-                                    ) {
-                                        StoatAPI.emojiCache.values
-                                            .filter { emoji -> emoji.parent?.id == channel.server && !emoji.id.isNullOrBlank() }
-                                            .take(40)
-                                            .forEach { emoji ->
-                                                val emojiId = emoji.id.orEmpty()
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            RemoteImage(
-                                                                url = "$STOAT_FILES/emojis/$emojiId",
-                                                                description = emoji.name ?: "Emoji",
-                                                                contentScale = ContentScale.Fit,
-                                                                modifier = Modifier.size(20.dp),
-                                                            )
-                                                            Text(emoji.name ?: "Emoji", maxLines = 1)
-                                                        }
-                                                    },
-                                                    onClick = {
-                                                        tags = tags.map { current ->
-                                                            if (current.id == tag.id) current.copy(
-                                                                emojiId = emojiId,
-                                                                emojiName = null,
-                                                            ) else current
-                                                        }
-                                                        expandedEmojiTag = null
-                                                    },
-                                                )
-                                            }
-                                    }
-                                }
-                                if (!tag.emojiId.isNullOrBlank() || !tag.emojiName.isNullOrBlank()) {
-                                    TextButton(
-                                        enabled = !busy,
-                                        onClick = {
-                                            tags = tags.map { current ->
-                                                if (current.id == tag.id) current.copy(emojiId = null, emojiName = null) else current
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 4.dp),
-                                    ) { Text("Quitar emoji") }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                FilterChip(
-                                    selected = tag.moderated,
-                                    onClick = {
-                                        tags = tags.map { current ->
-                                            if (current.id == tag.id) current.copy(moderated = !current.moderated) else current
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    label = { Text("Solo mods") },
-                                )
-                                Spacer(Modifier.weight(1f))
-                                TextButton(
-                                    enabled = !busy,
-                                    onClick = { tags = tags.filterNot { it.id == tag.id } },
-                                    contentPadding = PaddingValues(horizontal = 4.dp),
-                                ) { Text("Quitar etiqueta") }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = newTag,
-                            onValueChange = { newTag = it.take(20) },
-                            label = { Text("Nueva etiqueta") },
                             singleLine = true,
-                            enabled = !busy && tags.size < 20,
-                            modifier = Modifier.weight(1f),
+                            label = { Text("Nombre") },
+                            leadingIcon = { Text("#", style = MaterialTheme.typography.titleMedium) },
+                            supportingText = { Text("${channelName.length}/64") },
+                            enabled = !busy,
                         )
-                        OutlinedTextField(
-                            value = newTagEmoji,
-                            onValueChange = { newTagEmoji = it.take(8) },
-                            label = { Text("Emoji") },
-                            singleLine = true,
-                            enabled = !busy && tags.size < 20,
-                            modifier = Modifier.width(86.dp),
-                        )
-                        Button(
-                            enabled = !busy && newTag.isNotBlank() && tags.size < 20 &&
-                                tags.none { it.name.equals(newTag.trim(), true) },
-                            onClick = {
-                                tags = tags + ForumTag(
-                                    id = ULID.makeNext(),
-                                    name = newTag.trim(),
-                                    moderated = false,
-                                    emojiName = newTagEmoji.trim().takeIf { it.isNotBlank() },
-                                )
-                                newTag = ""
-                                newTagEmoji = ""
-                            },
-                        ) { Text("Añadir") }
                     }
 
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "DIRECTRICES DE PUBLICACIÓN",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Indica a los miembros qué deben incluir al crear una publicación.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = { appendGuidelineFormat("**", "**", "Texto en negrita") }, enabled = !busy) { Text("B", fontWeight = FontWeight.Bold) }
+                            TextButton(onClick = { appendGuidelineFormat("*", "*", "Texto en cursiva") }, enabled = !busy) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
+                            TextButton(onClick = { appendGuidelineFormat("__", "__", "Texto subrayado") }, enabled = !busy) { Text("U", textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+                            TextButton(onClick = { appendGuidelineFormat("~~", "~~", "Texto tachado") }, enabled = !busy) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
+                            TextButton(onClick = { appendGuidelineFormat("> ", "", "Cita") }, enabled = !busy) { Text("❝") }
+                            TextButton(onClick = { appendGuidelineFormat(codeMarker, codeMarker, "código") }, enabled = !busy) { Text("</>") }
+                            TextButton(onClick = { appendGuidelineFormat("||", "||", "Spoiler") }, enabled = !busy) { Text("Spoiler") }
+                        }
+                        OutlinedTextField(
+                            value = guidelines,
+                            onValueChange = { guidelines = it.take(4096) },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Deja claro cómo deben participar los miembros...") },
+                            minLines = 4,
+                            maxLines = 8,
+                            enabled = !busy,
+                            supportingText = { Text("${guidelines.length}/4096") },
+                        )
+                        if (guidelines.isNotBlank()) {
+                            Text("VISTA PREVIA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                ChatMarkdown(
+                                    content = guidelines,
+                                    serverId = channel.server,
+                                    modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "ETIQUETAS",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Ayuda a organizar las publicaciones en subcategorías para que los miembros puedan encontrarlas fácilmente.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (tags.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                tags.forEach { tag ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { openTagEditor(tag) },
+                                            enabled = !busy,
+                                            label = { ForumTagContent(tag) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = { openTagEditor(tag) },
+                                            enabled = !busy,
+                                            contentPadding = PaddingValues(horizontal = 8.dp),
+                                        ) { Text("Editar") }
+                                        TextButton(
+                                            onClick = { tags = tags.filterNot { it.id == tag.id } },
+                                            enabled = !busy,
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                        ) { Text("Quitar", color = MaterialTheme.colorScheme.error) }
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                "Todavía no hay etiquetas. Crea la primera para organizar las publicaciones.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Button(
+                            onClick = { openTagEditor(null) },
+                            enabled = !busy && tags.size < 20,
+                            modifier = Modifier.align(Alignment.Start),
+                        ) {
+                            Text("Crear etiqueta")
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Obligar a elegir etiquetas")
+                                Text(
+                                    "Los miembros deberán elegir al menos una etiqueta al crear una publicación.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = requireTag,
+                                onCheckedChange = { requireTag = it },
+                                enabled = !busy,
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(
+                            "REACCIÓN PREDETERMINADA",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Elige el emoji que se ofrecerá para reaccionar a las publicaciones de este foro.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("Vista previa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        (defaultEmoji.ifBlank { "👍" }) + "  17",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                Box {
+                                    Button(onClick = { reactionExpanded = true }, enabled = !busy) {
+                                        Text(if (defaultEmoji.isBlank()) "Seleccionar emoji" else "Cambiar emoji")
+                                    }
+                                    DropdownMenu(
+                                        expanded = reactionExpanded,
+                                        onDismissRequest = { reactionExpanded = false },
+                                    ) {
+                                        listOf("👍", "❤️", "😂", "🔥", "✅", "🎉", "👀", "⭐", "💡", "🚀", "🤔", "💜").forEach { emoji ->
+                                            DropdownMenuItem(
+                                                text = { Text(emoji, style = MaterialTheme.typography.titleMedium) },
+                                                onClick = { defaultEmoji = emoji; reactionExpanded = false },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text("Quitar reacción predeterminada") },
+                                            onClick = { defaultEmoji = ""; reactionExpanded = false },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = defaultEmoji,
+                            onValueChange = { defaultEmoji = it.take(64) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Emoji Unicode o nombre") },
+                            singleLine = true,
+                            enabled = !busy,
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "MODO LENTO",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Limita la frecuencia con la que cada miembro puede crear publicaciones.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box {
+                            FilterChip(
+                                selected = slowmodeSeconds > 0L,
+                                onClick = { slowmodeExpanded = true },
+                                enabled = !busy,
+                                label = { Text(slowmodeLabel + "  ▾") },
+                            )
+                            DropdownMenu(
+                                expanded = slowmodeExpanded,
+                                onDismissRequest = { slowmodeExpanded = false },
+                            ) {
+                                slowmodeOptions.forEach { (seconds, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (slowmodeSeconds == seconds) "✓ $label" else label) },
+                                        onClick = { slowmodeSeconds = seconds; slowmodeExpanded = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(
+                            "DISEÑO PREDETERMINADO",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Elige cómo se mostrarán las publicaciones cuando los miembros entren al foro por primera vez.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Card(
+                                modifier = Modifier.weight(1f).clickable(enabled = !busy) { layout = "list" },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (layout == "list") MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        repeat(3) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Box(Modifier.size(23.dp, 23.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Box(Modifier.fillMaxWidth(0.72f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)))
+                                                    Box(Modifier.fillMaxWidth(0.45f).height(4.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(selected = layout == "list", onClick = { layout = "list" }, enabled = !busy)
+                                        Text("Vista de lista", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                            Card(
+                                modifier = Modifier.weight(1f).clickable(enabled = !busy) { layout = "gallery" },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (layout == "gallery") MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        repeat(2) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                                                Box(Modifier.fillMaxWidth(0.8f).height(4.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)))
+                                            }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(selected = layout == "gallery", onClick = { layout = "gallery" }, enabled = !busy)
+                                        Text("Galería", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "ORDEN PREDETERMINADO",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { sortOrder = "activity" }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Actividad reciente")
+                                Text("Muestra primero las publicaciones con actividad más reciente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            RadioButton(selected = sortOrder == "activity", onClick = { sortOrder = "activity" }, enabled = !busy)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { sortOrder = "created" }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Fecha de creación")
+                                Text("Muestra primero las publicaciones nuevas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            RadioButton(selected = sortOrder == "created", onClick = { sortOrder = "created" }, enabled = !busy)
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Las etiquetas son obligatorias para publicar")
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Canal con restricción de edad")
                             Text(
-                                "Los miembros tendrán que elegir una etiqueta al crear una publicación.",
+                                "Marca este canal como contenido para adultos.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
-                            checked = requireTag,
-                            onCheckedChange = { requireTag = it },
+                            checked = ageRestricted,
+                            onCheckedChange = { ageRestricted = it },
                             enabled = !busy,
                         )
                     }
 
-                    HorizontalDivider()
-                    Text("Categoría", style = MaterialTheme.typography.titleMedium)
-                    Box {
-                        TextButton(
-                            onClick = { categoryExpanded = true },
-                            enabled = !busy && availableCategories.isNotEmpty(),
-                        ) {
-                            val categoryName = availableCategories.firstOrNull { it.id == categoryId }?.title
-                                ?: "Sin categoría"
-                            Text("▣  $categoryName  ▾")
-                        }
-                        DropdownMenu(
-                            expanded = categoryExpanded,
-                            onDismissRequest = { categoryExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Sin categoría") },
-                                onClick = { categoryId = null; categoryExpanded = false },
-                            )
-                            availableCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category.title ?: "Categoría") },
-                                    onClick = { categoryId = category.id; categoryExpanded = false },
-                                )
-                            }
-                        }
-                    }
-                    if (availableCategories.isEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Este servidor no tiene categorías disponibles para este canal.",
+                            "OCULTAR DESPUÉS DE INACTIVIDAD",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Las publicaciones sin actividad pasarán a Publicaciones antiguas después del tiempo seleccionado.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-
-                    HorizontalDivider()
-                    Text("Diseño predeterminado", style = MaterialTheme.typography.titleMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FilterChip(
-                            selected = layout == "gallery",
-                            onClick = { layout = "gallery" },
-                            enabled = !busy,
-                            label = { Text("Galería") },
-                        )
-                        FilterChip(
-                            selected = layout == "list",
-                            onClick = { layout = "list" },
-                            enabled = !busy,
-                            label = { Text("Vista de lista") },
-                        )
-                    }
-                    Text(
-                        "Los miembros podrán alternar entre las vistas disponibles.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    HorizontalDivider()
-                    Text("Orden predeterminado", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = sortOrder == "activity",
-                            onClick = { sortOrder = "activity" },
-                            enabled = !busy,
-                            label = { Text("Actividad") },
-                        )
-                        FilterChip(
-                            selected = sortOrder == "created",
-                            onClick = { sortOrder = "created" },
-                            enabled = !busy,
-                            label = { Text("Creación") },
-                        )
-                    }
-
-                    HorizontalDivider()
-                    Text("Archivar por inactividad", style = MaterialTheme.typography.titleMedium)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(60 to "1 hora", 1440 to "24 horas", 4320 to "3 días", 10080 to "1 semana").forEach { (minutes, label) ->
-                            FilterChip(
-                                selected = archiveMinutes == minutes,
-                                onClick = { archiveMinutes = minutes },
-                                enabled = !busy,
-                                label = { Text(label) },
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf(60 to "1 hora", 1440 to "24 horas", 4320 to "3 días", 10080 to "1 semana").forEach { (minutes, label) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { archiveMinutes = minutes }.padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(label, modifier = Modifier.weight(1f))
+                                    RadioButton(selected = archiveMinutes == minutes, onClick = { archiveMinutes = minutes }, enabled = !busy)
+                                }
+                            }
                         }
                     }
-                    OutlinedTextField(
-                        value = guidelines,
-                        onValueChange = { guidelines = it.take(4096) },
-                        label = { Text("Reglas y orientación") },
-                        minLines = 3,
-                        maxLines = 6,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = defaultEmoji,
-                        onValueChange = { defaultEmoji = it.take(64) },
-                        label = { Text("Reacción predeterminada") },
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "CATEGORÍA DEL CANAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box {
+                            OutlinedTextField(
+                                value = availableCategories.firstOrNull { it.id == categoryId }?.title ?: "Sin categoría",
+                                onValueChange = {},
+                                readOnly = true,
+                                modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = true },
+                                label = { Text("Categoría") },
+                                trailingIcon = { TextButton(onClick = { categoryExpanded = true }) { Text("Cambiar") } },
+                                enabled = !busy,
+                            )
+                            DropdownMenu(
+                                expanded = categoryExpanded,
+                                onDismissRequest = { categoryExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Sin categoría") },
+                                    onClick = { categoryId = null; categoryExpanded = false },
+                                )
+                                availableCategories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = { Text(category.title ?: "Categoría") },
+                                        onClick = { categoryId = category.id; categoryExpanded = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+
+    if (showTagEditor) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showTagEditor = false },
+            title = { Text(if (editingTagId == null) "Crear etiqueta" else "Editar etiqueta") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = tagEditorName,
+                        onValueChange = { tagEditorName = it.take(20) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nombre de la etiqueta") },
+                        singleLine = true,
+                        enabled = !busy,
+                        supportingText = { Text("${tagEditorName.length}/20") },
+                    )
+                    OutlinedTextField(
+                        value = tagEditorEmoji,
+                        onValueChange = { tagEditorEmoji = it.take(8) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Emoji") },
+                        singleLine = true,
+                        enabled = !busy,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Solo moderadores")
+                            Text("Solo el equipo de moderación podrá usar esta etiqueta.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = tagEditorModerated, onCheckedChange = { tagEditorModerated = it }, enabled = !busy)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !busy && tagEditorName.isNotBlank(),
+                    onClick = {
+                        val current = tags.firstOrNull { it.id == editingTagId }
+                        val next = ForumTag(
+                            id = current?.id ?: ULID.makeNext(),
+                            name = tagEditorName.trim(),
+                            moderated = tagEditorModerated,
+                            emojiId = if (tagEditorEmoji.isNotBlank()) null else current?.emojiId,
+                            emojiName = tagEditorEmoji.trim().takeIf { it.isNotBlank() },
+                        )
+                        tags = if (current == null) tags + next
+                        else tags.map { if (it.id == current.id) next else it }
+                        showTagEditor = false
+                    },
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (editingTagId != null) {
+                        TextButton(
+                            onClick = {
+                                tags = tags.filterNot { it.id == editingTagId }
+                                showTagEditor = false
+                            },
+                            enabled = !busy,
+                        ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                    }
+                    TextButton(onClick = { showTagEditor = false }, enabled = !busy) { Text("Cancelar") }
+                }
+            },
+        )
+    }
 }
+
