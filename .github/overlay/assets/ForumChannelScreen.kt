@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -144,6 +147,7 @@ fun ForumChannelScreen(
     var showSettings by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showAllTagsMenu by remember { mutableStateOf(false) }
     var guidelinesExpanded by remember(channelId) { mutableStateOf(false) }
     var nextOffset by remember(channelId) { mutableIntStateOf(0) }
     var hasMore by remember(channelId) { mutableStateOf(true) }
@@ -405,35 +409,32 @@ fun ForumChannelScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             channel?.forumGuidelines?.takeIf { it.isNotBlank() }?.let { guidelines ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { guidelinesExpanded = !guidelinesExpanded },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Directrices de publicación", style = MaterialTheme.typography.titleSmall)
-                                if (!guidelinesExpanded) {
-                                    Text(
-                                        guidelines,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                            Text(if (guidelinesExpanded) "⌃" else "⌄", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (guidelinesExpanded) {
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                            Text(guidelines, style = MaterialTheme.typography.bodyMedium)
-                        }
+                    TextButton(
+                        onClick = { guidelinesExpanded = !guidelinesExpanded },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            StoatIcons.About.painter(),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text("Directrices de publicación")
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (guidelinesExpanded) "⌃" else "⌄")
                     }
+                }
+                if (guidelinesExpanded) {
+                    Text(
+                        guidelines,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
 
@@ -447,6 +448,7 @@ fun ForumChannelScreen(
                     onValueChange = { query = it.take(100) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
                     placeholder = { Text("Buscar publicaciones") },
                     leadingIcon = {
                         Icon(StoatIcons.Search.painter(), contentDescription = null)
@@ -462,85 +464,110 @@ fun ForumChannelScreen(
                 if (canPost && !archived) {
                     Button(
                         onClick = { showComposer = true },
+                        shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     ) {
                         Icon(StoatIcons.Add.painter(), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Publicar")
+                        Text("Nuevo post", maxLines = 1)
                     }
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
                     FilterChip(
-                        selected = archived || sort != "activity",
+                        selected = archived || sort != "activity" || viewMode != "list",
                         onClick = { showSortMenu = true },
-                        label = { Text(if (archived) "Archivadas" else if (sort == "created") "Más recientes" else "Actividad") },
+                        label = { Text("Ordenar y vista") },
                     )
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Actividad reciente") },
+                            text = { Text(if (sort == "activity") "✓ Actividad reciente" else "Actividad reciente") },
                             onClick = { sort = "activity"; archived = false; showSortMenu = false },
                         )
                         DropdownMenuItem(
-                            text = { Text("Más recientes") },
+                            text = { Text(if (sort == "created") "✓ Fecha de creación" else "Fecha de creación") },
                             onClick = { sort = "created"; archived = false; showSortMenu = false },
                         )
+                        HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("Publicaciones archivadas") },
+                            text = { Text(if (viewMode == "list") "✓ Vista de lista" else "Vista de lista") },
+                            onClick = { viewMode = "list"; showSortMenu = false },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (viewMode == "gallery") "✓ Vista de galería" else "Vista de galería") },
+                            onClick = { viewMode = "gallery"; showSortMenu = false },
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(if (archived) "✓ Publicaciones antiguas" else "Publicaciones antiguas") },
                             onClick = { archived = true; showSortMenu = false },
                         )
                         DropdownMenuItem(
-                            text = { Text("Publicaciones activas") },
+                            text = { Text(if (!archived) "✓ Publicaciones activas" else "Publicaciones activas") },
                             onClick = { archived = false; showSortMenu = false },
                         )
                     }
                 }
-                FilterChip(
-                    selected = viewMode == "list",
-                    onClick = { viewMode = "list" },
-                    label = { Text("Lista") },
-                )
-                FilterChip(
-                    selected = viewMode == "gallery",
-                    onClick = { viewMode = "gallery" },
-                    label = { Text("Galería") },
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${posts.size}${if (hasMore) "+" else ""}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
-            if (tags.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                tags.take(2).forEach { tag ->
                     FilterChip(
-                        selected = selectedTags.isEmpty(),
-                        onClick = { selectedTags = emptySet() },
-                        label = { Text("Todas") },
+                        selected = tag.id in selectedTags,
+                        onClick = {
+                            selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
+                            else selectedTags + tag.id
+                        },
+                        label = { ForumTagContent(tag) },
                     )
-                    tags.forEach { tag ->
+                }
+
+                if (tags.isNotEmpty()) {
+                    Box {
                         FilterChip(
-                            selected = tag.id in selectedTags,
-                            onClick = {
-                                selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
-                                else selectedTags + tag.id
-                            },
-                            label = { ForumTagContent(tag) },
+                            selected = selectedTags.isEmpty(),
+                            onClick = { showAllTagsMenu = true },
+                            label = { Text(if (selectedTags.isEmpty()) "Todas  ⌄" else "Etiquetas  ⌄") },
                         )
+                        DropdownMenu(
+                            expanded = showAllTagsMenu,
+                            onDismissRequest = { showAllTagsMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Todas las etiquetas") },
+                                onClick = {
+                                    selectedTags = emptySet()
+                                    showAllTagsMenu = false
+                                },
+                            )
+                            tags.forEach { tag ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(if (tag.id in selectedTags) "✓" else " ")
+                                            ForumTagContent(tag)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedTags = if (tag.id in selectedTags) selectedTags - tag.id
+                                        else selectedTags + tag.id
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -579,7 +606,7 @@ fun ForumChannelScreen(
                 }
 
                 viewMode == "gallery" -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(260.dp),
+                    columns = GridCells.Adaptive(160.dp),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
@@ -922,59 +949,78 @@ private fun ForumPostCard(
         !post.locked &&
         replyImageIds.isNotEmpty() &&
         starterAttachmentIds.size + replyImageIds.size <= 10
+    val galleryImages = (post.starter?.attachments.orEmpty() + post.preview?.attachments.orEmpty())
+        .filter { attachment ->
+            attachment.id != null && (
+                attachment.contentType?.startsWith("image/", true) == true ||
+                    attachment.metadata?.type == "Image" ||
+                    attachment.filename?.substringAfterLast('.', "")?.lowercase() in
+                        setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic")
+                )
+        }
+        .distinctBy { it.id }
+        .take(3)
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(if (isGallery) 12.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Discord-style post metadata: tags and moderation state sit above the title.
+            // The tag row is the first visual element in Discord forum cards.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                selectedTags.take(3).forEach { tag ->
+                selectedTags.take(2).forEach { tag ->
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(5.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        shape = RoundedCornerShape(50),
                     ) {
-                        ForumTagContent(tag)
+                        Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            ForumTagContent(tag)
+                        }
                     }
                 }
-                if (selectedTags.size > 3) {
+                if (selectedTags.size > 2) {
                     Text(
-                        "+${selectedTags.size - 3}",
+                        "+" + (selectedTags.size - 2).toString(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.weight(1f))
                 if (post.pinned) {
-                    Text(
-                        "Fijada",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                    Icon(
+                        StoatIcons.Pinned.painter(),
+                        contentDescription = "Fijada",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 if (post.locked) {
-                    Text(
-                        "Bloqueada",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                    Icon(
+                        StoatIcons.Locked.painter(),
+                        contentDescription = "Bloqueada",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(
                         onClick = { menuExpanded = true },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
                             StoatIcons.MoreOptions.painter(),
                             contentDescription = "Opciones de publicación",
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                     DropdownMenu(
@@ -995,110 +1041,89 @@ private fun ForumPostCard(
                                 onClick = { menuExpanded = false; onLock(!post.locked) },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(if (post.followed) "Dejar de seguir" else "Seguir publicación") },
+                            onClick = { menuExpanded = false; onFollow(!post.followed) },
+                        )
                     }
                 }
             }
 
-            // Gallery mode gives the post's first image a full-width cover.
-            if (isGallery && previewUrl != null) {
-                RemoteImage(
-                    url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
-                    description = image?.filename ?: "Imagen de la publicación",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(MaterialTheme.shapes.medium),
-                    onError = { if (!useOriginalImage) useOriginalImage = true },
+            Text(
+                post.channel.name.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            post.starter?.content?.trim()?.takeIf { it.isNotBlank() }?.let { content ->
+                Text(
+                    authorName + ": " + content.replace('\n', ' '),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (isGallery) 2 else 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            // List mode keeps a compact square thumbnail on the right, as Discord does.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        post.channel.name.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+            if (isGallery && galleryImages.isNotEmpty()) {
+                if (galleryImages.size == 1) {
+                    val attachment = galleryImages.first()
+                    val url = "$STOAT_FILES/attachments/" + attachment.id + "/" + attachment.filename.orEmpty()
+                    RemoteImage(
+                        url = url,
+                        description = attachment.filename ?: "Imagen de publicación",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(116.dp)
+                            .clip(MaterialTheme.shapes.medium),
                     )
+                } else {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.fillMaxWidth().height(124.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        ForumUserAvatar(post.author, 22.dp)
-                        Text(
-                            "$authorName · ${age.ifBlank { "ahora" }}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    post.starter?.content?.takeIf { it.isNotBlank() }?.let { content ->
-                        Box(
+                        val first = galleryImages[0]
+                        RemoteImage(
+                            url = "$STOAT_FILES/attachments/" + first.id + "/" + first.filename.orEmpty(),
+                            description = first.filename ?: "Imagen de publicación",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = if (isGallery) 100.dp else 66.dp)
-                                .clip(MaterialTheme.shapes.small),
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ChatMarkdown(
-                                content = content,
-                                serverId = post.channel.server,
-                                fontSizeMultiplier = 0.9f,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            galleryImages.drop(1).forEach { attachment ->
+                                RemoteImage(
+                                    url = "$STOAT_FILES/attachments/" + attachment.id + "/" + attachment.filename.orEmpty(),
+                                    description = attachment.filename ?: "Imagen de publicación",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.medium),
+                                )
+                            }
                         }
                     }
                 }
-
-                if (!isGallery && previewUrl != null) {
-                    RemoteImage(
-                        url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
-                        description = image?.filename ?: "Imagen de la publicación",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(width = 78.dp, height = 78.dp)
-                            .clip(MaterialTheme.shapes.medium),
-                        onError = { if (!useOriginalImage) useOriginalImage = true },
-                    )
-                }
-            }
-
-            if (post.lastReply != null && post.lastReplyAuthor != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    ForumUserAvatar(post.lastReplyAuthor, 18.dp)
-                    Text(
-                        "Última respuesta de $lastReplyName",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        relativeForumAge(post.lastActivityAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (post.archived) {
-                Text(
-                    "Archivada",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            } else if (!isGallery && previewUrl != null) {
+                RemoteImage(
+                    url = if (useOriginalImage) originalUrl ?: previewUrl else previewUrl,
+                    description = image?.filename ?: "Imagen de publicación",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 104.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(MaterialTheme.shapes.medium),
+                    onError = { if (!useOriginalImage) useOriginalImage = true },
                 )
             }
 
@@ -1106,47 +1131,45 @@ private fun ForumPostCard(
                 TextButton(
                     onClick = onAddPreviewToPost,
                     modifier = Modifier.align(Alignment.End),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                 ) {
                     Text("Añadir al post")
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                if (defaultEmoji != null) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.clickable(
-                            enabled = post.starter?.id != null,
-                            onClick = onReact,
-                        ),
-                    ) {
-                        Text(
-                            "$defaultEmoji ${reactionUsers.size}",
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasReacted) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Icon(
+                    StoatIcons.EmbedReplies.painter(),
+                    contentDescription = "Respuestas",
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
-                    "${post.replyCount} respuestas",
+                    post.replyCount.toString(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (defaultEmoji != null) {
+                    TextButton(
+                        onClick = onReact,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            defaultEmoji + " " + reactionUsers.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
-                FilterChip(
-                    selected = post.followed,
-                    onClick = { onFollow(!post.followed) },
-                    label = { Text(if (post.followed) "Siguiendo" else "Seguir") },
+                Text(
+                    age.ifBlank { "ahora" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
         }
