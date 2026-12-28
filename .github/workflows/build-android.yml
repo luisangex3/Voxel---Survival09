@@ -318,7 +318,9 @@ jobs:
           if missing:
               reasons.append('Private release-signing secrets are missing: ' + ', '.join(missing))
           ready = not reasons
-          Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8').write('DUPER_RELEASE_READY=' + ('true' if ready else 'false') + '\n')
+          with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as env_file:
+              env_file.write('DUPER_RELEASE_READY=' + ('true' if ready else 'false') + '\n')
+              env_file.write('DUPER_PACKAGE_ID=' + package_id + '\n')
           if ready:
               print('Production package, Firebase app, Google OAuth and private signing key are configured.')
           else:
@@ -493,7 +495,7 @@ jobs:
               --out "$signed" "$aligned"
             "$build_tools/apksigner" verify --verbose "$signed"
             "$build_tools/zipalign" -c -v 4 "$signed"
-            "$build_tools/aapt" dump badging "$signed" | grep -m1 "package: name='chat.revolt'"
+            "$build_tools/aapt" dump badging "$signed" | grep -F -m1 "package: name='$DUPER_PACKAGE_ID'"
             "$build_tools/aapt" dump badging "$signed" | grep -m1 "application-label:'Duper'"
             echo "Verified $signed: $(stat -c%s "$signed") bytes"
           done
