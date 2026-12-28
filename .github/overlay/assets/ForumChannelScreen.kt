@@ -77,6 +77,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1415,7 +1417,9 @@ private fun ForumSettingsDialog(
 
     var channelName by remember(channel.id) { mutableStateOf(channel.name.orEmpty()) }
     var tags by remember(channel.id) { mutableStateOf(channel.forumTags.orEmpty()) }
-    var guidelines by remember(channel.id) { mutableStateOf(channel.forumGuidelines.orEmpty()) }
+    var guidelinesField by remember(channel.id) {
+        mutableStateOf(TextFieldValue(channel.forumGuidelines.orEmpty()))
+    }
     var requireTag by remember(channel.id) { mutableStateOf(channel.forumRequireTag == true) }
     var layout by remember(channel.id) { mutableStateOf(channel.forumLayout ?: "list") }
     var sortOrder by remember(channel.id) { mutableStateOf(channel.forumSortOrder ?: "activity") }
@@ -1456,10 +1460,19 @@ private fun ForumSettingsDialog(
     val slowmodeLabel = slowmodeOptions.firstOrNull { it.first == slowmodeSeconds }?.second
         ?: "${slowmodeSeconds}s"
 
-    val appendGuidelineFormat: (String, String, String) -> Unit = { prefix, suffix, sample ->
-        val formatted = prefix + sample + suffix
-        guidelines = if (guidelines.isBlank()) formatted else guidelines.trimEnd() + "\n" + formatted
+    val applyGuidelineFormat: (String, String) -> Unit = { prefix, suffix ->
+        val current = guidelinesField
+        val start = current.selection.start.coerceIn(0, current.text.length)
+        val end = current.selection.end.coerceIn(start, current.text.length)
+        val selected = current.text.substring(start, end).ifBlank { "texto" }
+        val updated = current.text.substring(0, start) +
+            prefix + selected + suffix + current.text.substring(end)
+        val nextText = updated.take(4096)
+        val caret = (start + prefix.length + selected.length + suffix.length)
+            .coerceAtMost(nextText.length)
+        guidelinesField = TextFieldValue(nextText, TextRange(caret))
     }
+    val guidelines = guidelinesField.text
     val codeMarker = 96.toChar().toString()
 
     val openTagEditor: (ForumTag?) -> Unit = { tag ->
@@ -1569,17 +1582,22 @@ private fun ForumSettingsDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(onClick = { appendGuidelineFormat("**", "**", "Texto en negrita") }, enabled = !busy) { Text("B", fontWeight = FontWeight.Bold) }
-                            TextButton(onClick = { appendGuidelineFormat("*", "*", "Texto en cursiva") }, enabled = !busy) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
-                            TextButton(onClick = { appendGuidelineFormat("__", "__", "Texto subrayado") }, enabled = !busy) { Text("U", textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
-                            TextButton(onClick = { appendGuidelineFormat("~~", "~~", "Texto tachado") }, enabled = !busy) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
-                            TextButton(onClick = { appendGuidelineFormat("> ", "", "Cita") }, enabled = !busy) { Text("❝") }
-                            TextButton(onClick = { appendGuidelineFormat(codeMarker, codeMarker, "código") }, enabled = !busy) { Text("</>") }
-                            TextButton(onClick = { appendGuidelineFormat("||", "||", "Spoiler") }, enabled = !busy) { Text("Spoiler") }
+                            TextButton(onClick = { applyGuidelineFormat("**", "**") }, enabled = !busy) { Text("B", fontWeight = FontWeight.Bold) }
+                            TextButton(onClick = { applyGuidelineFormat("*", "*") }, enabled = !busy) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
+                            TextButton(onClick = { applyGuidelineFormat("__", "__") }, enabled = !busy) { Text("U", textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+                            TextButton(onClick = { applyGuidelineFormat("~~", "~~") }, enabled = !busy) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
+                            TextButton(onClick = { applyGuidelineFormat("> ", "") }, enabled = !busy) { Text("❝") }
+                            TextButton(onClick = { applyGuidelineFormat(codeMarker, codeMarker) }, enabled = !busy) { Text("</>") }
+                            TextButton(onClick = { applyGuidelineFormat("||", "||") }, enabled = !busy) { Text("Spoiler") }
                         }
                         OutlinedTextField(
-                            value = guidelines,
-                            onValueChange = { guidelines = it.take(4096) },
+                            value = guidelinesField,
+                            onValueChange = { value ->
+                                val text = value.text.take(4096)
+                                val start = value.selection.start.coerceAtMost(text.length)
+                                val end = value.selection.end.coerceAtMost(text.length)
+                                guidelinesField = value.copy(text = text, selection = TextRange(start, end))
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("Deja claro cómo deben participar los miembros...") },
                             minLines = 4,
