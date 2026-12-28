@@ -898,7 +898,7 @@ private fun ForumPostCard(
         ?: post.lastReplyAuthor?.username ?: "Alguien"
     val imageId = image?.id
     val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
-    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/\${image?.filename.orEmpty()}" }
+    val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it/${image?.filename.orEmpty()}" }
     val defaultEmoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
@@ -945,7 +945,7 @@ private fun ForumPostCard(
                 }
                 if (selectedTags.size > 3) {
                     Text(
-                        "+\${selectedTags.size - 3}",
+                        "+${selectedTags.size - 3}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1034,7 +1034,7 @@ private fun ForumPostCard(
                     ) {
                         ForumUserAvatar(post.author, 22.dp)
                         Text(
-                            "$authorName · \${age.ifBlank { "ahora" }}",
+                            "$authorName · ${age.ifBlank { "ahora" }}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1127,7 +1127,7 @@ private fun ForumPostCard(
                         ),
                     ) {
                         Text(
-                            "$defaultEmoji \${reactionUsers.size}",
+                            "$defaultEmoji ${reactionUsers.size}",
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (hasReacted) MaterialTheme.colorScheme.onPrimaryContainer
@@ -1136,7 +1136,7 @@ private fun ForumPostCard(
                     }
                 }
                 Text(
-                    "\${post.replyCount} respuestas",
+                    "${post.replyCount} respuestas",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
