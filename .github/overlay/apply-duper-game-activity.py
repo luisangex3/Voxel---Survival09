@@ -553,6 +553,8 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -604,20 +606,59 @@ class GameActivityService : Service() {
         return START_STICKY
     }
 
-    private fun startAsForeground() {
+    private fun appIconBitmap(packageName: String): Bitmap? = runCatching {
+        val drawable = packageManager.getApplicationIcon(packageName)
+        val size = (resources.displayMetrics.density * 64f).toInt().coerceAtLeast(48)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
+
+    private fun startAsForeground(
+        packageName: String? = null,
+        startedAt: Long = 0L,
+    ) {
+        val gameLabel = packageName?.let { pkg ->
+            runCatching {
+                packageManager.getApplicationInfo(pkg, 0)
+                    .let { packageManager.getApplicationLabel(it).toString() }
+            }.getOrDefault(pkg)
+        }
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        val notification = builder
+        val notificationBuilder = builder
             .setSmallIcon(R.drawable.ic_notification_monochrome)
-            .setContentTitle("Duper · actividad de juego")
-            .setContentText("Compartiendo el juego que estás usando")
+            .setContentTitle(gameLabel?.let { "Jugando: $it" } ?: "Duper · actividad de juego")
+            .setContentText(
+                if (gameLabel == null) {
+                    "Compartiendo el juego que estás usando"
+                } else {
+                    val elapsedMinutes = (System.currentTimeMillis() - startedAt)
+                        .coerceAtLeast(0L) / 60_000L
+                    val hours = elapsedMinutes / 60L
+                    val minutes = elapsedMinutes % 60L
+                    val duration = if (hours > 0L) {
+                        "$hours h $minutes min"
+                    } else {
+                        "$elapsedMinutes min"
+                    }
+                    "Tiempo de juego: $duration"
+                }
+            )
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
-            .build()
+            .setOnlyAlertOnce(true)
+
+        if (packageName != null) {
+            appIconBitmap(packageName)?.let(notificationBuilder::setLargeIcon)
+        }
+        val notification = notificationBuilder.build()
 
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
@@ -718,6 +759,7 @@ class GameActivityService : Service() {
                 currentPackage = null
                 currentStartedAt = 0L
                 lastPublishedAt = 0L
+                startAsForeground()
                 scope.launch { runCatching { clearGameActivity() } }
             }
             return
@@ -737,6 +779,9 @@ class GameActivityService : Service() {
                 packageManager.getApplicationInfo(pkg, 0).let { packageManager.getApplicationLabel(it).toString() }
             }.getOrDefault(pkg)
             lastPublishedAt = now
+            // Keep the persistent Android notification in sync with the game,
+            // its app icon and the elapsed play time.
+            startAsForeground(pkg, startedAt)
             scope.launch {
                 try {
                     publishGameActivity(
