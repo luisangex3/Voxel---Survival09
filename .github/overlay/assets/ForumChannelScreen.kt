@@ -954,6 +954,9 @@ private fun ForumPostCard(
     val previewUrl = imageId?.let { "$STOAT_FILES/attachments/$it/" + image?.filename.orEmpty() }
     val originalUrl = imageId?.let { "$STOAT_FILES/attachments/$it" }
     val defaultEmoji = post.defaultReactionEmoji?.takeIf { it.isNotBlank() }
+    val customDefaultEmoji = defaultEmoji?.let { value ->
+        StoatAPI.emojiCache.values.firstOrNull { it.id == value && it.parent?.id == post.channel.server }
+    }
     val reactionUsers = defaultEmoji?.let { post.starter?.reactions?.get(it) }.orEmpty()
     val currentUserId = StoatAPI.selfId
     val hasReacted = currentUserId != null && currentUserId in reactionUsers
@@ -1209,10 +1212,22 @@ private fun ForumPostCard(
                         onClick = onReact,
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     ) {
-                        Text(
-                            defaultEmoji + " " + reactionUsers.size.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                        if (customDefaultEmoji != null) {
+                            RemoteImage(
+                                url = "$STOAT_FILES/emojis/${customDefaultEmoji.id}",
+                                description = customDefaultEmoji.name ?: "Emoji",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Text(
+                                defaultEmoji + " " + reactionUsers.size.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        if (customDefaultEmoji != null) {
+                            Text(reactionUsers.size.toString(), style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -1479,6 +1494,9 @@ private fun ForumSettingsDialog(
     )
     val slowmodeLabel = slowmodeOptions.firstOrNull { it.first == slowmodeSeconds }?.second
         ?: "${slowmodeSeconds}s"
+    val selectedDefaultServerEmoji = StoatAPI.emojiCache.values
+        .firstOrNull { it.id == defaultEmoji && it.parent?.id == channel.server }
+
 
     val applyGuidelineFormat: (String, String) -> Unit = { prefix, suffix ->
         val current = guidelinesField
@@ -1807,10 +1825,25 @@ private fun ForumSettingsDialog(
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text("Vista previa", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        (defaultEmoji.ifBlank { "👍" }) + "  17",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        if (selectedDefaultServerEmoji != null) {
+                                            RemoteImage(
+                                                url = "$STOAT_FILES/emojis/${selectedDefaultServerEmoji.id}",
+                                                description = selectedDefaultServerEmoji.name ?: "Emoji",
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Text(selectedDefaultServerEmoji.name.orEmpty() + "  17", style = MaterialTheme.typography.titleMedium)
+                                        } else {
+                                            Text(
+                                                (defaultEmoji.ifBlank { "👍" }) + "  17",
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
+                                        }
+                                    }
                                 }
                                 Box {
                                     Button(onClick = { reactionExpanded = true }, enabled = !busy) {
@@ -1826,6 +1859,32 @@ private fun ForumSettingsDialog(
                                                 onClick = { defaultEmoji = emoji; reactionExpanded = false },
                                             )
                                         }
+                                        StoatAPI.emojiCache.values
+                                            .filter { emoji -> emoji.parent?.id == channel.server && !emoji.id.isNullOrBlank() }
+                                            .take(60)
+                                            .forEach { emoji ->
+                                                val emojiId = emoji.id.orEmpty()
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
+                                                            RemoteImage(
+                                                                url = "$STOAT_FILES/emojis/$emojiId",
+                                                                description = emoji.name ?: "Emoji",
+                                                                contentScale = ContentScale.Fit,
+                                                                modifier = Modifier.size(22.dp),
+                                                            )
+                                                            Text(emoji.name ?: "Emoji")
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        defaultEmoji = emojiId
+                                                        reactionExpanded = false
+                                                    },
+                                                )
+                                            }
                                         DropdownMenuItem(
                                             text = { Text("Quitar reacción predeterminada") },
                                             onClick = { defaultEmoji = ""; reactionExpanded = false },
@@ -1835,10 +1894,10 @@ private fun ForumSettingsDialog(
                             }
                         }
                         OutlinedTextField(
-                            value = defaultEmoji,
+                            value = if (selectedDefaultServerEmoji == null) defaultEmoji else "",
                             onValueChange = { defaultEmoji = it.take(64) },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Emoji Unicode o nombre") },
+                            label = { Text("Emoji Unicode") },
                             singleLine = true,
                             enabled = !busy,
                         )
