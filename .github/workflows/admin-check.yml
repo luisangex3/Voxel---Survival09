@@ -33,6 +33,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore complete admin source snapshot
+        working-directory: ${{ github.workspace }}
+        run: |
+          cat admin/.bundle/source.zip.b64.part* | base64 -d > /tmp/duper-admin-source.zip
+          unzip -oq /tmp/duper-admin-source.zip -d "$GITHUB_WORKSPACE"
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -55,6 +60,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore complete admin source snapshot
+        run: |
+          cat admin/.bundle/source.zip.b64.part* | base64 -d > /tmp/duper-admin-source.zip
+          unzip -oq /tmp/duper-admin-source.zip -d "$GITHUB_WORKSPACE"
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
