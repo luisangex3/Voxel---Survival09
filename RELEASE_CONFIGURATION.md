@@ -15,4 +15,4 @@ The workflow publishes ARM APKs and a signed Play Store AAB only when all of the
 
 Create the upload key locally, back it up securely, and add only its base64-encoded contents and passwords to GitHub Actions Secrets. Never commit the `.jks`/`.keystore` file, its password, or a private key to this public repository. The same signing key is required for every future update of the same package.
 
-Until these requirements are met, CI deliberately skips production ARM APK/AAB artifacts. It can still build a universal debug APK for private testing. The debug APK is not a public release and uses the inherited package ID.
+Until these requirements are met, CI deliberately skips production ARM APK/AAB artifacts. It still builds a universal debug APK for internal testing and an **unsigned, optimized ARM release diagnostic** to measure R8/resource shrinking. The unsigned diagnostic APKs are not installable or distributable releases and must never be uploaded to MediaFire. Both diagnostic builds continue to use the inherited package ID until the Duper application ID is registered and configured.
