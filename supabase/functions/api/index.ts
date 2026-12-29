@@ -502,6 +502,103 @@ async function publishServerMemberUpdate(member: any, clear: string[] = []) {
   if (error) console.error('Server member update realtime event insert failed', serverId, userId, error)
 }
 
+async function publishUserUpdateToContacts(updatedUserId: string, clear: string[] = []) {
+  const recipientsSet = new Set<string>()
+  const pageSize = 500
+
+  const [outgoingFriends, incomingFriends, memberships, channelMemberships] = await Promise.all([
+    db.from('st_relations').select('target_user_id')
+      .eq('user_id', updatedUserId).eq('status', 'Friend'),
+    db.from('st_relations').select('user_id')
+      .eq('target_user_id', updatedUserId).eq('status', 'Friend'),
+    db.from('st_members').select('server_id').eq('user_id', updatedUserId),
+    db.from('st_channel_recipients').select('channel_id').eq('user_id', updatedUserId),
+  ])
+  if (outgoingFriends.error || incomingFriends.error || memberships.error || channelMemberships.error) {
+    console.error('User update recipient lookup failed', {
+      outgoingFriends: outgoingFriends.error,
+      incomingFriends: incomingFriends.error,
+      memberships: memberships.error,
+      channelMemberships: channelMemberships.error,
+    })
+    return
+  }
+
+  for (const row of outgoingFriends.data ?? []) recipientsSet.add(String(row.target_user_id))
+  for (const row of incomingFriends.data ?? []) recipientsSet.add(String(row.user_id))
+
+  const serverIds = [...new Set((memberships.data ?? []).map((row: any) => String(row.server_id)))]
+  for (let start = 0; start < serverIds.length; start += 100) {
+    const batch = serverIds.slice(start, start + 100)
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await db.from('st_members').select('user_id')
+        .in('server_id', batch).neq('user_id', updatedUserId)
+        .order('user_id', { ascending: true }).range(offset, offset + pageSize - 1)
+      if (error) {
+        console.error('User update shared-server lookup failed', error)
+        return
+      }
+      for (const row of data ?? []) recipientsSet.add(String(row.user_id))
+      if ((data ?? []).length < pageSize) break
+    }
+  }
+
+  const channelIds = [...new Set((channelMemberships.data ?? []).map((row: any) => String(row.channel_id)))]
+  for (let start = 0; start < channelIds.length; start += 100) {
+    const batch = channelIds.slice(start, start + 100)
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await db.from('st_channel_recipients').select('user_id')
+        .in('channel_id', batch).neq('user_id', updatedUserId)
+        .order('user_id', { ascending: true }).range(offset, offset + pageSize - 1)
+      if (error) {
+        console.error('User update shared-DM lookup failed', error)
+        return
+      }
+      for (const row of data ?? []) recipientsSet.add(String(row.user_id))
+      if ((data ?? []).length < pageSize) break
+    }
+  }
+
+  recipientsSet.delete(updatedUserId)
+  const eventRows = [...recipientsSet].map((recipientId) => ({
+    event_type: 'UserUpdate',
+    user_id: recipientId,
+    payload: {
+      id: updatedUserId,
+      ...(clear.length ? { clear } : {}),
+    },
+  }))
+  for (let start = 0; start < eventRows.length; start += 100) {
+    const { error } = await db.from('st_events').insert(eventRows.slice(start, start + 100))
+    if (error) console.error('User update realtime event insert failed', error)
+  }
+}
+
+async function publishServerDeleteToMembers(serverId: string) {
+  const recipients = new Set<string>()
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db.from('st_members').select('user_id')
+      .eq('server_id', serverId).order('user_id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) {
+      console.error('Server delete recipient lookup failed', serverId, error)
+      return
+    }
+    for (const member of data ?? []) recipients.add(String(member.user_id))
+    if ((data ?? []).length < pageSize) break
+  }
+  const eventRows = [...recipients].map((userId) => ({
+    event_type: 'ServerDelete',
+    user_id: userId,
+    payload: { id: serverId },
+  }))
+  for (let start = 0; start < eventRows.length; start += 100) {
+    const { error } = await db.from('st_events').insert(eventRows.slice(start, start + 100))
+    if (error) console.error('Server delete realtime event insert failed', serverId, error)
+  }
+}
+
 async function publishMessageRealtime(eventType: string, channel: any, payload: any) {
   const { error } = await db.from('st_events').insert({
     event_type: eventType,
@@ -1605,6 +1702,22 @@ function socket(req: Request) {
             send({ type: event.event_type, ...payload })
           } else if (event.event_type === 'PollUpdate') {
             send({ type: 'PollUpdate', ...payload })
+          } else if (event.event_type === 'UserUpdate') {
+            const targetUserId = String(payload.id ?? '')
+            if (targetUserId) {
+              const { data: updatedUser, error: userError } = await db.from('st_users')
+                .select('*').eq('id', targetUserId).maybeSingle()
+              if (!userError && updatedUser) {
+                send({
+                  type: 'UserUpdate',
+                  id: targetUserId,
+                  data: await userObject(updatedUser, userId),
+                  ...(Array.isArray(payload.clear) && payload.clear.length ? { clear: payload.clear } : {}),
+                })
+              }
+            }
+          } else if (event.event_type === 'ServerDelete') {
+            send({ type: 'ServerDelete', id: payload.id })
           } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
             send({ type: event.event_type, id: payload.id, user: payload.user })
           }
@@ -2216,7 +2329,15 @@ Deno.serve(async (req: Request) => {
         update.profile = nextProfile
       }
       const { data, error } = await db.from('st_users').update(update).eq('id', me.id).select('*').single()
-      return error ? err('FailedValidation') : json(await userObject(data, me.id))
+      if (error) return err('FailedValidation')
+      const userClear = [
+        ...(remove.includes('DisplayName') ? ['DisplayName'] : []),
+        ...(remove.includes('Pronouns') ? ['Pronouns'] : []),
+        ...(remove.includes('Avatar') ? ['Avatar'] : []),
+        ...(remove.includes('Status') ? ['Status'] : []),
+      ]
+      await publishUserUpdateToContacts(me.id, userClear)
+      return json(await userObject(data, me.id))
     }
     if (req.method === 'PATCH' && p[0] === 'users' && p[1] === '@me' && p[2] === 'username') {
       const b = await bodyJson(req)
@@ -2227,7 +2348,9 @@ Deno.serve(async (req: Request) => {
       const username = String(b.username ?? '').trim()
       if (!/^[\p{L}\p{N}_.-]{2,32}$/u.test(username)) return err('InvalidUsername')
       const { data, error } = await db.from('st_users').update({ username }).eq('id', me.id).select('*').single()
-      return error ? err('UsernameTaken', 409) : json(await userObject(data, me.id))
+      if (error) return err('UsernameTaken', 409)
+      await publishUserUpdateToContacts(me.id)
+      return json(await userObject(data, me.id))
     }
     if (req.method === 'GET' && p[0] === 'users' && p[2] === 'profile') {
       const { data } = await db.from('st_users').select('profile').eq('id', p[1]).maybeSingle()
@@ -2601,7 +2724,9 @@ Deno.serve(async (req: Request) => {
       const id = p[1], { data: s } = await db.from('st_servers').select('owner_id').eq('id', id).maybeSingle()
       if (!s) return err('NotFound', 404)
       if (s.owner_id === me.id) {
-        await db.from('st_servers').delete().eq('id', id)
+        await publishServerDeleteToMembers(id)
+        const { error: deleteError } = await db.from('st_servers').delete().eq('id', id)
+        if (deleteError) return err('InternalError', 500)
       } else {
         const leaveSilently = url.searchParams.get('leave_silently') === 'true'
         const { data: removed, error } = await db.from('st_members').delete()
