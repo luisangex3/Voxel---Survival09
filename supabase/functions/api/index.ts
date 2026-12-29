@@ -694,9 +694,14 @@ function canManageMemberByHierarchy(
 
 function actorManageablePermissionMask(server: any, actorId: string, actorMember: any): bigint {
   const permissions = server.owner_id === actorId
-    ? ALL_SAFE_PERMISSIONS
+    ? ALL_SAFE_PERMISSIONS | ADMINISTRATOR_PERMISSION
     : serverRolePermissionBits(server, actorMember)
+  if ((permissions & ADMINISTRATOR_PERMISSION) !== 0n) {
+    return ALL_SAFE_PERMISSIONS | ADMINISTRATOR_PERMISSION
+  }
   let mask = permissions & ALL_SAFE_PERMISSIONS
+  // ManagePermissions can grant Administrator to a lower-ranked role, as
+  // exposed by the Android role editor; it cannot grant unrelated bits.
   if ((permissions & (1n << 2n)) !== 0n) mask |= ADMINISTRATOR_PERMISSION
   return mask
 }
