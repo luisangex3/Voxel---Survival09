@@ -161,7 +161,7 @@ Deno.serve(async (req) => {
       await supabase.rpc('finish_duper_maintenance', {
         p_success: false,
         p_deleted_messages: deletedMessages,
-        p_deleted_files: deletedFiles,
+        p_deleted_files: deletedFiles + deletedMediaFiles,
         p_result: { error: String(error), cutoff },
       })
       throw error
