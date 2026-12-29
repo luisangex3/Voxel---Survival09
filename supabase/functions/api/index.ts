@@ -412,6 +412,95 @@ function memberObject(m: any) {
     timeout: m.timeout_until ?? undefined,
   }
 }
+
+async function publishChannelUpdate(channel: any, clear: string[] = []) {
+  const channelId = String(channel.id)
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ChannelUpdate',
+    server_id: channel.server_id ?? null,
+    channel_id: channelId,
+    payload: {
+      type: 'ChannelUpdate',
+      id: channelId,
+      data: channelObject(channel),
+      ...(clear.length ? { clear } : {}),
+    },
+  })
+  if (error) console.error('Channel update realtime event insert failed', channelId, error)
+}
+
+async function publishServerUpdate(server: any, clear: string[] = []) {
+  const mapped = serverObject(server, [])
+  const { channels: _channelIds, ...data } = mapped
+  const serverId = String(server.id)
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ServerUpdate',
+    server_id: serverId,
+    payload: {
+      type: 'ServerUpdate',
+      id: serverId,
+      data,
+      ...(clear.length ? { clear } : {}),
+    },
+  })
+  if (error) console.error('Server update realtime event insert failed', serverId, error)
+}
+
+async function publishServerRoleUpdate(server: any, roleId: string, clear: string[] = []) {
+  const serverId = String(server.id)
+  const roleData = serverObject(server, []).roles?.[roleId] ?? server.roles?.[roleId]
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ServerRoleUpdate',
+    server_id: serverId,
+    payload: {
+      type: 'ServerRoleUpdate',
+      id: serverId,
+      role_id: roleId,
+      data: roleData,
+      ...(clear.length ? { clear } : {}),
+    },
+  })
+  if (error) console.error('Server role update realtime event insert failed', serverId, roleId, error)
+}
+
+async function publishServerRoleRanksUpdate(server: any) {
+  const serverId = String(server.id)
+  const ranks = Object.keys(server.roles ?? {}).sort((left, right) =>
+    Number(server.roles?.[left]?.rank ?? Number.MAX_VALUE) -
+    Number(server.roles?.[right]?.rank ?? Number.MAX_VALUE)
+  )
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ServerRoleRanksUpdate',
+    server_id: serverId,
+    payload: { type: 'ServerRoleRanksUpdate', id: serverId, ranks },
+  })
+  if (error) console.error('Server role ranks realtime event insert failed', serverId, error)
+}
+
+async function publishServerRoleDelete(serverId: string, roleId: string) {
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ServerRoleDelete',
+    server_id: serverId,
+    payload: { type: 'ServerRoleDelete', id: serverId, role_id: roleId },
+  })
+  if (error) console.error('Server role delete realtime event insert failed', serverId, roleId, error)
+}
+
+async function publishServerMemberUpdate(member: any, clear: string[] = []) {
+  const serverId = String(member.server_id)
+  const userId = String(member.user_id)
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ServerMemberUpdate',
+    server_id: serverId,
+    payload: {
+      type: 'ServerMemberUpdate',
+      id: { server: serverId, user: userId },
+      data: memberObject(member),
+      ...(clear.length ? { clear } : {}),
+    },
+  })
+  if (error) console.error('Server member update realtime event insert failed', serverId, userId, error)
+}
 function pollViewFromRows(poll: any, options: any[], votes: any[], viewerId: string) {
   const counts = new Map<string, number>()
   const myVotes = new Set<string>()
@@ -2360,7 +2449,14 @@ Deno.serve(async (req: Request) => {
         if (remove.includes('Timeout')) update.timeout_until = null
         const { data, error } = await db.from('st_members').update(update)
           .eq('server_id', serverId).eq('user_id', p[3]).select('*').single()
-        return error ? err('NotFound', 404) : json(memberObject(data))
+        if (error) return err('NotFound', 404)
+        const memberClear = [
+          ...(remove.includes('Nickname') ? ['Nickname'] : []),
+          ...(remove.includes('Avatar') ? ['Avatar'] : []),
+          ...(remove.includes('Pronouns') ? ['Pronouns'] : []),
+        ]
+        await publishServerMemberUpdate(data, memberClear)
+        return json(memberObject(data))
       }
     }
     if (req.method === 'GET' && p[0] === 'servers' && p[2] === 'members' && p[3]) return err('NotFound', 404)
@@ -2471,6 +2567,13 @@ Deno.serve(async (req: Request) => {
       if (remove.includes('Banner')) update.banner_id = null
       const { data, error } = await db.from('st_servers').update(update).eq('id', id).select('*').single()
       if (error) return err('NotFound', 404)
+      const serverClear = [
+        ...(remove.includes('Description') ? ['Description'] : []),
+        ...(remove.includes('Icon') ? ['Icon'] : []),
+        ...(remove.includes('Banner') ? ['Banner'] : []),
+        ...(remove.includes('Categories') ? ['Categories'] : []),
+      ]
+      await publishServerUpdate(data, serverClear)
       const { data: cs } = await db.from('st_channels').select('*').eq('server_id', id)
       return json(serverObject(data, cs ?? []))
     }
@@ -2539,7 +2642,9 @@ Deno.serve(async (req: Request) => {
         const role = { name: String(b.name ?? 'New role').slice(0, 64), permissions: { a: 0, d: 0 }, colour: null, hoist: false, rank: ranks.length ? Math.max(...ranks) + 1 : 1 }
         roles[id] = role
         const { error } = await db.from('st_servers').update({ roles }).eq('id', serverId)
-        return error ? err('InternalError', 500) : json({ id, role })
+        if (error) return err('InternalError', 500)
+        await publishServerRoleUpdate({ ...s, roles }, id)
+        return json({ id, role })
       }
       if (req.method === 'PATCH' && p[3] === 'ranks') {
         const b = await bodyJson(req)
@@ -2567,6 +2672,7 @@ Deno.serve(async (req: Request) => {
         for (let i = 0; i < b.ranks.length; i++) roles[b.ranks[i]].rank = i
         const { error: updateError } = await db.from('st_servers').update({ roles }).eq('id', serverId)
         if (updateError) return err('InternalError', 500)
+        await publishServerRoleRanksUpdate({ ...s, roles })
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', serverId)
         return json(serverObject({ ...s, roles }, cs ?? []))
       }
@@ -2580,7 +2686,9 @@ Deno.serve(async (req: Request) => {
         for (const key of ['name', 'colour', 'hoist', 'icon']) if (key in b) role[key] = b[key]
         for (const key of b.remove ?? []) delete role[key.toLowerCase()]
         roles[p[3]] = role
-        await db.from('st_servers').update({ roles }).eq('id', serverId)
+        const { error: roleUpdateError } = await db.from('st_servers').update({ roles }).eq('id', serverId)
+        if (roleUpdateError) return err('InternalError', 500)
+        await publishServerRoleUpdate({ ...s, roles }, p[3], (b.remove ?? []).filter((field: unknown) => field === 'Colour' || field === 'Icon'))
         return json(role)
       }
       if (req.method === 'DELETE' && p[3]) {
@@ -2589,12 +2697,20 @@ Deno.serve(async (req: Request) => {
         if (actorError) return err('InternalError', 500)
         if (!canManageRoleByHierarchy(s, me.id, actorMember, p[3])) return err('MissingPermission', 403)
         delete roles[p[3]]
-        await db.from('st_servers').update({ roles }).eq('id', serverId)
-        const { data: members } = await db.from('st_members').select('*').eq('server_id', serverId)
+        const { error: roleDeleteError } = await db.from('st_servers').update({ roles }).eq('id', serverId)
+        if (roleDeleteError) return err('InternalError', 500)
+        const { data: members, error: membersError } = await db.from('st_members')
+          .select('*').eq('server_id', serverId)
+        if (membersError) return err('InternalError', 500)
         for (const m of members ?? []) {
           const next = ((m as any).roles ?? []).filter((x: string) => x !== p[3])
-          await db.from('st_members').update({ roles: next }).eq('server_id', serverId).eq('user_id', (m as any).user_id)
+          if (next.length !== ((m as any).roles ?? []).length) {
+            const { error: memberUpdateError } = await db.from('st_members').update({ roles: next })
+              .eq('server_id', serverId).eq('user_id', (m as any).user_id)
+            if (memberUpdateError) return err('InternalError', 500)
+          }
         }
+        await publishServerRoleDelete(serverId, p[3])
         return empty()
       }
     }
@@ -2613,6 +2729,7 @@ Deno.serve(async (req: Request) => {
         }
         const { data, error } = await db.from('st_servers').update({ default_permissions: raw }).eq('id', sid).select('*').single()
         if (error) return err('InternalError', 500)
+        await publishServerUpdate(data)
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', sid)
         return json(serverObject(data, cs ?? []))
       }
@@ -2631,7 +2748,9 @@ Deno.serve(async (req: Request) => {
         const { error: updateError } = await db.from('st_servers').update({ roles }).eq('id', sid)
         if (updateError) return err('InternalError', 500)
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', sid)
-        const { data: latest } = await db.from('st_servers').select('*').eq('id', sid).single()
+        const { data: latest, error: latestError } = await db.from('st_servers').select('*').eq('id', sid).single()
+        if (latestError || !latest) return err('InternalError', 500)
+        await publishServerRoleUpdate(latest, p[3])
         return json(serverObject(latest, cs ?? []))
       }
     }
@@ -3131,7 +3250,13 @@ Deno.serve(async (req: Request) => {
 
       const { data, error } = await db.from('st_channels').update(update).eq('id', p[1]).select('*').single()
       if (error?.code === '23505' && 'forum_pinned' in update) return err('ForumPinAlreadyExists', 409)
-      return error ? err('InternalError', 500) : json(channelObject(data, await recipients(data.id)))
+      if (error) return err('InternalError', 500)
+      const channelClear = [
+        ...(remove.includes('Icon') ? ['Icon'] : []),
+        ...(remove.includes('Description') ? ['Description'] : []),
+      ]
+      await publishChannelUpdate(data, channelClear)
+      return json(channelObject(data, await recipients(data.id)))
     }
     if (p[0] === 'channels' && p[2] === 'permissions' && p[3]) {
       if (req.method !== 'PUT') return err('MethodNotAllowed', 405)
@@ -3193,6 +3318,7 @@ Deno.serve(async (req: Request) => {
       const { data, error: fetchError } = await db.from('st_channels')
         .select('*').eq('id', p[1]).single()
       if (fetchError || !data) return err('InternalError', 500)
+      await publishChannelUpdate(data)
       return json(channelObject(data))
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p.length === 3) {
