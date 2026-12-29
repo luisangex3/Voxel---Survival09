@@ -1702,6 +1702,10 @@ function socket(req: Request) {
             send({ type: event.event_type, ...payload })
           } else if (event.event_type === 'PollUpdate') {
             send({ type: 'PollUpdate', ...payload })
+          } else if (event.event_type === 'EmojiCreate') {
+            send({ type: 'EmojiCreate', ...payload })
+          } else if (event.event_type === 'EmojiDelete') {
+            send({ type: 'EmojiDelete', id: payload.id })
           } else if (event.event_type === 'UserUpdate') {
             const targetUserId = String(payload.id ?? '')
             if (targetUserId) {
@@ -4124,12 +4128,35 @@ Deno.serve(async (req: Request) => {
             !await canManageServer(me.id, serverId, 1n << 4n)) return err('MissingPermission', 403)
         const row = { id: fileId, creator_id: me.id, server_id: serverId, name: String(b.name ?? 'emoji').slice(0, 32), animated: file.content_type === 'image/gif', nsfw: false, file_id: fileId }
         const { error } = await db.from('st_emojis').upsert(row)
-        return error ? err('InternalError', 500) : json({ _id: fileId, creator_id: me.id, parent: { type: 'Server', id: serverId }, name: row.name, animated: row.animated, nsfw: false })
+        if (error) return err('InternalError', 500)
+        const emojiObject = {
+          type: 'EmojiCreate',
+          _id: fileId,
+          creator_id: me.id,
+          parent: { type: 'Server', id: serverId },
+          name: row.name,
+          animated: row.animated,
+          nsfw: false,
+        }
+        const { error: emojiEventError } = await db.from('st_events').insert({
+          event_type: 'EmojiCreate',
+          server_id: serverId,
+          payload: emojiObject,
+        })
+        if (emojiEventError) console.error('Emoji create realtime event insert failed', serverId, fileId, emojiEventError)
+        return json({ ...emojiObject, type: undefined })
       }
       if (req.method === 'DELETE') {
         const { data: e } = await db.from('st_emojis').select('*').eq('id', p[2]).maybeSingle()
         if (!e || !await canManageServer(me.id, e.server_id, 1n << 4n)) return err('MissingPermission', 403)
-        await db.from('st_emojis').delete().eq('id', p[2])
+        const { error: emojiDeleteError } = await db.from('st_emojis').delete().eq('id', p[2])
+        if (emojiDeleteError) return err('InternalError', 500)
+        const { error: emojiEventError } = await db.from('st_events').insert({
+          event_type: 'EmojiDelete',
+          server_id: e.server_id,
+          payload: { id: e.id },
+        })
+        if (emojiEventError) console.error('Emoji delete realtime event insert failed', e.server_id, e.id, emojiEventError)
         return empty()
       }
     }
