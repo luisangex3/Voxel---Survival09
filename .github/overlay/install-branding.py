@@ -120,4 +120,15 @@ if not found:
     updated_lines.append(key + "=Duper")
 properties.write_text("\n".join(updated_lines) + "\n", encoding="utf-8")
 
-print("Official Duper logo, legacy/adaptive/round/splash icons and debug app label installed.")
+# The main Android resource is used by release builds. Updating only the
+# debug Gradle resValue leaves the distributable release APK labelled Stoat.
+strings = ANDROID / "app/src/main/res/values/strings.xml"
+strings_source = strings.read_text(encoding="utf-8")
+old_label = '<string name="app_name" translatable="false">Stoat</string>'
+new_label = '<string name="app_name" translatable="false">Duper</string>'
+if new_label not in strings_source:
+    if strings_source.count(old_label) != 1:
+        raise SystemExit("Could not safely update the main Android app label.")
+    strings.write_text(strings_source.replace(old_label, new_label, 1), encoding="utf-8")
+
+print("Official Duper logo, launcher/splash icons, and debug/release app labels installed.")
