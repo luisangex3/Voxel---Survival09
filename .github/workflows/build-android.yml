@@ -451,6 +451,29 @@ jobs:
           cp "$preserved_splits"/*.apk "$release_dir/"
           cp "$preserved_debug/app-debug.apk" "app/build/outputs/apk/debug/app-debug.apk"
 
+      - name: Assemble optimized unsigned release for diagnostics
+        if: env.DUPER_RELEASE_READY != 'true'
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          release_dir="app/build/outputs/apk/release"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected two unsigned ARM release APKs, found %s\n' "${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          for apk in "${split_apks[@]}"; do
+            test -s "$apk"
+            unzip -tq "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 '^package:'
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 "application-label:'Duper'"
+            echo "Unsigned optimized diagnostic: $(basename "$apk") — $(stat -c%s "$apk") bytes"
+          done
+          sha256sum "${split_apks[@]}" > "$release_dir/SHA256SUMS-UNSIGNED-DIAGNOSTIC"
+
       - name: Sign and verify ARM release APK splits
         env:
           DUPER_RELEASE_KEYSTORE_BASE64: ${{ secrets.DUPER_RELEASE_KEYSTORE_BASE64 }}
@@ -551,24 +574,23 @@ jobs:
             echo "KVM is available; the Android cold-start smoke test will run."
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping emulator smoke test: this runner has no usable /dev/kvm. APK compilation, archive integrity, and package metadata checks remain required."
+            echo "::notice::No usable /dev/kvm; running the emulator with software acceleration. This may be slower."
           fi
 
       - name: Smoke test Duper startup on Android emulator
-        if: steps.emulator-kvm.outputs.available == 'true'
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: ${{ steps.emulator-kvm.outputs.available == 'true' && '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none' || '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-accel' }}
           script: |
             set -euo pipefail
             apk="for-android/app/build/outputs/apk/debug/app-debug.apk"
 
             wait_for_android_services() {
-              for _ in $(seq 1 60); do
+              for _ in $(seq 1 150); do
                 booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
                 package_service="$(adb shell service check package 2>/dev/null | tr -d '\r' || true)"
                 activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
@@ -646,6 +668,16 @@ jobs:
         with:
           name: Duper-Debug-Universal-For-CI
           path: for-android/app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload unsigned release diagnostic APKs
+        if: env.DUPER_RELEASE_READY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-Release-UNSIGNED-Diagnostic
+          path: |
+            for-android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
 
