@@ -913,7 +913,12 @@ new_attachment_upload = """            val attachmentIds = arrayListOf<String>()
                 return@launch
             }
 """
-replace_once(channel_file, old_attachment_upload, new_attachment_upload)
+# Later performance patches refine the failure branch inside this block, so
+# validate its durable marker rather than matching the original full block.
+channel_source = (ROOT / channel_file).read_text(encoding="utf-8")
+if "val uploadSemaphore = Semaphore(2)" not in channel_source:
+    replace_once(channel_file, old_attachment_upload, new_attachment_upload)
+
 
 
 print("Runtime fixes applied successfully.")
@@ -1240,6 +1245,81 @@ replace_once(avatar_file,
     'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}",',
     'url = rawUrl ?: "$STOAT_FILES/icons/${icon.id}?width=144&height=144&quality=76&resize=cover",')
 
+replace_once(
+    avatar_file,
+    """        } else {
+            RemoteImage(
+                url = "$STOAT_BASE/users/${userId.ifBlank { "0".repeat(26) }}/default_avatar",
+                description = stringResource(Res.string.avatar_alt, username),
+                allowAnimation = allowAnimation,
+                modifier = Modifier
+                    .clip(shape)
+                    .size(size)
+                    .then(
+                        if (presence != null) {
+                            Modifier.bottomEndCircleCutout(presenceSize)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (onLongClick != null || onClick != null) {
+                            Modifier
+                                .combinedClickable(
+                                    onClick = { onClick?.invoke() },
+                                    onLongClick = { onLongClick?.invoke() }
+                                )
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+        }
+""",
+    """        } else {
+            val avatarBackground = when ((userId.hashCode() and 0x7fffffff) % 6) {
+                0 -> Color(0xFF6558D3)
+                1 -> Color(0xFF386C9E)
+                2 -> Color(0xFF23856F)
+                3 -> Color(0xFFB26A3C)
+                4 -> Color(0xFF9A548B)
+                else -> Color(0xFF596F95)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .size(size)
+                    .background(avatarBackground)
+                    .then(
+                        if (presence != null) {
+                            Modifier.bottomEndCircleCutout(presenceSize)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (onLongClick != null || onClick != null) {
+                            Modifier
+                                .combinedClickable(
+                                    onClick = { onClick?.invoke() },
+                                    onLongClick = { onLongClick?.invoke() }
+                                )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = username.firstOrNull()?.uppercase() ?: "?",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+""",
+)
+
 print("Duper Performance 2.0 local cache, optimistic messaging, thumbnails and incremental sync applied.")
 
 
@@ -1305,3 +1385,1488 @@ replace_once(
     "import kotlin.time.Duration.Companion.seconds\n"
     "import kotlin.time.Duration.Companion.milliseconds\n",
 )
+
+
+# Make the mention picker usable in DMs and group chats, and make token
+# detection work across spaces, tabs and line breaks. The base autocomplete
+# already knows how to resolve DM recipients and group members; the composer
+# previously blocked those paths by requiring a server ID.
+message_field = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    message_field,
+    """import androidx.compose.foundation.lazy.LazyRow
+""",
+    """import androidx.compose.foundation.lazy.LazyColumn
+""",
+)
+replace_once(
+    message_field,
+    """private fun TextFieldState.lastWord(): String? {
+    return this.text.substring(0, this.selection.min)
+        .split(" ").lastOrNull()
+}
+
+private fun CharSequence.lastWordStartsAt(): Int {
+    return this.lastIndexOf(" ")
+}
+""",
+    """private fun TextFieldState.lastWord(): String? {
+    val text = this.text
+    val cursor = this.selection.min.coerceIn(0, text.length)
+    val start = text.substring(0, cursor).indexOfLast { it.isWhitespace() } + 1
+    return text.substring(start, cursor).takeIf { it.isNotEmpty() }
+}
+
+private fun CharSequence.lastWordStartsAt(): Int {
+    return this.indexOfLast { it.isWhitespace() }
+}
+""",
+)
+replace_block(
+    message_field,
+    "                    lastWord.startsWith('@') -> {",
+    "\n                    lastWord.startsWith('#') -> {",
+    """                    lastWord.startsWith('@') -> {
+                        if (channelId != null) {
+                            autocompleteSuggestions.addAll(
+                                Autocomplete.userOrRole(
+                                    channelId,
+                                    serverId,
+                                    lastWord.substring(1)
+                                )
+                            )
+                        }
+                    }""",
+)
+replace_once(
+    message_field,
+    """            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                state = autocompleteSuggestionState
+            ) {""",
+    """            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 232.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                state = autocompleteSuggestionState
+            ) {""",
+)
+
+message_field_source = (ROOT / message_field).read_text(encoding="utf-8")
+expected_dm_mention_branch = """                    lastWord.startsWith('@') -> {
+                        if (channelId != null) {
+                            autocompleteSuggestions.addAll(
+                                Autocomplete.userOrRole(
+                                    channelId,
+                                    serverId,
+                                    lastWord.substring(1)
+                                )
+                            )
+                        }
+                    }"""
+if expected_dm_mention_branch not in message_field_source:
+    raise SystemExit("DM/group mention autocomplete patch did not apply exactly.")
+if "if (channelId != null && serverId != null)" in message_field_source:
+    raise SystemExit("The old server-only mention guard is still present.")
+
+print("Duper mention picker: DM/group resolution, newline-safe token parsing and vertical suggestions applied.")
+
+
+# Duper custom embeds and polls: the existing message model already carries
+# embeds; extend it with a backward-compatible schema and expose authenticated
+# Supabase API routes through the Android channel client.
+messages_file = "core/model/src/commonMain/kotlin/chat/stoat/core/model/schemas/Messages.kt"
+old_embed_model = """@Serializable
+data class Embed(
+    val type: String? = null,
+    val url: String? = null,
+
+    @SerialName("original_url")
+    val originalURL: String? = null,
+
+    val special: Special? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val image: Image? = null,
+    val video: Image? = null,
+
+    @SerialName("icon_url")
+    val iconURL: String? = null,
+
+    @SerialName("site_name")
+    val siteName: String? = null,
+
+    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+"""
+new_embed_model = """@Serializable
+data class Embed(
+    val type: String? = null,
+    val url: String? = null,
+
+    @SerialName("original_url")
+    val originalURL: String? = null,
+
+    val special: Special? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val image: Image? = null,
+    val video: Image? = null,
+    val thumbnail: Image? = null,
+    val author: EmbedAuthor? = null,
+    val footer: EmbedFooter? = null,
+    val fields: List<EmbedField>? = null,
+    val timestamp: String? = null,
+    val poll: MessagePoll? = null,
+
+    @SerialName("icon_url")
+    val iconURL: String? = null,
+
+    @SerialName("site_name")
+    val siteName: String? = null,
+
+    val colour: String? = null,
+    val width: Long? = null,
+    val height: Long? = null,
+    val size: String? = null
+)
+
+@Serializable
+data class EmbedAuthor(
+    val name: String? = null,
+    val url: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedFooter(
+    val text: String? = null,
+    @SerialName("icon_url") val iconURL: String? = null,
+)
+
+@Serializable
+data class EmbedField(
+    val name: String,
+    val value: String,
+    val inline: Boolean = false,
+)
+
+@Serializable
+data class MessagePoll(
+    val id: String,
+    val question: String,
+    @SerialName("allow_multiselect") val allowMultiselect: Boolean = false,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("is_closed") val isClosed: Boolean = false,
+    @SerialName("total_votes") val totalVotes: Int = 0,
+    @SerialName("my_votes") val myVotes: List<String> = emptyList(),
+    @SerialName("created_by") val createdBy: String? = null,
+    val options: List<MessagePollOption> = emptyList(),
+)
+
+@Serializable
+data class MessagePollOption(
+    val id: String,
+    val text: String,
+    val position: Int = 0,
+    val votes: Int = 0,
+    @SerialName("me_voted") val meVoted: Boolean = false,
+)
+"""
+replace_once(messages_file, old_embed_model, new_embed_model)
+
+channel_file = "core/api/src/commonMain/kotlin/chat/stoat/api/routes/channel/Channel.kt"
+replace_once(
+    channel_file,
+    """import chat.stoat.core.model.schemas.Message
+""",
+    """import chat.stoat.core.model.schemas.Message
+import chat.stoat.core.model.schemas.Embed
+import chat.stoat.core.model.schemas.MessagePoll
+""",
+)
+replace_once(
+    channel_file,
+    """data class SendMessageBody(
+    val content: String,
+    val nonce: String = ULID.makeNext(),
+    val replies: List<SendMessageReply> = emptyList(),
+    val attachments: List<String>?
+)""",
+    """data class SendMessageBody(
+    val content: String,
+    val nonce: String = ULID.makeNext(),
+    val replies: List<SendMessageReply> = emptyList(),
+    val attachments: List<String>?,
+    val embeds: List<Embed>? = null,
+)""",
+)
+replace_once(
+    channel_file,
+    """    replies: List<SendMessageReply>? = null,
+    attachments: List<String>? = null,
+    idempotencyKey: String = ULID.makeNext()
+): String {""",
+    """    replies: List<SendMessageReply>? = null,
+    attachments: List<String>? = null,
+    idempotencyKey: String = ULID.makeNext(),
+    embeds: List<Embed>? = null,
+): String {""",
+)
+replace_once(
+    channel_file,
+    """                replies = replies ?: emptyList(),
+                attachments = attachments
+            )""",
+    """                replies = replies ?: emptyList(),
+                attachments = attachments,
+                embeds = embeds,
+            )""",
+)
+
+poll_api = """
+@Serializable
+private data class CreatePollBody(
+    val question: String,
+    val options: List<String>,
+    @SerialName("allow_multiselect") val allowMultiselect: Boolean = false,
+    @SerialName("duration_hours") val durationHours: Int = 24,
+    val nonce: String = ULID.makeNext(),
+)
+
+@Serializable
+private data class CastPollVoteBody(
+    @SerialName("option_id") val optionId: String,
+)
+
+suspend fun createPoll(
+    channelId: String,
+    question: String,
+    options: List<String>,
+    allowMultiselect: Boolean = false,
+    durationHours: Int = 24,
+    nonce: String = ULID.makeNext(),
+): Message {
+    val response = StoatHttp.post("/channels/$channelId/polls".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(CreatePollBody(question, options, allowMultiselect, durationHours, nonce))
+    }
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(Message.serializer(), responseContent)
+}
+
+suspend fun castPollVote(channelId: String, pollId: String, optionId: String): MessagePoll {
+    val response = StoatHttp.put("/channels/$channelId/polls/$pollId/votes".api()) {
+        contentType(ContentType.Application.Json)
+        setBody(CastPollVoteBody(optionId))
+    }
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+suspend fun removePollVote(channelId: String, pollId: String, optionId: String): MessagePoll {
+    val response = StoatHttp.delete("/channels/$channelId/polls/$pollId/votes/$optionId".api())
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+suspend fun endPoll(channelId: String, pollId: String): MessagePoll {
+    val response = StoatHttp.post("/channels/$channelId/polls/$pollId/end".api())
+    val responseContent = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+        throw Exception(apiError(responseContent, response.status.value))
+    }
+    return StoatJson.decodeFromString(MessagePoll.serializer(), responseContent)
+}
+
+"""
+replace_once(
+    channel_file,
+    "suspend fun editMessage(channelId: String, messageId: String, newContent: String? = null) {",
+    poll_api + "suspend fun editMessage(channelId: String, messageId: String, newContent: String? = null) {",
+)
+
+print("Duper custom embeds and polls Android data model applied.")
+
+
+ 
+# Rich embed display and interactive poll cards.
+embed_ui_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Embed.kt"
+replace_once(
+    embed_ui_file,
+    """import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+""",
+    """import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+""",
+)
+replace_once(
+    embed_ui_file,
+    """import chat.stoat.core.model.schemas.Embed
+""",
+    """import chat.stoat.core.model.schemas.Embed
+import chat.stoat.core.model.schemas.MessagePoll
+""",
+)
+replace_once(
+    embed_ui_file,
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        // Site / creator row
+""",
+    """        val hasSiteRow = siteLabel != null || creatorName != null
+
+        embed.author?.let { author ->
+            val authorUrl = author.url
+            author.name?.takeIf { it.isNotBlank() }?.let { authorName ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 5.dp),
+                ) {
+                    Text(
+                        text = authorName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (authorUrl != null) {
+                            Modifier.clickable { onLinkClick(authorUrl) }
+                        } else Modifier,
+                    )
+                }
+            }
+        }
+
+        // Site / creator row
+""",
+)
+replace_once(
+    embed_ui_file,
+    """        // Special embed
+        if (embed.special != null) {
+""",
+    """        embed.fields?.takeIf { it.isNotEmpty() }?.let { fields ->
+            Spacer(modifier = Modifier.height(6.dp))
+            fields.forEach { field ->
+                Column(modifier = Modifier.padding(bottom = 5.dp)) {
+                    Text(
+                        text = field.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = field.value,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        embed.footer?.text?.takeIf { it.isNotBlank() }?.let { footerText ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = listOfNotNull(footerText, embed.timestamp).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Special embed
+        if (embed.special != null) {
+""",
+)
+replace_once(
+    embed_ui_file,
+    """@Composable
+fun Embed(""",
+    """__POLL_CARD_INSERT_MARKER__
+@Composable
+fun Embed(""",
+)
+replace_once(
+    embed_ui_file,
+    "__POLL_CARD_INSERT_MARKER__",
+    """@Composable
+fun PollCard(
+    poll: MessagePoll,
+    canEnd: Boolean,
+    onVote: suspend (String) -> MessagePoll,
+    onRemoveVote: suspend (String) -> MessagePoll,
+    onEnd: suspend () -> MessagePoll,
+) {
+    val scope = rememberCoroutineScope()
+    var currentPoll by remember(poll.id) { mutableStateOf(poll) }
+    var isBusy by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(poll) {
+        if (poll.id == currentPoll.id) {
+            val selected = currentPoll.myVotes
+            currentPoll = poll.copy(
+                myVotes = selected,
+                options = poll.options.map { option ->
+                    option.copy(meVoted = option.id in selected)
+                },
+            )
+        }
+    }
+
+    fun runAction(action: suspend () -> MessagePoll) {
+        if (isBusy || currentPoll.isClosed) return
+        scope.launch {
+            isBusy = true
+            errorText = null
+            try {
+                currentPoll = action()
+            } catch (e: Exception) {
+                errorText = e.message ?: "No se pudo actualizar la encuesta."
+            } finally {
+                isBusy = false
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(currentPoll.question, fontWeight = FontWeight.Bold)
+        currentPoll.options.forEach { option ->
+            TextButton(
+                enabled = !currentPoll.isClosed && !isBusy,
+                onClick = {
+                    runAction {
+                        if (option.meVoted) onRemoveVote(option.id) else onVote(option.id)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = (if (option.meVoted) "✓ " else "") +
+                        option.text + "  ·  " + option.votes.toString(),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (option.meVoted) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        Text(
+            text = currentPoll.totalVotes.toString() + " votos" +
+                if (currentPoll.isClosed) " · Cerrada" else " · " + (currentPoll.expiresAt ?: ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (canEnd && !currentPoll.isClosed) {
+            TextButton(
+                enabled = !isBusy,
+                onClick = { runAction(onEnd) },
+            ) { Text("Cerrar encuesta") }
+        }
+        errorText?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+""",
+)
+
+print("Duper poll card and rich embed rendering applied.")
+
+
+# Render poll messages, allow authenticated voting, and fan out live count updates
+# through the event stream already consumed by the Android channel ViewModel.
+message_ui_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt"
+replace_once(
+    message_ui_file,
+    """import chat.stoat.api.routes.channel.react
+""",
+    """import chat.stoat.api.routes.channel.react
+import chat.stoat.api.routes.channel.castPollVote
+import chat.stoat.api.routes.channel.removePollVote
+import chat.stoat.api.routes.channel.endPoll
+""",
+)
+replace_once(
+    message_ui_file,
+    """                                when (embed.type) {
+                                    "Website", "Text" -> {""",
+    """                                when (embed.type) {
+                                    "poll" -> {
+                                        val poll = embed.poll
+                                        val channelId = message.channel
+                                        if (poll != null && channelId != null) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            PollCard(
+                                                poll = poll,
+                                                canEnd = poll.createdBy == StoatAPI.selfId,
+                                                onVote = { optionId ->
+                                                    castPollVote(channelId, poll.id, optionId)
+                                                },
+                                                onRemoveVote = { optionId ->
+                                                    removePollVote(channelId, poll.id, optionId)
+                                                },
+                                                onEnd = {
+                                                    endPoll(channelId, poll.id)
+                                                },
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                        }
+                                    }
+
+                                    "Website", "Text" -> {""",
+)
+replace_once(
+    message_ui_file,
+    """                                            embed.title == null &&
+                                                embed.description == null &&
+                                                embed.iconURL == null &&
+                                                embed.image == null &&
+                                                embed.special == null &&
+                                                embed.video == null""",
+    """                                            embed.title == null &&
+                                                embed.description == null &&
+                                                embed.iconURL == null &&
+                                                embed.image == null &&
+                                                embed.thumbnail == null &&
+                                                embed.author == null &&
+                                                embed.footer == null &&
+                                                embed.fields.isNullOrEmpty() &&
+                                                embed.poll == null &&
+                                                embed.special == null &&
+                                                embed.video == null""",
+)
+
+# The server sends a channel-scoped PollUpdate event with aggregate counts only.
+# Per-user vote selections are retained locally and never broadcast.
+receivable_file = "core/api/src/commonMain/kotlin/chat/stoat/api/realtime/frames/receivable/ReceivableFrames.kt"
+replace_once(
+    receivable_file,
+    "import chat.stoat.core.model.schemas.Message\n",
+    "import chat.stoat.core.model.schemas.Message\n"
+    "import chat.stoat.core.model.schemas.MessagePoll\n",
+)
+replace_once(
+    receivable_file,
+    """@Serializable
+data class MessageUpdateFrame(""",
+    """@Serializable
+data class PollUpdateFrame(
+    val type: String = "PollUpdate",
+    val channel: String,
+    val id: String,
+    val poll: MessagePoll,
+)
+
+@Serializable
+data class MessageUpdateFrame(""",
+)
+
+socket_file = "core/api/src/commonMain/kotlin/chat/stoat/api/realtime/RealtimeSocket.kt"
+replace_once(
+    socket_file,
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n",
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n"
+    "import chat.stoat.api.realtime.frames.receivable.PollUpdateFrame\n",
+)
+replace_once(
+    socket_file,
+    """            "MessageUpdate" -> {
+                val messageUpdateFrame =""",
+    """            "PollUpdate" -> {
+                val pollUpdateFrame =
+                    StoatJson.decodeFromString(PollUpdateFrame.serializer(), rawFrame)
+                StoatAPI.wsFrameChannel.emit(pollUpdateFrame)
+            }
+
+            "MessageUpdate" -> {
+                val messageUpdateFrame =""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n",
+    "import chat.stoat.api.realtime.frames.receivable.MessageUpdateFrame\n"
+    "import chat.stoat.api.realtime.frames.receivable.PollUpdateFrame\n",
+)
+replace_once(
+    view_model_file,
+    """                    is MessageUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach""",
+    """                    is PollUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach
+                        val currentMessage = items.find { item ->
+                            item is ChannelScreenItem.RegularMessage && item.message.id == it.id
+                        } as? ChannelScreenItem.RegularMessage ?: return@onEach
+                        val currentPoll = currentMessage.message.embeds.orEmpty()
+                            .firstNotNullOfOrNull { embed -> embed.poll?.takeIf { poll -> poll.id == it.poll.id } }
+                        val preservedVotes = currentPoll?.myVotes.orEmpty()
+                        val mergedPoll = it.poll.copy(
+                            myVotes = preservedVotes,
+                            options = it.poll.options.map { option ->
+                                option.copy(meVoted = option.id in preservedVotes)
+                            },
+                        )
+                        val updatedMessage = currentMessage.message.copy(
+                            embeds = currentMessage.message.embeds.orEmpty().map { embed ->
+                                if (embed.poll?.id == it.poll.id) embed.copy(poll = mergedPoll) else embed
+                            },
+                        )
+                        StoatAPI.messageCache[it.id] = updatedMessage
+                        updateItems(it.channel) { current ->
+                            current.map { item ->
+                                if (item is ChannelScreenItem.RegularMessage && item.message.id == it.id) {
+                                    ChannelScreenItem.RegularMessage(updatedMessage, item.mdAst)
+                                } else {
+                                    item
+                                }
+                            }
+                        }
+                    }
+
+                    is MessageUpdateFrame -> {
+                        if (it.channel != channel?.id) return@onEach""",
+)
+print("Duper poll realtime integration applied.")
+
+
+# Poll creation sheet in the message composer.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "import androidx.compose.material3.AlertDialog\n",
+    "import androidx.compose.material3.AlertDialog\n"
+    "import androidx.compose.material3.Checkbox\n"
+    "import androidx.compose.material3.OutlinedTextField\n",
+)
+replace_once(
+    field_file,
+    "    onSendMessage: () -> Unit,\n",
+    "    onSendMessage: () -> Unit,\n"
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n",
+)
+replace_once(
+    field_file,
+    "    var isVoiceRecordingCancelArmed by remember { mutableStateOf(false) }\n",
+    "    var isVoiceRecordingCancelArmed by remember { mutableStateOf(false) }\n"
+    "    var isPollDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var pollQuestion by remember { mutableStateOf(\"\") }\n"
+    "    val pollOptions = remember { mutableStateListOf(\"\", \"\") }\n"
+    "    var pollAllowMultiselect by remember { mutableStateOf(false) }\n"
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n",
+)
+replace_once(
+    field_file,
+    """    val messageFieldShape = RoundedCornerShape(28.dp)
+""",
+    """    if (isPollDialogOpen) {
+        val validPoll = pollQuestion.trim().length in 1..300 &&
+            pollOptions.size in 2..10 &&
+            pollOptions.all { it.trim().length in 1..55 }
+
+        AlertDialog(
+            onDismissRequest = { isPollDialogOpen = false },
+            title = { Text("Crear encuesta") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pollQuestion,
+                        onValueChange = { pollQuestion = it.take(300) },
+                        label = { Text("Pregunta") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                    )
+                    pollOptions.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = option,
+                                onValueChange = { value ->
+                                    pollOptions[index] = value.take(55)
+                                },
+                                label = { Text("Opción " + (index + 1)) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            if (pollOptions.size > 2) {
+                                TextButton(onClick = { pollOptions.removeAt(index) }) {
+                                    Text("Quitar")
+                                }
+                            }
+                        }
+                    }
+                    if (pollOptions.size < 10) {
+                        TextButton(onClick = { pollOptions.add("") }) {
+                            Text("Añadir opción")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = pollAllowMultiselect,
+                            onCheckedChange = { pollAllowMultiselect = it },
+                        )
+                        Text("Permitir varias respuestas")
+                    }
+                    Text("Duración", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        listOf(24, 72, 168).forEach { hours ->
+                            TextButton(onClick = { pollDurationHours = hours }) {
+                                Text(
+                                    when {
+                                        hours == 24 -> if (pollDurationHours == hours) "✓ 24 h" else "24 h"
+                                        hours == 72 -> if (pollDurationHours == hours) "✓ 3 días" else "3 días"
+                                        else -> if (pollDurationHours == hours) "✓ 1 semana" else "1 semana"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = validPoll && !disabled,
+                    onClick = {
+                        onCreatePoll(
+                            pollQuestion.trim(),
+                            pollOptions.map(String::trim),
+                            pollAllowMultiselect,
+                            pollDurationHours,
+                        )
+                        isPollDialogOpen = false
+                        pollQuestion = ""
+                        pollOptions.clear()
+                        pollOptions.addAll(listOf("", ""))
+                        pollAllowMultiselect = false
+                        pollDurationHours = 24
+                        focusManager.clearFocus()
+                    },
+                ) { Text("Publicar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isPollDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    val messageFieldShape = RoundedCornerShape(28.dp)
+""",
+)
+replace_once(
+    field_file,
+    """                    AnimatedVisibility(canAttach) {
+                        Icon(
+                            StoatIcons.Add.painter(),
+""",
+    """                    AnimatedVisibility(canAttach) {
+                        Icon(
+                            StoatIcons.Add.painter(),
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = !editMode && !disabled) {
+                        Text(
+                            text = "📊",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    isPollDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+# Send poll messages via the same authenticated channel API as regular messages.
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onSendMessage = {
+                                                            viewModel.sendPendingMessage()
+                                                        },
+""",
+    """                                                        onSendMessage = {
+                                                            viewModel.sendPendingMessage()
+                                                        },
+                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.routes.channel.editMessage\n",
+    "import chat.stoat.api.routes.channel.editMessage\n"
+    "import chat.stoat.api.routes.channel.createPoll\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+""",
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+
+    fun sendPoll(
+        question: String,
+        options: List<String>,
+        allowMultiselect: Boolean,
+        durationHours: Int,
+    ) {
+        if (isSending || editingMessage != null) return
+        val targetChannelId = channel?.id ?: return
+        isSending = true
+        viewModelScope.launch {
+            try {
+                val message = createPoll(
+                    channelId = targetChannelId,
+                    question = question,
+                    options = options,
+                    allowMultiselect = allowMultiselect,
+                    durationHours = durationHours,
+                )
+                if (channelId != targetChannelId) return@launch
+                val newItem = messagesToItems(listOf(message)).firstOrNull() ?: return@launch
+                updateItems(targetChannelId) { current ->
+                    listOf(newItem) + current.filterNot {
+                        it is ChannelScreenItem.RegularMessage && it.message.id == message.id
+                    }
+                }
+                hasUnseenNewMessages = false
+                canLoadNewer = false
+                message.id?.let { messageId ->
+                    runCatching { ackChannel(targetChannelId, messageId) }
+                }
+                scrollRequest = ChannelScrollRequest.Bottom(++requestSequence)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Failed to create poll", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+""",
+)
+
+print("Duper poll composer connected to channel sending.")
+
+
+replace_once(
+    channel_file,
+    "import kotlinx.serialization.Serializable\n",
+    "import kotlinx.serialization.Serializable\n"
+    "import kotlinx.serialization.SerialName\n",
+)
+
+
+# Custom embed builder in the message composer and authenticated channel send.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "import chat.stoat.core.model.schemas.Member\n",
+    "import chat.stoat.core.model.schemas.Member\n"
+    "import chat.stoat.core.model.schemas.Embed\n"
+    "import chat.stoat.core.model.schemas.EmbedAuthor\n"
+    "import chat.stoat.core.model.schemas.EmbedFooter\n"
+    "import chat.stoat.core.model.schemas.EmbedField\n"
+    "import chat.stoat.core.model.schemas.Image\n",
+)
+replace_once(
+    field_file,
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n",
+    "    onCreatePoll: (String, List<String>, Boolean, Int) -> Unit = { _, _, _, _ -> },\n"
+    "    onCreateEmbed: (Embed) -> Unit = {},\n",
+)
+replace_once(
+    field_file,
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n",
+    "    var pollDurationHours by remember { mutableStateOf(24) }\n"
+    "    var isEmbedDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var embedAuthor by remember { mutableStateOf(\"\") }\n"
+    "    var embedAuthorUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedTitle by remember { mutableStateOf(\"\") }\n"
+    "    var embedTitleUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedDescription by remember { mutableStateOf(\"\") }\n"
+    "    var embedColour by remember { mutableStateOf(\"#8B5CF6\") }\n"
+    "    var embedThumbnailUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedImageUrl by remember { mutableStateOf(\"\") }\n"
+    "    var embedFooter by remember { mutableStateOf(\"\") }\n"
+    "    var embedFieldName by remember { mutableStateOf(\"\") }\n"
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n",
+)
+replace_once(
+    field_file,
+    """    if (isPollDialogOpen) {
+""",
+    """    if (isEmbedDialogOpen) {
+        val colourValid = embedColour.matches(Regex("^#?[0-9a-fA-F]{6}$"))
+        val fieldValid = (embedFieldName.isBlank() && embedFieldValue.isBlank()) ||
+            (embedFieldName.trim().length in 1..256 && embedFieldValue.trim().length in 1..1024)
+        val embedValid = (embedTitle.isNotBlank() || embedDescription.isNotBlank() ||
+            embedImageUrl.isNotBlank() || embedThumbnailUrl.isNotBlank() ||
+            embedFieldName.isNotBlank()) && embedTitle.length <= 256 &&
+            embedDescription.length <= 4096 && embedAuthor.length <= 256 &&
+            embedFooter.length <= 2048 && colourValid && fieldValid &&
+            !disabled
+
+        AlertDialog(
+            onDismissRequest = { isEmbedDialogOpen = false },
+            title = { Text("Crear embed") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = embedAuthor,
+                        onValueChange = { embedAuthor = it.take(256) },
+                        label = { Text("Autor (opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedAuthorUrl,
+                        onValueChange = { embedAuthorUrl = it.take(2048) },
+                        label = { Text("Enlace del autor") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedTitle,
+                        onValueChange = { embedTitle = it.take(256) },
+                        label = { Text("Título") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedTitleUrl,
+                        onValueChange = { embedTitleUrl = it.take(2048) },
+                        label = { Text("Enlace del título") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedDescription,
+                        onValueChange = { embedDescription = it.take(4096) },
+                        label = { Text("Descripción (Markdown)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6,
+                    )
+                    OutlinedTextField(
+                        value = embedColour,
+                        onValueChange = { embedColour = it.take(7) },
+                        label = { Text("Color hexadecimal") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedThumbnailUrl,
+                        onValueChange = { embedThumbnailUrl = it.take(2048) },
+                        label = { Text("URL de miniatura") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedImageUrl,
+                        onValueChange = { embedImageUrl = it.take(2048) },
+                        label = { Text("URL de imagen grande") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedFieldName,
+                        onValueChange = { embedFieldName = it.take(256) },
+                        label = { Text("Campo (nombre, opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = embedFieldValue,
+                        onValueChange = { embedFieldValue = it.take(1024) },
+                        label = { Text("Campo (valor)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                    OutlinedTextField(
+                        value = embedFooter,
+                        onValueChange = { embedFooter = it.take(2048) },
+                        label = { Text("Pie de página") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = embedValid,
+                    onClick = {
+                        val embed = Embed(
+                            type = "Website",
+                            url = embedTitleUrl.trim().takeIf { it.isNotBlank() },
+                            title = embedTitle.trim().takeIf { it.isNotBlank() },
+                            description = embedDescription.takeIf { it.isNotBlank() },
+                            colour = embedColour.trim().takeIf { it.isNotBlank() },
+                            image = embedImageUrl.trim().takeIf { it.isNotBlank() }?.let { Image(url = it) },
+                            thumbnail = embedThumbnailUrl.trim().takeIf { it.isNotBlank() }?.let { Image(url = it) },
+                            author = embedAuthor.trim().takeIf { it.isNotBlank() }?.let {
+                                EmbedAuthor(
+                                    name = it,
+                                    url = embedAuthorUrl.trim().takeIf { value -> value.isNotBlank() },
+                                )
+                            },
+                            footer = embedFooter.trim().takeIf { it.isNotBlank() }?.let {
+                                EmbedFooter(text = it)
+                            },
+                            fields = if (embedFieldName.isNotBlank() && embedFieldValue.isNotBlank()) {
+                                listOf(EmbedField(embedFieldName.trim(), embedFieldValue.trim()))
+                            } else null,
+                        )
+                        onCreateEmbed(embed)
+                        isEmbedDialogOpen = false
+                        embedAuthor = ""
+                        embedAuthorUrl = ""
+                        embedTitle = ""
+                        embedTitleUrl = ""
+                        embedDescription = ""
+                        embedColour = "#8B5CF6"
+                        embedThumbnailUrl = ""
+                        embedImageUrl = ""
+                        embedFooter = ""
+                        embedFieldName = ""
+                        embedFieldValue = ""
+                        focusManager.clearFocus()
+                    },
+                ) { Text("Publicar embed") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isEmbedDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    if (isPollDialogOpen) {
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = !editMode && !disabled) {
+                        Text(
+                            text = "✦",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    isEmbedDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+""",
+    """                                                        onCreatePoll = { question, options, multiselect, duration ->
+                                                            viewModel.sendPoll(question, options, multiselect, duration)
+                                                        },
+                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.core.model.schemas.Message\n",
+    "import chat.stoat.core.model.schemas.Message\n"
+    "import chat.stoat.core.model.schemas.Embed\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+""",
+    """    fun sendPendingMessage() {
+        sendMessageInternal(contentOverride = null, attachmentsOverride = null)
+    }
+
+    fun sendEmbed(embed: Embed) {
+        if (isSending || editingMessage != null) return
+        val targetChannelId = channel?.id ?: return
+        isSending = true
+        viewModelScope.launch {
+            try {
+                val response = sendMessage(
+                    channelId = targetChannelId,
+                    content = "",
+                    attachments = emptyList(),
+                    embeds = listOf(embed),
+                )
+                val message = StoatJson.decodeFromString(Message.serializer(), response)
+                if (channelId != targetChannelId) return@launch
+                message.id?.let { StoatAPI.messageCache[it] = message }
+                val newItem = messagesToItems(listOf(message)).firstOrNull() ?: return@launch
+                updateItems(targetChannelId) { current ->
+                    listOf(newItem) + current.filterNot {
+                        it is ChannelScreenItem.RegularMessage && it.message.id == message.id
+                    }
+                }
+                hasUnseenNewMessages = false
+                canLoadNewer = false
+                message.id?.let { messageId ->
+                    runCatching { ackChannel(targetChannelId, messageId) }
+                }
+                scrollRequest = ChannelScrollRequest.Bottom(++requestSequence)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Failed to create embed", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+""",
+)
+
+print("Duper embed composer connected to channel sending.")
+
+
+# Display custom embed thumbnails, including links created in the Duper composer.
+replace_once(
+    embed_ui_file,
+    """        // Image
+        if (!handlesSpecialMedia) {
+""",
+    """        embed.thumbnail?.url
+            ?.takeIf { it.isNotBlank() && !it.endsWith(".svg", ignoreCase = true) }
+            ?.let { thumbnailUrl ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    RemoteImage(
+                        url = asJanuaryProxyUrl(thumbnailUrl),
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .then(
+                                if (embedLink != null) {
+                                    Modifier.clickable { onLinkClick(embedLink) }
+                                } else Modifier
+                            ),
+                        contentScale = ContentScale.Crop,
+                        description = null,
+                    )
+                }
+            }
+
+        // Image
+        if (!handlesSpecialMedia) {
+""",
+)
+
+
+# Moderation command picker and real server-side actions.
+field_file = "shared/src/commonMain/kotlin/chat/stoat/composables/chat/MessageField.kt"
+replace_once(
+    field_file,
+    "    onCreateEmbed: (Embed) -> Unit = {},\n",
+    "    onCreateEmbed: (Embed) -> Unit = {},\n"
+    "    onExecuteModerationCommand: (String, String, String, Int, Long) -> Unit = { _, _, _, _, _ -> },\n",
+)
+replace_once(
+    field_file,
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n",
+    "    var embedFieldValue by remember { mutableStateOf(\"\") }\n"
+    "    var moderationDialogOpen by remember { mutableStateOf(false) }\n"
+    "    var moderationCommand by remember { mutableStateOf(\"ban\") }\n"
+    "    var moderationTarget by remember { mutableStateOf(\"\") }\n"
+    "    var moderationReason by remember { mutableStateOf(\"\") }\n"
+    "    var moderationDurationHours by remember { mutableStateOf(\"24\") }\n"
+    "    var moderationDeleteSeconds by remember { mutableStateOf(\"0\") }\n",
+)
+replace_once(
+    field_file,
+    """    if (isEmbedDialogOpen) {
+""",
+    """    if (moderationDialogOpen) {
+        val duration = moderationDurationHours.toIntOrNull()
+        val deleteSeconds = moderationDeleteSeconds.toLongOrNull()
+        val validModeration = moderationTarget.isNotBlank() &&
+            (moderationCommand != "timeout" || (duration != null && duration in 1..168)) &&
+            (moderationCommand != "ban" || (deleteSeconds != null && deleteSeconds in 0L..604800L))
+
+        AlertDialog(
+            onDismissRequest = { moderationDialogOpen = false },
+            title = { Text("Comandos de moderación") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("ban", "unban", "kick", "timeout", "untimeout").forEach { command ->
+                        TextButton(
+                            onClick = {
+                                moderationCommand = command
+                                moderationReason = ""
+                                moderationDurationHours = "24"
+                                moderationDeleteSeconds = "0"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = (if (moderationCommand == command) "✓ " else "") + "/" + command,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = moderationTarget,
+                        onValueChange = { moderationTarget = it.take(128) },
+                        label = { Text("Usuario: ID o @usuario#0000") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    if (moderationCommand in listOf("ban", "kick", "timeout")) {
+                        OutlinedTextField(
+                            value = moderationReason,
+                            onValueChange = { moderationReason = it.take(500) },
+                            label = { Text("Motivo (opcional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3,
+                        )
+                    }
+                    if (moderationCommand == "timeout") {
+                        OutlinedTextField(
+                            value = moderationDurationHours,
+                            onValueChange = { moderationDurationHours = it.filter(Char::isDigit).take(3) },
+                            label = { Text("Duración en horas (1–168)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    if (moderationCommand == "ban") {
+                        OutlinedTextField(
+                            value = moderationDeleteSeconds,
+                            onValueChange = { moderationDeleteSeconds = it.filter(Char::isDigit).take(6) },
+                            label = { Text("Borrar mensajes en segundos (0–604800)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    Text(
+                        text = "La API comprobará tus permisos y la jerarquía de roles antes de ejecutar la acción.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = validModeration && !disabled,
+                    onClick = {
+                        onExecuteModerationCommand(
+                            moderationCommand,
+                            moderationTarget.trim(),
+                            moderationReason.trim(),
+                            duration ?: 24,
+                            deleteSeconds ?: 0L,
+                        )
+                        moderationDialogOpen = false
+                        moderationTarget = ""
+                        moderationReason = ""
+                    },
+                ) { Text("Ejecutar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { moderationDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
+    }
+
+    if (isEmbedDialogOpen) {
+""",
+)
+replace_once(
+    field_file,
+    """                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+    """                    AnimatedVisibility(visible = serverId != null && !editMode && !disabled) {
+                        Text(
+                            text = "/",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isRecordingVoiceMessage) {
+                                    focusManager.clearFocus()
+                                    moderationDialogOpen = true
+                                }
+                                .padding(4.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    val colourScheme = MaterialTheme.colorScheme
+                    val contentColour = LocalContentColor.current
+""",
+)
+
+screen_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreen.kt"
+replace_once(
+    screen_file,
+    """                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+""",
+    """                                                        onCreateEmbed = { embed ->
+                                                            viewModel.sendEmbed(embed)
+                                                        },
+                                                        onExecuteModerationCommand = { command, target, reason, hours, deleteSeconds ->
+                                                            viewModel.executeModerationCommand(command, target, reason, hours, deleteSeconds)
+                                                        },
+""",
+)
+
+view_model_file = "shared/src/commonMain/kotlin/chat/stoat/screens/chat/views/channel/ChannelScreenViewModel.kt"
+replace_once(
+    view_model_file,
+    "import chat.stoat.api.routes.channel.sendMessage\n",
+    "import chat.stoat.api.routes.channel.sendMessage\n"
+    "import chat.stoat.api.routes.server.banMember\n"
+    "import chat.stoat.api.routes.server.kickMember\n"
+    "import chat.stoat.api.routes.server.unbanMember\n"
+    "import chat.stoat.api.routes.server.setMemberTimeout\n",
+)
+replace_once(
+    view_model_file,
+    "import kotlin.time.Duration.Companion.seconds\n",
+    "import kotlin.time.Duration.Companion.seconds\n"
+    "import kotlin.time.Duration.Companion.hours\n",
+)
+replace_once(
+    view_model_file,
+    """    fun sendEmbed(embed: Embed) {
+""",
+    """    fun executeModerationCommand(
+        command: String,
+        targetInput: String,
+        reason: String,
+        durationHours: Int,
+        deleteMessageSeconds: Long,
+    ) {
+        if (isSending) return
+        val serverId = channel?.server ?: return
+        val preparedMention = MessageProcessor.processOutgoing(targetInput.trim(), serverId)
+        val mentionId = Regex("<@([A-Z0-9]{26})>").find(preparedMention)?.groupValues?.get(1)
+        val targetId = mentionId
+            ?: targetInput.trim().takeIf { it.matches(Regex("[A-Z0-9]{26}")) }
+            ?: return
+
+        isSending = true
+        viewModelScope.launch {
+            try {
+                when (command) {
+                    "ban" -> banMember(serverId, targetId, reason.takeIf { it.isNotBlank() }, deleteMessageSeconds)
+                    "unban" -> unbanMember(serverId, targetId)
+                    "kick" -> kickMember(serverId, targetId)
+                    "timeout" -> {
+                        val safeHours = durationHours.coerceIn(1, 168)
+                        val until = (Clock.System.now() + safeHours.hours).toString()
+                        setMemberTimeout(serverId, targetId, until)
+                    }
+                    "untimeout" -> setMemberTimeout(serverId, targetId, null)
+                    else -> return@launch
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("ChannelScreenViewModel").e("Moderation command failed: $command", e)
+            } finally {
+                isSending = false
+            }
+        }
+    }
+
+    fun sendEmbed(embed: Embed) {
+""",
+)
+print("Duper moderation commands connected to server API.")

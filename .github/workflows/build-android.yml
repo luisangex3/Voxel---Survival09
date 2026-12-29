@@ -2,8 +2,12 @@ name: Build Duper Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "duper/**"]
   workflow_dispatch:
+
+concurrency:
+  group: duper-android-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -35,6 +39,8 @@ jobs:
 
       - name: Apply Duper changes and Kotlin compatibility fix
         shell: bash
+        env:
+          DUPER_GIPHY_ANDROID_API_KEY: ${{ secrets.DUPER_GIPHY_ANDROID_API_KEY }}
         run: |
           set -euo pipefail
           cat .github/overlay/chunk-*.b64 > "$RUNNER_TEMP/duper-base.patch.xz.b64"
@@ -43,6 +49,21 @@ jobs:
           base64 --decode "$RUNNER_TEMP/duper-update.patch.xz.b64" | xz -dc > "$RUNNER_TEMP/duper-update.patch"
           cat "$RUNNER_TEMP/duper-base.patch" "$RUNNER_TEMP/duper-update.patch" > "$RUNNER_TEMP/duper.patch"
           patch -p2 --batch -d for-android < "$RUNNER_TEMP/duper.patch"
+          # Pin the published stable AGP 9.5.0 release; it supports the Gradle 9.6.1 wrapper.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("for-android/gradle/libs.versions.toml")
+          source = path.read_text(encoding="utf-8")
+          old = 'agp = "9.5.1"'
+          new = 'agp = "9.5.0"'
+          if source.count(new) == 1:
+              print("Android Gradle Plugin 9.5.0 is already configured.")
+          elif source.count(old) == 1:
+              path.write_text(source.replace(old, new, 1), encoding="utf-8")
+              print("Updated Android Gradle Plugin catalog version: 9.5.1 -> 9.5.0")
+          else:
+              raise SystemExit("Expected exactly one AGP 9.5.1 catalog entry; refusing an unsafe replacement.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           path = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/login/LoginScreen.kt")
@@ -59,6 +80,63 @@ jobs:
           PY
           python3 -m py_compile .github/overlay/apply-runtime-fixes.py
           python3 .github/overlay/apply-runtime-fixes.py
+          python3 -m py_compile .github/overlay/apply-composer-notifications.py
+          python3 .github/overlay/apply-composer-notifications.py
+          python3 -m py_compile .github/overlay/apply-community-discovery.py
+          python3 .github/overlay/apply-community-discovery.py
+          python3 -m py_compile .github/overlay/apply-duper-official-server-link.py
+          python3 .github/overlay/apply-duper-official-server-link.py
+          python3 -m py_compile .github/overlay/apply-invite-performance.py
+          python3 .github/overlay/apply-invite-performance.py
+          python3 -m py_compile .github/overlay/apply-extra-performance.py
+          python3 .github/overlay/apply-extra-performance.py
+          python3 -m py_compile .github/overlay/apply-network-performance.py
+          python3 .github/overlay/apply-network-performance.py
+          python3 -m py_compile .github/overlay/apply-connection-hardening.py
+          python3 .github/overlay/apply-connection-hardening.py
+          python3 -m py_compile .github/overlay/apply-chat-experience-fixes.py
+          python3 .github/overlay/apply-chat-experience-fixes.py
+          python3 -m py_compile .github/overlay/apply-duper-low-end-performance.py
+          python3 .github/overlay/apply-duper-low-end-performance.py
+          python3 -m py_compile .github/overlay/apply-duper-storage-logout.py
+          python3 .github/overlay/apply-duper-storage-logout.py
+          python3 -m py_compile .github/overlay/apply-duper-network-efficiency.py
+          python3 .github/overlay/apply-duper-network-efficiency.py
+          python3 -m py_compile .github/overlay/apply-duper-chat-polish.py
+          python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
+          python3 .github/overlay/apply-duper-administrator-permission.py
+          python3 .github/overlay/apply-duper-chat-polish.py
+          python3 -m py_compile .github/overlay/apply-external-gif-providers.py
+          python3 .github/overlay/apply-external-gif-providers.py
+          python3 -m py_compile .github/overlay/apply-giphy-policy.py
+          python3 .github/overlay/apply-giphy-policy.py
+          python3 -m py_compile .github/overlay/apply-duper-provider-gif-fixes.py
+          python3 .github/overlay/apply-duper-provider-gif-fixes.py
+          python3 -m py_compile .github/overlay/apply-duper-compile-invariants.py
+          python3 .github/overlay/apply-duper-compile-invariants.py
+          python3 -m py_compile .github/overlay/apply-duper-media-reliability.py
+          python3 .github/overlay/apply-duper-media-reliability.py
+          python3 -m py_compile .github/overlay/apply-duper-authenticated-images.py
+          python3 .github/overlay/apply-duper-authenticated-images.py
+          python3 -m py_compile .github/overlay/apply-duper-image-transport.py
+          python3 .github/overlay/apply-duper-image-transport.py
+          python3 -m py_compile .github/overlay/apply-duper-polls.py
+          python3 .github/overlay/apply-duper-polls.py
+          python3 -m py_compile .github/overlay/apply-duper-local-notes-action.py
+          python3 .github/overlay/apply-duper-local-notes-action.py
+          python3 -m py_compile .github/overlay/apply-duper-game-activity.py
+          python3 .github/overlay/apply-duper-game-activity.py
+          python3 -m py_compile .github/overlay/apply-duper-friend-game-stories.py
+          python3 .github/overlay/apply-duper-friend-game-stories.py
+          python3 -m py_compile .github/overlay/apply-duper-game-icons.py
+          python3 .github/overlay/apply-duper-game-icons.py
+          python3 -m py_compile .github/overlay/apply-duper-render-performance.py
+          python3 .github/overlay/apply-duper-render-performance.py
+          python3 -m py_compile .github/overlay/apply-duper-runtime-quality.py
+          python3 .github/overlay/apply-duper-runtime-quality.py
+          python3 -m py_compile .github/overlay/apply-duper-release-packaging.py
+          python3 .github/overlay/apply-duper-release-packaging.py
+          # Keep final Duper storage/network fixes after every feature overlay.
           if [ -f google-services.json ]; then
             install -D google-services.json for-android/app/google-services.json
             echo "Firebase Android configuration installed."
@@ -66,6 +144,190 @@ jobs:
             echo "::warning::google-services.json is absent; push notifications will be disabled."
           fi
           cp for-android/stoatbuild.properties.example for-android/stoatbuild.properties
+          # The debug Gradle variant overrides app_name from this property.
+          sed -i 's/^build.debug.app_name=.*/build.debug.app_name=Duper/' for-android/stoatbuild.properties
+          # The upstream example enables Sentry mapping uploads by default. CI has no Sentry auth token,
+          # so disable only this optional upload task; R8/resource shrinking and runtime Sentry stay enabled.
+          sed -i 's/^sentry.upload_mappings=.*/sentry.upload_mappings=false/' for-android/stoatbuild.properties
+          grep -qx 'sentry.upload_mappings=false' for-android/stoatbuild.properties
+          python3 .github/overlay/install-branding.py
+          python3 .github/overlay/install-ui-logo.py
+          python3 .github/overlay/install-duper-notification-icon.py
+          python3 -m py_compile .github/overlay/apply-duper-chat-quality.py
+          python3 .github/overlay/apply-duper-chat-quality.py
+          python3 -m py_compile .github/overlay/apply-duper-embed-linebreaks.py
+          python3 .github/overlay/apply-duper-embed-linebreaks.py
+          # Re-apply Administrator strings after every branding/translation overlay.
+          python3 -m py_compile .github/overlay/apply-duper-administrator-permission.py
+          python3 .github/overlay/apply-duper-administrator-permission.py
+          python3 -m py_compile .github/overlay/apply-duper-forums.py
+          python3 .github/overlay/apply-duper-forums.py
+          python3 -m py_compile .github/overlay/apply-duper-forum-post-management.py
+          python3 .github/overlay/apply-duper-forum-post-management.py
+          python3 -m py_compile .github/overlay/apply-duper-forum-discord-parity.py
+          python3 .github/overlay/apply-duper-forum-discord-parity.py
+          python3 -m py_compile .github/overlay/apply-duper-requested-fixes.py
+          python3 .github/overlay/apply-duper-requested-fixes.py
+          python3 -m py_compile .github/overlay/apply-duper-final-polish.py
+          python3 .github/overlay/apply-duper-final-polish.py
+          python3 -m py_compile .github/overlay/apply-duper-wallpaper.py
+          python3 .github/overlay/apply-duper-wallpaper.py
+          python3 -m py_compile .github/overlay/apply-duper-auth-email-verification.py
+          python3 .github/overlay/apply-duper-auth-email-verification.py
+          python3 -m py_compile .github/overlay/apply-duper-privacy-hardening.py
+          python3 .github/overlay/apply-duper-privacy-hardening.py
+          python3 .github/overlay/diagnose-duper-notes.py
+          python3 .github/overlay/diagnose-duper-news-card.py
+          # Compress the large transparent login background for Android without changing its Res.drawable.login_bg identifier.
+          python3 -m venv "$RUNNER_TEMP/duper-image-venv"
+          "$RUNNER_TEMP/duper-image-venv/bin/python" -m pip install --quiet --disable-pip-version-check Pillow
+          "$RUNNER_TEMP/duper-image-venv/bin/python" .github/overlay/optimize-duper-assets.py
+          echo "=== Generated Message.kt lines 1-140 ==="
+          nl -ba for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | sed -n '1,140p'
+          echo "=== Generated Message.kt imports and declarations ==="
+          grep -nE '^(package |import |@Composable|fun |class |data class )' for-android/shared/src/commonMain/kotlin/chat/stoat/composables/chat/Message.kt | head -n 100
+
+      - name: Prepare Firebase configuration for the optimized release package
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::No Firebase Android config was provided; FCM stays disabled."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import copy
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          match = re.search(r'^\s*applicationId\s*=\s*"([^"]+)"', gradle, re.MULTILINE)
+          if not match:
+              raise SystemExit("Could not read the Android applicationId.")
+          release_package = match.group(1)
+
+          config_path = Path("app/google-services.json")
+          config = json.loads(config_path.read_text(encoding="utf-8"))
+          clients = config.get("client", [])
+
+          def package_name(client):
+              return (
+                  client.get("client_info", {})
+                  .get("android_client_info", {})
+                  .get("package_name", "")
+              )
+
+          registered = [package_name(client) for client in clients]
+          firebase_release_client_registered = release_package in registered
+          if release_package in registered:
+              print("Firebase already contains the release package.")
+          else:
+              debug_package = release_package + ".debug"
+              template = next(
+                  (client for client in clients if package_name(client) == debug_package),
+                  None,
+              )
+              if template is None:
+                  raise SystemExit(
+                      "Firebase config has no client for " + release_package +
+                      " or " + debug_package + ". Registered package IDs: " +
+                      ", ".join(registered)
+                  )
+              release_client = copy.deepcopy(template)
+              release_client["client_info"]["android_client_info"]["package_name"] = release_package
+              clients.append(release_client)
+              config["client"] = clients
+              config_path.write_text(
+                  json.dumps(config, indent=2) + "\n",
+                  encoding="utf-8",
+              )
+              print(
+                  "::warning::Prepared the release build using the existing debug Firebase "
+                  "client settings. Register " + release_package +
+                  " as a separate Android app in Firebase Console and replace the CI "
+                  "google-services.json entry before relying on production FCM."
+              )
+          Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8').write(
+              'DUPER_FIREBASE_RELEASE_CLIENT_REGISTERED=' +
+              ('true' if firebase_release_client_registered else 'false') + '\n'
+          )
+          PY
+
+      - name: Configure Duper Google web client ID
+        env:
+          DUPER_GOOGLE_WEB_CLIENT_ID: ${{ vars.DUPER_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$DUPER_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "DUPER_GOOGLE_WEB_CLIENT_ID_PRESENT=true" >> "$GITHUB_ENV"
+            python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          from xml.sax.saxutils import escape
+
+          client_id = os.environ["DUPER_GOOGLE_WEB_CLIENT_ID"].strip()
+          if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", client_id):
+              raise SystemExit("DUPER_GOOGLE_WEB_CLIENT_ID is not a valid Google Web OAuth client ID.")
+          target = Path("for-android/app/src/main/res/values/duper_google_auth.xml")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(
+              '<resources>\n'
+              f'    <string name="duper_google_web_client_id">{escape(client_id)}</string>\n'
+              '</resources>\n',
+              encoding="utf-8",
+          )
+          print("Duper Google web client ID configured.")
+          PY
+          else
+            echo "DUPER_GOOGLE_WEB_CLIENT_ID_PRESENT=false" >> "$GITHUB_ENV"
+            echo "::warning::DUPER_GOOGLE_WEB_CLIENT_ID is not configured; Google Sign-In needs this client ID or a default_web_client_id from google-services.json."
+          fi
+
+      - name: Check production release identity and signing
+        env:
+          DUPER_RELEASE_KEYSTORE_BASE64: ${{ secrets.DUPER_RELEASE_KEYSTORE_BASE64 }}
+          DUPER_RELEASE_STORE_PASSWORD: ${{ secrets.DUPER_RELEASE_STORE_PASSWORD }}
+          DUPER_RELEASE_KEY_ALIAS: ${{ secrets.DUPER_RELEASE_KEY_ALIAS }}
+          DUPER_RELEASE_KEY_PASSWORD: ${{ secrets.DUPER_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          gradle = Path('for-android/app/build.gradle.kts').read_text(encoding='utf-8')
+          match = re.search(r'^\s*applicationId\s*=\s*"([^"]+)"', gradle, re.MULTILINE)
+          package_id = match.group(1) if match else ''
+          reasons = []
+          if not package_id or package_id == 'chat.revolt' or package_id.endswith('.debug'):
+              reasons.append('Duper still uses the inherited Stoat package ID; configure a Duper-owned applicationId first.')
+          if os.environ.get('DUPER_FIREBASE_RELEASE_CLIENT_REGISTERED') != 'true':
+              reasons.append('Firebase has no real Android app registration for the release package; a copied debug client is not sufficient.')
+          if not Path('for-android/app/google-services.json').is_file():
+              reasons.append('Production google-services.json is missing.')
+          if os.environ.get('DUPER_GOOGLE_WEB_CLIENT_ID_PRESENT') != 'true':
+              reasons.append('DUPER_GOOGLE_WEB_CLIENT_ID is not configured.')
+          required = ['DUPER_RELEASE_KEYSTORE_BASE64', 'DUPER_RELEASE_STORE_PASSWORD', 'DUPER_RELEASE_KEY_ALIAS', 'DUPER_RELEASE_KEY_PASSWORD']
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              reasons.append('Private release-signing secrets are missing: ' + ', '.join(missing))
+          ready = not reasons
+          with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as env_file:
+              env_file.write('DUPER_RELEASE_READY=' + ('true' if ready else 'false') + '\n')
+              env_file.write('DUPER_PACKAGE_ID=' + package_id + '\n')
+          if ready:
+              print('Production package, Firebase app, Google OAuth and private signing key are configured.')
+          else:
+              for reason in reasons:
+                  print('::warning::' + reason)
+              print('Production ARM APK and AAB artifacts will be skipped. The universal debug APK remains for internal testing only.')
+          PY
 
       - name: Check optional Firebase configuration
         working-directory: for-android
@@ -76,14 +338,365 @@ jobs:
             echo "::warning::FCM is not configured; push delivery will remain disabled."
           fi
 
+      - name: Set up Deno for Edge Function checks
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/api/index.ts
+          deno check supabase/functions/maintenance/index.ts
+          deno check supabase/deployments/api-v23/index.ts
+          deno check supabase/deployments/api-v24/index.ts
+
+      - name: Restore stable Duper debug signing key (optional)
+        env:
+          DUPER_DEBUG_KEYSTORE_BASE64: ${{ secrets.DUPER_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$DUPER_DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DUPER_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "Stable Duper debug signing key restored from repository secret."
+          elif [ -f .github/ci/duper-debug.keystore.b64 ]; then
+            base64 --decode .github/ci/duper-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "Stable Duper debug signing key restored from the repository CI key."
+          else
+            echo "::error::No stable Duper debug signing key is available; refusing to create an incompatible APK."
+            exit 1
+          fi
+
+      - name: Configure Gradle memory for Android packaging
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("gradle.properties")
+          properties = path.read_text(encoding="utf-8") if path.exists() else ""
+
+          def set_property(source: str, key: str, value: str) -> str:
+              lines = source.splitlines()
+              for index, line in enumerate(lines):
+                  if line.partition("=")[0].strip() == key:
+                      lines[index] = f"{key}={value}"
+                      break
+              else:
+                  lines.append(f"{key}={value}")
+              return "\n".join(lines) + "\n"
+
+          properties = set_property(
+              properties,
+              "org.gradle.jvmargs",
+              "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8",
+          )
+          properties = set_property(properties, "org.gradle.workers.max", "2")
+          properties = set_property(properties, "org.gradle.parallel", "false")
+          properties = set_property(properties, "kotlin.compiler.execution.strategy", "in-process")
+          path.write_text(properties, encoding="utf-8")
+          print("Gradle configured with a 4 GiB heap and bounded worker concurrency.")
+          PY
+
+      - name: Run chat rendering and scroll regression tests
+        working-directory: for-android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
       - name: Assemble debug APK
         working-directory: for-android
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: |
+          # Keep CI/debug on one universal APK; release builds keep both ARM ABI splits.
+          ./gradlew --no-daemon --stacktrace -Pduper.appBundle=true :app:assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Assemble optimized Android release
+        if: env.DUPER_RELEASE_READY == 'true'
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Keep the already-built debug APK while the app module is cleaned
+          # between split-APK and AAB builds.
+          debug_apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$debug_apk"
+          preserved_debug="$RUNNER_TEMP/duper-debug"
+          preserved_splits="$RUNNER_TEMP/duper-release-splits"
+          mkdir -p "$preserved_debug" "$preserved_splits"
+          cp "$debug_apk" "$preserved_debug/app-debug.apk"
+
+          # First build the two ABI-specific APKs with ABI splits enabled.
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          release_dir="app/build/outputs/apk/release"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected exactly two ARM ABI APKs, found %s\n' "${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          cp "${split_apks[@]}" "$preserved_splits/"
+
+          # Then clean app intermediates and build one AAB with ABI splits
+          # disabled. This prevents AGP from seeing multiple shrunk-resource
+          # files in the bundle task's shared intermediate directory.
+          ./gradlew --no-daemon :app:clean
+          ./gradlew --no-daemon --stacktrace -Pduper.appBundle=true :app:bundleRelease
+
+          # Restore the previously-built split APK outputs for signing and
+          # restore the debug APK expected by the CI artifact upload step.
+          mkdir -p "$release_dir" "app/build/outputs/apk/debug"
+          cp "$preserved_splits"/*.apk "$release_dir/"
+          cp "$preserved_debug/app-debug.apk" "app/build/outputs/apk/debug/app-debug.apk"
+
+      - name: Assemble optimized unsigned release for diagnostics
+        if: env.DUPER_RELEASE_READY != 'true'
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          release_dir="app/build/outputs/apk/release"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected two unsigned ARM release APKs, found %s\n' "${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          for apk in "${split_apks[@]}"; do
+            test -s "$apk"
+            unzip -tq "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 '^package:'
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 "application-label:'Duper'"
+            echo "Unsigned optimized diagnostic: $(basename "$apk") — $(stat -c%s "$apk") bytes"
+          done
+          sha256sum "${split_apks[@]}" > "$release_dir/SHA256SUMS-UNSIGNED-DIAGNOSTIC"
+
+      - name: Sign and verify ARM release APK splits
+        env:
+          DUPER_RELEASE_KEYSTORE_BASE64: ${{ secrets.DUPER_RELEASE_KEYSTORE_BASE64 }}
+          DUPER_RELEASE_STORE_PASSWORD: ${{ secrets.DUPER_RELEASE_STORE_PASSWORD }}
+          DUPER_RELEASE_KEY_ALIAS: ${{ secrets.DUPER_RELEASE_KEY_ALIAS }}
+          DUPER_RELEASE_KEY_PASSWORD: ${{ secrets.DUPER_RELEASE_KEY_PASSWORD }}
+        if: env.DUPER_RELEASE_READY == 'true'
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_keystore="$RUNNER_TEMP/duper-release.keystore"
+          printf '%s' "$DUPER_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$release_keystore"
+          chmod 600 "$release_keystore"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          release_dir="app/build/outputs/apk/release"
+          signed_dir="$release_dir/duper-signed"
+          mkdir -p "$signed_dir"
+          mapfile -d '' split_apks < <(find "$release_dir" -maxdepth 1 -type f -name '*.apk' -print0 | sort -z)
+          if [ "${#split_apks[@]}" -ne 2 ]; then
+            printf 'Expected exactly two ARM ABI APKs, found %s\n' "${#split_apks[@]}"
+            find "$release_dir" -maxdepth 2 -type f -print
+            exit 1
+          fi
+          found_arm64=false
+          found_armv7=false
+          for source_apk in "${split_apks[@]}"; do
+            base="$(basename "$source_apk" | sed 's/-unsigned//')"
+            case "$base" in
+              *arm64-v8a*) found_arm64=true ;;
+              *armeabi-v7a*) found_armv7=true ;;
+              *) echo "::error::Unexpected ABI split: $base"; exit 1 ;;
+            esac
+            aligned="$RUNNER_TEMP/$base.aligned.apk"
+            signed="$signed_dir/$base"
+            "$build_tools/zipalign" -f -p 4 "$source_apk" "$aligned"
+            "$build_tools/apksigner" sign \
+              --ks "$RUNNER_TEMP/duper-release.keystore" \
+              --ks-pass env:DUPER_RELEASE_STORE_PASSWORD \
+              --key-pass env:DUPER_RELEASE_KEY_PASSWORD \
+              --ks-key-alias "$DUPER_RELEASE_KEY_ALIAS" \
+              --out "$signed" "$aligned"
+            "$build_tools/apksigner" verify --verbose "$signed"
+            "$build_tools/zipalign" -c -v 4 "$signed"
+            "$build_tools/aapt" dump badging "$signed" | grep -F -m1 "package: name='$DUPER_PACKAGE_ID'"
+            "$build_tools/aapt" dump badging "$signed" | grep -m1 "application-label:'Duper'"
+            echo "Verified $signed: $(stat -c%s "$signed") bytes"
+          done
+          test "$found_arm64" = true
+          test "$found_armv7" = true
+          sha256sum "$signed_dir"/*.apk > "$signed_dir/SHA256SUMS"
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          signed_aab="app/build/outputs/bundle/release/app-release-signed.aab"
+          jarsigner -keystore "$release_keystore" \
+            -storepass "$DUPER_RELEASE_STORE_PASSWORD" \
+            -keypass "$DUPER_RELEASE_KEY_PASSWORD" \
+            -signedjar "$signed_aab" "$aab" "$DUPER_RELEASE_KEY_ALIAS"
+          jarsigner -verify -verbose -certs "$signed_aab"
+          echo "Signed production AAB: $(stat -c%s "$signed_aab") bytes"
+
+      - name: Verify optimized Play Store App Bundle
+        if: env.DUPER_RELEASE_READY == 'true'
+        working-directory: for-android
+        run: |
+          set -euo pipefail
+          aab="app/build/outputs/bundle/release/app-release-signed.aab"
+          test -s "$aab"
+          unzip -tq "$aab"
+          echo "Verified signed production AAB: $(stat -c%s "$aab") bytes"
+
+      - name: Print production signing SHA-1 for Google OAuth
+        if: always() && env.DUPER_RELEASE_READY == 'true'
+        env:
+          DUPER_RELEASE_STORE_PASSWORD: ${{ secrets.DUPER_RELEASE_STORE_PASSWORD }}
+          DUPER_RELEASE_KEY_ALIAS: ${{ secrets.DUPER_RELEASE_KEY_ALIAS }}
+        run: |
+          keytool -list -v -alias "$DUPER_RELEASE_KEY_ALIAS" -keystore "$RUNNER_TEMP/duper-release.keystore" -storepass "$DUPER_RELEASE_STORE_PASSWORD" | grep -E 'SHA1:|SHA-1:'
+
+      - name: Verify APK archive and Android package metadata
+        working-directory: for-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -m1 '^package:'
+          app_id="$( "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1 )"
+          test -n "$app_id"
+          echo "DUPER_APP_ID=$app_id" >> "$GITHUB_ENV"
+
+      - name: Check Android emulator hardware acceleration
+        id: emulator-kvm
+        shell: bash
+        run: |
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "KVM is available; the Android cold-start smoke test will run."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No usable /dev/kvm; skipping the emulator smoke test on this runner. Compile and instrumentation source checks still run."
+          fi
+
+      - name: Smoke test Duper startup on Android emulator
+        if: steps.emulator-kvm.outputs.available == 'true'
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: ${{ steps.emulator-kvm.outputs.available == 'true' && '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none' || '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-accel' }}
+          script: |
+            set -euo pipefail
+            apk="for-android/app/build/outputs/apk/debug/app-debug.apk"
+
+            wait_for_android_services() {
+              for _ in $(seq 1 150); do
+                booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+                package_service="$(adb shell service check package 2>/dev/null | tr -d '\r' || true)"
+                activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
+                if [ "$booted" = "1" ] && [[ "$package_service" == *"found"* ]] && [[ "$activity_service" == *"found"* ]]; then
+                  return 0
+                fi
+                sleep 2
+              done
+              return 1
+            }
+
+            adb wait-for-device
+            if ! wait_for_android_services; then
+              adb logcat -d -t 1200 | tail -n 160 || true
+              echo "::error::Android emulator did not keep package/activity services available."
+              exit 1
+            fi
+
+            installed=false
+            for attempt in 1 2; do
+              if adb install -r "$apk"; then
+                installed=true
+                break
+              fi
+              echo "APK installation failed on attempt $attempt; checking emulator health."
+              if [ "$attempt" -eq 1 ]; then
+                adb reboot || true
+                adb wait-for-device
+                wait_for_android_services
+              fi
+            done
+            if [ "$installed" != "true" ]; then
+              adb logcat -d -t 2500 | tail -n 220 || true
+              echo "::error::APK could not be installed after emulator recovery."
+              exit 1
+            fi
+
+            echo "Running the Android historical chat-scroll regression test."
+            if ! (
+              cd for-android
+              ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+                -Pandroid.testInstrumentationRunnerArguments.class=chat.stoat.screens.chat.views.channel.ChannelHistoryScrollTest
+            ); then
+              adb logcat -d -t 3000 | tail -n 220 || true
+              echo "::error::Android chat-history scroll instrumentation test failed."
+              exit 1
+            fi
+
+            adb shell am force-stop "$DUPER_APP_ID"
+            adb shell monkey -p "$DUPER_APP_ID" 1
+            running=false
+            for _ in $(seq 1 24); do
+              if adb shell pidof "$DUPER_APP_ID" >/dev/null 2>&1; then
+                running=true
+                break
+              fi
+              sleep 1
+            done
+            if [ "$running" != "true" ]; then
+              adb logcat -d -t 4000 | grep -A 35 -B 8 "FATAL EXCEPTION" || true
+              echo "::error::Duper did not stay alive after a cold launch."
+              exit 1
+            fi
+
+      - name: Name the debug-only APK for internal testing
+        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
+        working-directory: for-android
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk
 
       - name: Upload APK artifact
+        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Duper-debug-APK
-          path: for-android/app/build/outputs/apk/debug/app-debug.apk
+          name: Duper-Debug-Universal-For-CI
+          path: for-android/app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload unsigned release diagnostic APKs
+        if: ${{ always() && env.DUPER_RELEASE_READY != 'true' && hashFiles('for-android/app/build/outputs/apk/release/*.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-Release-UNSIGNED-Diagnostic
+          path: |
+            for-android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload ARM-optimized release APKs
+        if: env.DUPER_RELEASE_READY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-Release
+          path: |
+            for-android/app/build/outputs/apk/release/duper-signed/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Play Store App Bundle
+        if: env.DUPER_RELEASE_READY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Android-AAB
+          path: for-android/app/build/outputs/bundle/release/app-release-signed.aab
           if-no-files-found: error
           retention-days: 30
