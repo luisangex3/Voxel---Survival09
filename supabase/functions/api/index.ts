@@ -413,6 +413,29 @@ function memberObject(m: any) {
   }
 }
 
+async function publishChannelCreateToUsers(channel: any, userIds: string[]) {
+  const recipientsList = [...new Set(userIds.map(String))]
+  const channelData = channelObject(channel, recipientsList)
+  const eventRows = recipientsList.map((userId) => ({
+    event_type: 'ChannelCreate',
+    user_id: userId,
+    payload: channelData,
+  }))
+  for (let start = 0; start < eventRows.length; start += 100) {
+    const { error } = await db.from('st_events').insert(eventRows.slice(start, start + 100))
+    if (error) console.error('Direct/group channel create realtime event insert failed', channel.id, error)
+  }
+}
+
+async function publishChannelDeleteToUser(channelId: string, userId: string) {
+  const { error } = await db.from('st_events').insert({
+    event_type: 'ChannelDelete',
+    user_id: userId,
+    payload: { id: channelId },
+  })
+  if (error) console.error('Direct/group channel delete realtime event insert failed', channelId, userId, error)
+}
+
 async function publishChannelUpdate(channel: any, clear: string[] = []) {
   const channelId = String(channel.id)
   const { error } = await db.from('st_events').insert({
@@ -2495,7 +2518,13 @@ Deno.serve(async (req: Request) => {
       const id = ulid()
       const { data: created, error } = await db.from('st_channels').insert({ id, channel_type: 'DirectMessage', user_id: targetId, owner_id: me.id, active: true }).select('*').single()
       if (error) return err('InternalError', 500)
-      await db.from('st_channel_recipients').insert([{ channel_id: id, user_id: me.id }, { channel_id: id, user_id: targetId }])
+      const { error: recipientError } = await db.from('st_channel_recipients')
+        .insert([{ channel_id: id, user_id: me.id }, { channel_id: id, user_id: targetId }])
+      if (recipientError) {
+        await db.from('st_channels').delete().eq('id', id)
+        return err('InternalError', 500)
+      }
+      await publishChannelCreateToUsers(created, [me.id, targetId])
       return json(channelObject(created, [me.id, targetId]))
     }
 
@@ -2939,6 +2968,7 @@ Deno.serve(async (req: Request) => {
         console.error('Group recipient creation failed', recipientError)
         return err('InternalError', 500)
       }
+      await publishChannelCreateToUsers(c, ids)
       return json(channelObject(c, ids))
     }
     if (p[0] === 'channels' && p[1] && p[2] === 'recipients' && p[3]) {
@@ -2954,7 +2984,14 @@ Deno.serve(async (req: Request) => {
         }
         const { error } = await db.from('st_channel_recipients')
           .upsert({ channel_id: channelId, user_id: p[3] }, { onConflict: 'channel_id,user_id' })
-        return error ? err('InternalError', 500) : empty()
+        if (error) return err('InternalError', 500)
+        const updatedRecipients = [...new Set([...currentRecipients, p[3]])]
+        const { data: updatedChannel, error: channelError } = await db.from('st_channels')
+          .update({ active: true }).eq('id', channelId).select('*').single()
+        if (channelError || !updatedChannel) return err('InternalError', 500)
+        await publishChannelCreateToUsers(updatedChannel, [p[3]])
+        await publishChannelUpdate(updatedChannel)
+        return empty()
       }
       if (req.method === 'DELETE') {
         if (p[3] !== me.id && c.owner_id !== me.id) return err('MissingPermission', 403)
@@ -2964,10 +3001,17 @@ Deno.serve(async (req: Request) => {
 
         const remaining = await recipients(channelId)
         if (remaining.length === 0) {
-          await db.from('st_channels').update({ active: false }).eq('id', channelId)
-        } else if (p[3] === c.owner_id) {
-          await db.from('st_channels')
-            .update({ owner_id: remaining[0], active: true }).eq('id', channelId)
+          const { error: inactiveError } = await db.from('st_channels')
+            .update({ active: false }).eq('id', channelId)
+          if (inactiveError) return err('InternalError', 500)
+          await publishChannelDeleteToUser(channelId, p[3])
+        } else {
+          const ownerId = p[3] === c.owner_id ? remaining[0] : c.owner_id
+          const { data: updatedChannel, error: channelError } = await db.from('st_channels')
+            .update({ owner_id: ownerId, active: true }).eq('id', channelId).select('*').single()
+          if (channelError || !updatedChannel) return err('InternalError', 500)
+          await publishChannelDeleteToUser(channelId, p[3])
+          await publishChannelUpdate(updatedChannel)
         }
         return empty()
       }
@@ -3924,12 +3968,17 @@ Deno.serve(async (req: Request) => {
         if (c.channel_type === 'Group') {
           const remaining = await recipients(p[1])
           if (remaining.length === 0) {
-            await db.from('st_channels').update({ active: false }).eq('id', p[1])
-          } else if (c.owner_id === me.id) {
-            await db.from('st_channels')
-              .update({ owner_id: remaining[0], active: true }).eq('id', p[1])
+            const { error: inactiveError } = await db.from('st_channels')
+              .update({ active: false }).eq('id', p[1])
+            if (inactiveError) return err('InternalError', 500)
+            await publishChannelDeleteToUser(p[1], me.id)
           } else {
-            await db.from('st_channels').update({ active: true }).eq('id', p[1])
+            const ownerId = c.owner_id === me.id ? remaining[0] : c.owner_id
+            const { data: updatedChannel, error: channelError } = await db.from('st_channels')
+              .update({ owner_id: ownerId, active: true }).eq('id', p[1]).select('*').single()
+            if (channelError || !updatedChannel) return err('InternalError', 500)
+            await publishChannelDeleteToUser(p[1], me.id)
+            await publishChannelUpdate(updatedChannel)
           }
         } else {
           await db.from('st_channels').update({ active: false }).eq('id', p[1])
