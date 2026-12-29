@@ -1,6 +1,6 @@
 # Duper Android release setup
 
-The repository currently builds a **debug-only CI APK** by default. It must not be uploaded as the public MediaFire version.
+CI always builds a **debug-only APK for internal testing**. Until production settings are supplied, it also builds an **unsigned optimized ARM release diagnostic**. Neither artifact is a public release or suitable for MediaFire.
 
 The workflow publishes ARM APKs and a signed Play Store AAB only when all of the following are configured:
 
