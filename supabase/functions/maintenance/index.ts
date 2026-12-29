@@ -36,6 +36,7 @@ Deno.serve(async (req) => {
     const cutoff = new Date(Date.now() - retentionMs).toISOString()
     let deletedMessages = 0
     let deletedFiles = 0
+    let deletedMediaFiles = 0
     let deletedEvents = 0
 
     try {
@@ -92,6 +93,35 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Clean replaced or abandoned profile/server media after 14 days, but
+      // only when no user, member, server, channel, role or emoji references it.
+      for (;;) {
+        const { data: files, error: filesError } = await supabase.rpc(
+          'get_duper_orphaned_media_files',
+          { p_before: cutoff },
+        ).range(0, 499)
+
+        if (filesError) throw filesError
+        if (!files?.length) break
+
+        for (let start = 0; start < files.length; start += 100) {
+          const batch = files.slice(start, start + 100)
+          const ids = batch.map((file: { id: string }) => file.id)
+          const paths = batch.map((file: { object_path: string }) => file.object_path)
+
+          const { error: storageError } = await supabase.storage.from(bucket).remove(paths)
+          if (storageError) throw storageError
+
+          const { error: metadataError } = await supabase
+            .from('st_files')
+            .delete()
+            .in('id', ids)
+
+          if (metadataError) throw metadataError
+          deletedMediaFiles += ids.length
+        }
+      }
+
       // Events are a temporary realtime delivery queue, not conversation history.
       const { count: eventCount, error: eventError } = await supabase
         .from('st_events')
@@ -113,14 +143,15 @@ Deno.serve(async (req) => {
         newest_per_channel_preserved: 100,
         deleted_messages: deletedMessages,
         deleted_attachment_files: deletedFiles,
+        deleted_unreferenced_media_files: deletedMediaFiles,
         deleted_realtime_events: deletedEvents,
-        preserved_file_tags: ['avatars', 'icons', 'banners', 'backgrounds', 'emojis'],
+        media_cleanup_scope: ['avatars', 'icons', 'banners', 'backgrounds', 'emojis'],
       }
 
       const { error: finishError } = await supabase.rpc('finish_duper_maintenance', {
         p_success: true,
         p_deleted_messages: deletedMessages,
-        p_deleted_files: deletedFiles,
+        p_deleted_files: deletedFiles + deletedMediaFiles,
         p_result: result,
       })
       if (finishError) throw finishError
