@@ -622,19 +622,19 @@ jobs:
               exit 1
             fi
 
-      - name: Name the distributable APK
+      - name: Name the debug-only APK for internal testing
         if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
         working-directory: for-android
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk
 
       - name: Upload APK artifact
-        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/Duper.apk') != '' }}
+        if: ${{ always() && hashFiles('for-android/app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Duper-Debug-Universal-For-CI
-          path: for-android/app/build/outputs/apk/debug/Duper.apk
+          path: for-android/app/build/outputs/apk/debug/Duper-DEBUG-ONLY.apk
           if-no-files-found: error
           retention-days: 7
 
