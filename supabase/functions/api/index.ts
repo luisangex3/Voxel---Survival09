@@ -3209,7 +3209,28 @@ Deno.serve(async (req: Request) => {
         if (embeds.length && (access.permissions & (1n << 26n)) === 0n) return err('MissingPermission', 403)
         const nonce = String(b.nonce ?? '')
         if (nonce.length > 128) return err('InvalidNonce', 400)
-        const att = (b.attachments ?? []).map((id: string) => ({ _id: id, tag: 'attachments' }))
+        if (b.attachments != null && !Array.isArray(b.attachments)) return err('InvalidAttachments', 400)
+        const requestedAttachments = Array.isArray(b.attachments) ? b.attachments as unknown[] : []
+        if (requestedAttachments.some((id) =>
+          typeof id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(id)
+        )) return err('InvalidAttachments', 400)
+        const attachmentIds = [...new Set(requestedAttachments as string[])]
+        if (attachmentIds.length > 10) return err('TooManyAttachments', 400)
+        if (attachmentIds.length) {
+          if ((access.permissions & (1n << 27n)) === 0n) return err('MissingPermission', 403)
+          const { data: ownedFiles, error: ownershipError } = await db.from('st_files')
+            .select('id')
+            .in('id', attachmentIds)
+            .eq('tag', 'attachments')
+            .eq('owner_id', me.id)
+          if (ownershipError) {
+            console.error('Message attachment ownership check failed', ownershipError)
+            return err('InternalError', 500)
+          }
+          const ownedIds = new Set((ownedFiles ?? []).map((file: any) => String(file.id)))
+          if (attachmentIds.some((id) => !ownedIds.has(id))) return err('InvalidAttachments', 400)
+        }
+        const att = attachmentIds.map((id: string) => ({ _id: id, tag: 'attachments' }))
         const row = {
           id: ulid(), channel_id: p[1], author_id: me.id, content: content || null, nonce: nonce || null,
           replies: (b.replies ?? []).map((r: any) => r.id), attachments: att, embeds,
