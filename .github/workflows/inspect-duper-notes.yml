@@ -5,6 +5,12 @@ on:
     branches: ["duper/**"]
     paths:
       - ".github/workflows/inspect-duper-notes.yml"
+      - ".github/overlay/apply-duper-local-notes-action.py"
+      - ".github/overlay/assets/DuperLocalNotesDialog.kt"
+      - ".github/overlay/apply-duper-requested-fixes.py"
+      - ".github/overlay/diagnose-duper-notes.py"
+      - ".github/overlay/chunk-*.b64"
+      - ".github/overlay/duper-update-*.b64"
   workflow_dispatch:
 
 permissions:
