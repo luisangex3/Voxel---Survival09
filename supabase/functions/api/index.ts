@@ -1541,7 +1541,12 @@ function socket(req: Request) {
       if (frame.type === 'BeginTyping' || frame.type === 'EndTyping') {
         if (!userId) return
         const channelId = String(frame.channel ?? '')
-        if (!await canReadChannel(userId, channelId)) return
+        const access = await getChannelAccess(userId, channelId)
+        if (!access || (access.permissions & (1n << 20n)) === 0n) return
+        // Beginning to type is a message action, so enforce SendMessages.
+        // EndTyping remains allowed to clear an indicator after permissions
+        // are revoked while a socket is already connected.
+        if (frame.type === 'BeginTyping' && (access.permissions & (1n << 22n)) === 0n) return
         const outgoing = {
           type: frame.type === 'BeginTyping' ? 'ChannelStartTyping' : 'ChannelStopTyping',
           id: channelId, user: userId,
