@@ -369,6 +369,7 @@ data class GameApplication(
 )
 
 interface GameActivityController {
+    val isSupported: Boolean
     val isSharing: StateFlow<Boolean>
     val hasUsageAccess: StateFlow<Boolean>
     val selectedPackages: StateFlow<Set<String>>
@@ -421,6 +422,7 @@ class AndroidGameActivityController(
         refresh()
     }
 
+    override val isSupported: Boolean = true
     override val isSharing: StateFlow<Boolean> = sharingState
     override val hasUsageAccess: StateFlow<Boolean> = usageAccessState
     override val selectedPackages: StateFlow<Set<String>> = selectedState
@@ -911,7 +913,7 @@ internal fun GameActivityProfileSection(userId: String) {
         }
     }
 
-    if (isSelf) {
+    if (isSelf && controller.isSupported) {
         Card(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(14.dp),
@@ -965,6 +967,17 @@ internal fun GameActivityProfileSection(userId: String) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+
+    if (isSelf && !controller.isSupported) {
+        Card(Modifier.fillMaxWidth()) {
+            Text(
+                "La actividad de juego se comparte desde Duper para Android. En Windows puedes ver la actividad que compartan tus amigos.",
+                modifier = Modifier.padding(14.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 
