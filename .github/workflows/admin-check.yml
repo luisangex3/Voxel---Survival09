@@ -1,0 +1,63 @@
+name: Build Duper Admin Console
+
+on:
+  push:
+    branches: [duper/admin-console]
+    paths:
+      - 'admin/**'
+      - 'supabase/functions/admin/**'
+      - 'supabase/admin/**'
+      - '.github/workflows/admin-check.yml'
+  pull_request:
+    paths:
+      - 'admin/**'
+      - 'supabase/functions/admin/**'
+      - 'supabase/admin/**'
+      - '.github/workflows/admin-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duper-admin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-web:
+    name: Typecheck and build web console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build production bundle
+        run: npm run build
+      - name: Upload static website
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duper-Admin-Web
+          path: admin/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  check-edge-function:
+    name: Typecheck admin Edge Function
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck trusted admin function
+        run: deno check supabase/functions/admin/index.ts
