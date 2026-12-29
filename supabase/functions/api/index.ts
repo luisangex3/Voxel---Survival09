@@ -2979,7 +2979,8 @@ Deno.serve(async (req: Request) => {
         const { data: target } = await db.from('st_users').select('id').eq('id', p[3]).maybeSingle()
         if (!target) return err('NotFound', 404)
         const currentRecipients = await recipients(channelId)
-        if (!currentRecipients.includes(p[3]) && currentRecipients.length >= 50) {
+        if (currentRecipients.includes(p[3])) return empty()
+        if (currentRecipients.length >= 50) {
           return err('GroupFull', 400)
         }
         const { error } = await db.from('st_channel_recipients')
@@ -2990,7 +2991,7 @@ Deno.serve(async (req: Request) => {
           .update({ active: true }).eq('id', channelId).select('*').single()
         if (channelError || !updatedChannel) return err('InternalError', 500)
         await publishChannelCreateToUsers(updatedChannel, [p[3]])
-        await publishChannelUpdate(updatedChannel)
+        await publishChannelUpdate({ ...updatedChannel, recipients: updatedRecipients })
         return empty()
       }
       if (req.method === 'DELETE') {
@@ -3011,7 +3012,7 @@ Deno.serve(async (req: Request) => {
             .update({ owner_id: ownerId, active: true }).eq('id', channelId).select('*').single()
           if (channelError || !updatedChannel) return err('InternalError', 500)
           await publishChannelDeleteToUser(channelId, p[3])
-          await publishChannelUpdate(updatedChannel)
+          await publishChannelUpdate({ ...updatedChannel, recipients: remaining })
         }
         return empty()
       }
@@ -3978,7 +3979,7 @@ Deno.serve(async (req: Request) => {
               .update({ owner_id: ownerId, active: true }).eq('id', p[1]).select('*').single()
             if (channelError || !updatedChannel) return err('InternalError', 500)
             await publishChannelDeleteToUser(p[1], me.id)
-            await publishChannelUpdate(updatedChannel)
+            await publishChannelUpdate({ ...updatedChannel, recipients: remaining })
           }
         } else {
           await db.from('st_channels').update({ active: false }).eq('id', p[1])
