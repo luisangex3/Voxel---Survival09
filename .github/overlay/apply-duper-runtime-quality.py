@@ -261,6 +261,7 @@ if "class DesktopGameActivityController" not in desktop_source:
     desktop_source = read(desktop_services) + """
 
 class DesktopGameActivityController : GameActivityController {
+    override val isSupported: Boolean = false
     private val sharing = MutableStateFlow(false)
     private val usageAccess = MutableStateFlow(false)
     private val selected = MutableStateFlow<Set<String>>(emptySet())
