@@ -24,7 +24,7 @@ Aplicación web independiente del cliente Android. No ofrece registro, invitacio
    supabase functions deploy admin
    ```
 
-5. Configura el secreto `DUPER_ADMIN_ALLOWED_ORIGIN` con el origen exacto del sitio ya publicado, por ejemplo `https://admin.tu-dominio.com` (sin barra final). La función valida ese origen y CORS. Conserva `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en los secretos del runtime de Edge Functions. **Nunca** copies el service-role/secret key a Vite, al HTML, al repositorio ni al navegador.
+5. Configura el secreto `DUPER_ADMIN_ALLOWED_ORIGIN` con el origen exacto del sitio ya publicado, por ejemplo `https://admin.tu-dominio.com` (sin barra final). La función comprueba ese origen en CORS. Conserva `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en los secretos del runtime de Edge Functions. **Nunca** copies el service-role/secret key a Vite, al HTML, al repositorio ni al navegador.
 6. Para mostrar el disco asignado, usado y disponible del proyecto, crea un token fine-grained de Supabase Management API de solo lectura con los permisos `infra_disk_config_read` y `logs_read` y configúralo como secreto `SUPABASE_MANAGEMENT_API_TOKEN` de la Edge Function. El panel lo consulta desde el servidor; nunca lo envíes al navegador. Si no se configura, el panel seguirá mostrando las métricas SQL locales e indicará que la medición de plataforma no está conectada.
 7. Comprueba que el SMTP/plantilla de recuperación de Auth están configurados si deseas enviar correos de restablecimiento de contraseña.
 
