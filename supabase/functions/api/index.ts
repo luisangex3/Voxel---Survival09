@@ -654,6 +654,63 @@ function serverRolePermissionBits(server: any, member: any): bigint {
   return permissions
 }
 
+function highestAssignedRoleRank(server: any, member: any): number {
+  const ranks = (member?.roles ?? [])
+    .map((roleId: unknown) => Number(server.roles?.[String(roleId)]?.rank))
+    .filter((rank: number) => Number.isFinite(rank))
+  return ranks.length ? Math.min(...ranks) : Number.MAX_VALUE
+}
+
+function canManageRoleByHierarchy(
+  server: any,
+  actorId: string,
+  actorMember: any,
+  roleId: string,
+): boolean {
+  if (server.owner_id === actorId) return true
+  if (!actorMember) return false
+  const role = server.roles?.[roleId]
+  if (!role) return false
+  const targetRank = Number(role.rank ?? Number.MAX_VALUE)
+  return targetRank > highestAssignedRoleRank(server, actorMember)
+}
+
+function canManageMemberByHierarchy(
+  server: any,
+  actorId: string,
+  actorMember: any,
+  targetId: string,
+  targetMember: any,
+): boolean {
+  if (server.owner_id === actorId) return true
+  if (targetId === server.owner_id) return false
+  // The Android UI lets a member adjust their own lower-ranked roles, but
+  // the role-change diff is still restricted below to roles they can manage.
+  if (targetId === actorId) return !!actorMember
+  if (!actorMember || !targetMember) return false
+  return highestAssignedRoleRank(server, targetMember) >
+    highestAssignedRoleRank(server, actorMember)
+}
+
+function actorManageablePermissionMask(server: any, actorId: string, actorMember: any): bigint {
+  const permissions = server.owner_id === actorId
+    ? ALL_SAFE_PERMISSIONS
+    : serverRolePermissionBits(server, actorMember)
+  let mask = permissions & ALL_SAFE_PERMISSIONS
+  if ((permissions & (1n << 2n)) !== 0n) mask |= ADMINISTRATOR_PERMISSION
+  return mask
+}
+
+async function loadServerRoleContext(serverId: string, actorId: string) {
+  const [{ data: server, error: serverError }, { data: actorMember, error: memberError }] =
+    await Promise.all([
+      db.from('st_servers').select('*').eq('id', serverId).maybeSingle(),
+      db.from('st_members').select('roles,timeout_until')
+        .eq('server_id', serverId).eq('user_id', actorId).maybeSingle(),
+    ])
+  return { server, actorMember, error: serverError ?? memberError }
+}
+
 function applyMemberPermissionRestrictions(permissions: bigint, member: any): bigint {
   if (member.timeout_until && new Date(member.timeout_until).getTime() > Date.now()) {
     // Timeouts remain effective even for administrators.
@@ -2236,21 +2293,70 @@ Deno.serve(async (req: Request) => {
         if ('roles' in b) required.push(1n << 9n)
         if ('timeout' in b || remove.includes('Timeout')) required.push(1n << 8n)
         for (const bit of required) if (!await canManageServer(me.id, serverId, bit)) return err('MissingPermission', 403)
+
+        if ('roles' in b || 'timeout' in b || remove.includes('Timeout')) {
+          const { server, actorMember, error: contextError } = await loadServerRoleContext(serverId, me.id)
+          if (contextError) {
+            console.error('Member hierarchy lookup failed', contextError)
+            return err('InternalError', 500)
+          }
+          if (!server) return err('NotFound', 404)
+          const { data: targetMember, error: targetError } = await db.from('st_members')
+            .select('roles,timeout_until')
+            .eq('server_id', serverId).eq('user_id', p[3]).maybeSingle()
+          if (targetError) return err('InternalError', 500)
+          if (!targetMember) return err('NotFound', 404)
+          if (!canManageMemberByHierarchy(server, me.id, actorMember, p[3], targetMember)) {
+            return err('MissingPermission', 403)
+          }
+
+          if ('roles' in b) {
+            if (!Array.isArray(b.roles) ||
+                b.roles.some((roleId: unknown) => typeof roleId !== 'string' || !server.roles?.[roleId]) ||
+                new Set(b.roles).size !== b.roles.length) {
+              return err('InvalidRoleAssignment', 400)
+            }
+            const previousRoles = new Set<string>(targetMember.roles ?? [])
+            const nextRoles = new Set<string>(b.roles)
+            const changedRoles = new Set<string>([
+              ...[...previousRoles].filter((roleId) => !nextRoles.has(roleId)),
+              ...[...nextRoles].filter((roleId) => !previousRoles.has(roleId)),
+            ])
+            if (server.owner_id !== me.id) {
+              for (const roleId of changedRoles) {
+                if (!canManageRoleByHierarchy(server, me.id, actorMember, roleId)) {
+                  return err('MissingPermission', 403)
+                }
+              }
+            }
+            update.roles = [...nextRoles]
+          }
+        }
+
         if ('nickname' in b) update.nickname = b.nickname
         if ('pronouns' in b) update.pronouns = b.pronouns
         if ('avatar' in b) update.avatar_id = b.avatar
-        if ('roles' in b) update.roles = b.roles
         if ('timeout' in b) update.timeout_until = b.timeout
         if (remove.includes('Nickname')) update.nickname = null
         if (remove.includes('Avatar')) update.avatar_id = null
         if (remove.includes('Timeout')) update.timeout_until = null
-        const { data, error } = await db.from('st_members').update(update).eq('server_id', serverId).eq('user_id', p[3]).select('*').single()
+        const { data, error } = await db.from('st_members').update(update)
+          .eq('server_id', serverId).eq('user_id', p[3]).select('*').single()
         return error ? err('NotFound', 404) : json(memberObject(data))
       }
     }
     if (req.method === 'GET' && p[0] === 'servers' && p[2] === 'members' && p[3]) return err('NotFound', 404)
     if (req.method === 'DELETE' && p[0] === 'servers' && p[2] === 'members' && p[3]) {
       if (!await canManageServer(me.id, p[1], 1n << 6n)) return err('MissingPermission', 403)
+      const { server, actorMember, error: contextError } = await loadServerRoleContext(p[1], me.id)
+      if (contextError) return err('InternalError', 500)
+      if (!server) return err('NotFound', 404)
+      const { data: targetMember, error: targetError } = await db.from('st_members')
+        .select('roles,timeout_until').eq('server_id', p[1]).eq('user_id', p[3]).maybeSingle()
+      if (targetError) return err('InternalError', 500)
+      if (!targetMember || !canManageMemberByHierarchy(server, me.id, actorMember, p[3], targetMember)) {
+        return err('MissingPermission', 403)
+      }
       const { data: removed, error } = await db.from('st_members').delete()
         .eq('server_id', p[1]).eq('user_id', p[3]).select('user_id').maybeSingle()
       if (error) return err('InternalError', 500)
@@ -2271,6 +2377,16 @@ Deno.serve(async (req: Request) => {
       }
       if (req.method === 'PUT' && p[3]) {
         if (!await canManageServer(me.id, serverId, 1n << 7n)) return err('MissingPermission', 403)
+        const { server, actorMember, error: contextError } = await loadServerRoleContext(serverId, me.id)
+        if (contextError) return err('InternalError', 500)
+        if (!server || p[3] === server.owner_id) return err('MissingPermission', 403)
+        const { data: targetMember, error: targetError } = await db.from('st_members')
+          .select('roles,timeout_until').eq('server_id', serverId).eq('user_id', p[3]).maybeSingle()
+        if (targetError) return err('InternalError', 500)
+        if (targetMember && !canManageMemberByHierarchy(server, me.id, actorMember, p[3], targetMember)) {
+          return err('MissingPermission', 403)
+        }
+        if (!targetMember && server.owner_id === p[3]) return err('MissingPermission', 403)
         const b = await bodyJson(req)
         await db.from('st_bans').upsert({ server_id: serverId, user_id: p[3], moderator_id: me.id, reason: b.reason ?? null }, { onConflict: 'server_id,user_id' })
         const { data: removed, error } = await db.from('st_members').delete()
@@ -2400,14 +2516,40 @@ Deno.serve(async (req: Request) => {
       }
       if (req.method === 'PATCH' && p[3] === 'ranks') {
         const b = await bodyJson(req)
-        for (let i = 0; i < (b.ranks ?? []).length; i++) if (roles[b.ranks[i]]) roles[b.ranks[i]].rank = i
-        await db.from('st_servers').update({ roles }).eq('id', serverId)
+        const currentOrder = Object.keys(roles).sort((left, right) =>
+          Number(roles[left]?.rank ?? Number.MAX_VALUE) - Number(roles[right]?.rank ?? Number.MAX_VALUE)
+        )
+        if (!Array.isArray(b.ranks) || b.ranks.length !== currentOrder.length ||
+            new Set(b.ranks).size !== currentOrder.length ||
+            b.ranks.some((roleId: unknown) => typeof roleId !== 'string' || !roles[roleId])) {
+          return err('InvalidRoleRanks', 400)
+        }
+        const { data: actorMember, error: actorError } = await db.from('st_members')
+          .select('roles').eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+        if (actorError) return err('InternalError', 500)
+        if (s.owner_id !== me.id) {
+          if (!actorMember) return err('MissingPermission', 403)
+          const protectedOrder = currentOrder.filter((roleId) =>
+            !canManageRoleByHierarchy(s, me.id, actorMember, roleId)
+          )
+          const requestedProtectedOrder = b.ranks.slice(0, protectedOrder.length)
+          if (protectedOrder.some((roleId, index) => requestedProtectedOrder[index] !== roleId)) {
+            return err('MissingPermission', 403)
+          }
+        }
+        for (let i = 0; i < b.ranks.length; i++) roles[b.ranks[i]].rank = i
+        const { error: updateError } = await db.from('st_servers').update({ roles }).eq('id', serverId)
+        if (updateError) return err('InternalError', 500)
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', serverId)
         return json(serverObject({ ...s, roles }, cs ?? []))
       }
       if (req.method === 'PATCH' && p[3]) {
-        const b = await bodyJson(req), role = { ...(roles[p[3]] ?? {}) }
         if (!roles[p[3]]) return err('NotFound', 404)
+        const { data: actorMember, error: actorError } = await db.from('st_members')
+          .select('roles').eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+        if (actorError) return err('InternalError', 500)
+        if (!canManageRoleByHierarchy(s, me.id, actorMember, p[3])) return err('MissingPermission', 403)
+        const b = await bodyJson(req), role = { ...(roles[p[3]] ?? {}) }
         for (const key of ['name', 'colour', 'hoist', 'icon']) if (key in b) role[key] = b[key]
         for (const key of b.remove ?? []) delete role[key.toLowerCase()]
         roles[p[3]] = role
@@ -2415,6 +2557,10 @@ Deno.serve(async (req: Request) => {
         return json(role)
       }
       if (req.method === 'DELETE' && p[3]) {
+        const { data: actorMember, error: actorError } = await db.from('st_members')
+          .select('roles').eq('server_id', serverId).eq('user_id', me.id).maybeSingle()
+        if (actorError) return err('InternalError', 500)
+        if (!canManageRoleByHierarchy(s, me.id, actorMember, p[3])) return err('MissingPermission', 403)
         delete roles[p[3]]
         await db.from('st_servers').update({ roles }).eq('id', serverId)
         const { data: members } = await db.from('st_members').select('*').eq('server_id', serverId)
@@ -2428,20 +2574,35 @@ Deno.serve(async (req: Request) => {
     if (p[0] === 'servers' && p[2] === 'permissions' && p[3]) {
       const sid = p[1]
       if (!await canManageServer(me.id, sid, 1n << 2n)) return err('MissingPermission', 403)
+      const { server: s, actorMember, error: contextError } = await loadServerRoleContext(sid, me.id)
+      if (contextError) return err('InternalError', 500)
+      if (!s || !actorMember && s.owner_id !== me.id) return err('NotFound', 404)
       const b = await bodyJson(req)
+      const allowedMask = actorManageablePermissionMask(s, me.id, actorMember)
       if (req.method === 'PUT' && p[3] === 'default') {
-        const { data, error } = await db.from('st_servers').update({ default_permissions: Number(b.permissions ?? 0) }).eq('id', sid).select('*').single()
-        if (error) return err('NotFound', 404)
+        const raw = Number(b.permissions ?? 0)
+        if (!Number.isSafeInteger(raw) || raw < 0 || (BigInt(raw) & ~allowedMask) !== 0n) {
+          return err('MissingPermission', 403)
+        }
+        const { data, error } = await db.from('st_servers').update({ default_permissions: raw }).eq('id', sid).select('*').single()
+        if (error) return err('InternalError', 500)
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', sid)
         return json(serverObject(data, cs ?? []))
       }
       if (req.method === 'PUT') {
-        const { data: s } = await db.from('st_servers').select('*').eq('id', sid).maybeSingle()
-        if (!s) return err('NotFound', 404)
         const roles = { ...(s.roles ?? {}) }
         if (!roles[p[3]]) return err('NotFound', 404)
-        roles[p[3]] = { ...roles[p[3]], permissions: { a: Number(b.permissions?.allow ?? 0), d: Number(b.permissions?.deny ?? 0) } }
-        await db.from('st_servers').update({ roles }).eq('id', sid)
+        if (!canManageRoleByHierarchy(s, me.id, actorMember, p[3])) return err('MissingPermission', 403)
+        const allow = Number(b.permissions?.allow ?? 0)
+        const deny = Number(b.permissions?.deny ?? 0)
+        if (!Number.isSafeInteger(allow) || allow < 0 ||
+            !Number.isSafeInteger(deny) || deny < 0 ||
+            ((BigInt(allow) | BigInt(deny)) & ~allowedMask) !== 0n) {
+          return err('MissingPermission', 403)
+        }
+        roles[p[3]] = { ...roles[p[3]], permissions: { a: allow, d: deny } }
+        const { error: updateError } = await db.from('st_servers').update({ roles }).eq('id', sid)
+        if (updateError) return err('InternalError', 500)
         const { data: cs } = await db.from('st_channels').select('*').eq('server_id', sid)
         const { data: latest } = await db.from('st_servers').select('*').eq('id', sid).single()
         return json(serverObject(latest, cs ?? []))
