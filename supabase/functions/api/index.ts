@@ -3464,8 +3464,9 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p.length === 4) {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c) return err('NotFound', 404)
+      const access = await getChannelAccess(me.id, p[1])
+      if (!access || (access.permissions & (1n << 20n)) === 0n) return err('NotFound', 404)
+      const c = access.channel
       const messageId = p[3]
       if (req.method === 'GET') {
         const { data } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
@@ -3476,7 +3477,7 @@ Deno.serve(async (req: Request) => {
       if (req.method === 'PATCH') {
         const b = await bodyJson(req)
         const { data: old } = await db.from('st_messages').select('*').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
-        if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
+        if (!old || (old.author_id !== me.id && (access.permissions & (1n << 23n)) === 0n)) return err('NotFound', 404)
         if (c.parent_id && c.locked) return err('ThreadLocked', 403)
         const update: any = {
           content: b.content ?? old.content ?? '',
@@ -3532,7 +3533,7 @@ Deno.serve(async (req: Request) => {
       }
       if (req.method === 'DELETE') {
         const { data: old } = await db.from('st_messages').select('author_id').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
-        if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
+        if (!old || (old.author_id !== me.id && (access.permissions & (1n << 23n)) === 0n)) return err('NotFound', 404)
         const { error: deleteError } = await db.from('st_messages').delete().eq('id', messageId)
         if (deleteError) return err('InternalError', 500)
         await publishMessageRealtime('MessageDelete', c, { id: messageId, channel: p[1] })
@@ -3673,8 +3674,10 @@ Deno.serve(async (req: Request) => {
       return empty()
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'reactions' && p[5]) {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c) return err('NotFound', 404)
+      const access = await getChannelAccess(me.id, p[1])
+      if (!access || (access.permissions & (1n << 20n)) === 0n) return err('NotFound', 404)
+      if ((access.permissions & (1n << 29n)) === 0n) return err('MissingPermission', 403)
+      const c = access.channel
       const emoji = decodeURIComponent(p[5]), mid = p[3]
       const { data: message, error: messageError } = await db.from('st_messages')
         .select('id,channel_id').eq('id', mid).eq('channel_id', p[1]).maybeSingle()
@@ -3729,8 +3732,10 @@ Deno.serve(async (req: Request) => {
       return empty()
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'pin') {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c) return err('NotFound', 404)
+      const access = await getChannelAccess(me.id, p[1])
+      if (!access || (access.permissions & (1n << 20n)) === 0n) return err('NotFound', 404)
+      const c = access.channel
+      if (c.server_id && (access.permissions & (1n << 23n)) === 0n) return err('MissingPermission', 403)
       const { data: message, error: messageError } = await db.from('st_messages')
         .select('id').eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
       if (messageError) return err('InternalError', 500)
