@@ -403,7 +403,7 @@ jobs:
 
       - name: Run chat rendering and scroll regression tests
         working-directory: for-android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests chat.stoat.screens.chat.views.channel.MessageWindowTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Assemble debug APK
         working-directory: for-android
@@ -603,6 +603,17 @@ jobs:
             if [ "$installed" != "true" ]; then
               adb logcat -d -t 2500 | tail -n 220 || true
               echo "::error::APK could not be installed after emulator recovery."
+              exit 1
+            fi
+
+            echo "Running the Android historical chat-scroll regression test."
+            if ! (
+              cd for-android
+              ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+                -Pandroid.testInstrumentationRunnerArguments.class=chat.stoat.screens.chat.views.channel.ChannelHistoryScrollTest
+            ); then
+              adb logcat -d -t 3000 | tail -n 220 || true
+              echo "::error::Android chat-history scroll instrumentation test failed."
               exit 1
             fi
 
