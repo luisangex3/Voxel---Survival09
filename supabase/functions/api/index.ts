@@ -3112,24 +3112,65 @@ Deno.serve(async (req: Request) => {
       return error ? err('InternalError', 500) : json(channelObject(data, await recipients(data.id)))
     }
     if (p[0] === 'channels' && p[2] === 'permissions' && p[3]) {
-      const c = await canReadChannel(me.id, p[1])
-      if (!c || !c.server_id || !await canManageServer(me.id, c.server_id, 1n << 2n)) return err('MissingPermission', 403)
-      const b = await bodyJson(req)
-      if (req.method === 'PUT' && p[3] === 'default') {
-        const value = b.permissions
-        const override = typeof value === 'number' || typeof value === 'string'
-          ? { a: Number(value), d: 0 }
-          : { a: Number(value?.a ?? value?.allow ?? 0), d: Number(value?.d ?? value?.deny ?? 0) }
-        await db.from('st_channels').update({ default_permissions: override }).eq('id', p[1])
-      } else if (req.method === 'PUT') {
-        const rolePermissions = { ...(c.role_permissions ?? {}) }
-        rolePermissions[p[3]] = {
-          a: Number(b.permissions?.a ?? b.permissions?.allow ?? 0),
-          d: Number(b.permissions?.d ?? b.permissions?.deny ?? 0),
-        }
-        await db.from('st_channels').update({ role_permissions: rolePermissions }).eq('id', p[1])
+      if (req.method !== 'PUT') return err('MethodNotAllowed', 405)
+      const access = await getChannelAccess(me.id, p[1])
+      const c = access?.channel
+      const managePermissionsBit = 1n << 2n
+      if (!access || !c?.server_id || (access.permissions & managePermissionsBit) === 0n) {
+        return err('MissingPermission', 403)
       }
-      const { data } = await db.from('st_channels').select('*').eq('id', p[1]).single()
+
+      const { server, actorMember, error: contextError } =
+        await loadServerRoleContext(String(c.server_id), me.id)
+      if (contextError) {
+        console.error('Channel permission hierarchy lookup failed', contextError)
+        return err('InternalError', 500)
+      }
+      if (!server || (server.owner_id !== me.id && !actorMember)) return err('NotFound', 404)
+
+      // Channel settings are gated by this channel's effective permissions, matching the editor UI.
+      // Administrator is server-wide and is never meaningful as a channel override.
+      const allowedMask = access.permissions & ALL_SAFE_PERMISSIONS & ~ADMINISTRATOR_PERMISSION
+      const b = await bodyJson(req)
+      const rawPermissions = b.permissions ?? {}
+      const allow = typeof rawPermissions === 'number' || typeof rawPermissions === 'string'
+        ? Number(rawPermissions)
+        : Number(rawPermissions?.a ?? rawPermissions?.allow ?? 0)
+      const deny = typeof rawPermissions === 'number' || typeof rawPermissions === 'string'
+        ? 0
+        : Number(rawPermissions?.d ?? rawPermissions?.deny ?? 0)
+      if (!Number.isSafeInteger(allow) || allow < 0 ||
+          !Number.isSafeInteger(deny) || deny < 0 ||
+          ((BigInt(allow) | BigInt(deny)) & ~allowedMask) !== 0n) {
+        return err('MissingPermission', 403)
+      }
+
+      if (p[3] === 'default') {
+        const override = { a: allow, d: deny }
+        const { error: updateError } = await db.from('st_channels')
+          .update({ default_permissions: override }).eq('id', p[1])
+        if (updateError) {
+          console.error('Default channel permissions update failed', updateError)
+          return err('InternalError', 500)
+        }
+      } else {
+        if (!server.roles?.[p[3]]) return err('NotFound', 404)
+        if (!canManageRoleByHierarchy(server, me.id, actorMember, p[3])) {
+          return err('MissingPermission', 403)
+        }
+        const rolePermissions = { ...(c.role_permissions ?? {}) }
+        rolePermissions[p[3]] = { a: allow, d: deny }
+        const { error: updateError } = await db.from('st_channels')
+          .update({ role_permissions: rolePermissions }).eq('id', p[1])
+        if (updateError) {
+          console.error('Channel role permission update failed', updateError)
+          return err('InternalError', 500)
+        }
+      }
+
+      const { data, error: fetchError } = await db.from('st_channels')
+        .select('*').eq('id', p[1]).single()
+      if (fetchError || !data) return err('InternalError', 500)
       return json(channelObject(data))
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p.length === 3) {
