@@ -574,10 +574,11 @@ jobs:
             echo "KVM is available; the Android cold-start smoke test will run."
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No usable /dev/kvm; running the emulator with software acceleration. This may be slower."
+            echo "::notice::No usable /dev/kvm; skipping the emulator smoke test on this runner. Compile and instrumentation source checks still run."
           fi
 
       - name: Smoke test Duper startup on Android emulator
+        if: steps.emulator-kvm.outputs.available == 'true'
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -672,7 +673,7 @@ jobs:
           retention-days: 7
 
       - name: Upload unsigned release diagnostic APKs
-        if: env.DUPER_RELEASE_READY != 'true'
+        if: ${{ always() && env.DUPER_RELEASE_READY != 'true' && hashFiles('for-android/app/build/outputs/apk/release/*.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Duper-Android-Release-UNSIGNED-Diagnostic
