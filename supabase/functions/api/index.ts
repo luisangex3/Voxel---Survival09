@@ -615,6 +615,14 @@ async function membership(userId: string, serverId: string) {
   const { data } = await db.from('st_members').select('user_id').eq('server_id', serverId).eq('user_id', userId).maybeSingle()
   return data !== null
 }
+async function canAccessServerMedia(userId: string, serverId: string): Promise<boolean> {
+  const { data: server, error } = await db.from('st_servers')
+    .select('owner_id')
+    .eq('id', serverId)
+    .maybeSingle()
+  if (error || !server) return false
+  return server.owner_id === userId || await membership(userId, serverId)
+}
 const toBigInt = (value: any): bigint => {
   try { return BigInt(value ?? 0) } catch { return 0n }
 }
@@ -3630,6 +3638,16 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && ['attachments', 'avatars', 'icons', 'banners', 'backgrounds', 'emojis'].includes(p[0]) && p[1]) {
       const { data: f } = await db.from('st_files').select('*').eq('id', p[1]).eq('tag', p[0]).maybeSingle()
       if (!f) return err('NotFound', 404)
+      if (p[0] === 'emojis') {
+        const { data: emoji, error: emojiError } = await db.from('st_emojis')
+          .select('server_id')
+          .eq('file_id', f.id)
+          .maybeSingle()
+        if (emojiError || !emoji?.server_id ||
+            !await canAccessServerMedia(me.id, String(emoji.server_id))) {
+          return err('NotFound', 404)
+        }
+      }
       if (p[0] === 'attachments') {
         const { data: refs, error: refsError } = await db.from('st_messages')
           .select('channel_id')
@@ -3717,15 +3735,20 @@ Deno.serve(async (req: Request) => {
     }
     if (p[0] === 'custom' && p[1] === 'emoji' && p[2]) {
       if (req.method === 'GET') {
-        const { data: e } = await db.from('st_emojis').select('*').eq('id', p[2]).maybeSingle()
-        if (!e) return err('NotFound', 404)
+        const { data: e, error } = await db.from('st_emojis').select('*').eq('id', p[2]).maybeSingle()
+        if (error || !e || !e.server_id ||
+            !await canAccessServerMedia(me.id, String(e.server_id))) return err('NotFound', 404)
         return json({ _id: e.id, creator_id: e.creator_id, parent: { type: 'Server', id: e.server_id }, name: e.name, animated: e.animated, nsfw: e.nsfw })
       }
       if (req.method === 'PUT') {
         const b = await bodyJson(req), fileId = p[2]
-        const { data: file } = await db.from('st_files').select('*').eq('id', fileId).maybeSingle()
-        const serverId = b.parent?.id
-        if (!file || !serverId || !await canManageServer(me.id, serverId, 1n << 4n)) return err('MissingPermission', 403)
+        const { data: file, error: fileError } = await db.from('st_files').select('*').eq('id', fileId).maybeSingle()
+        const serverId = typeof b.parent?.id === 'string' ? b.parent.id : ''
+        const supportedImage = typeof file?.content_type === 'string' &&
+          /^image\/(png|jpe?g|gif|webp|avif)$/i.test(file.content_type)
+        if (fileError || !file || file.tag !== 'emojis' || file.owner_id !== me.id ||
+            !supportedImage || !serverId ||
+            !await canManageServer(me.id, serverId, 1n << 4n)) return err('MissingPermission', 403)
         const row = { id: fileId, creator_id: me.id, server_id: serverId, name: String(b.name ?? 'emoji').slice(0, 32), animated: file.content_type === 'image/gif', nsfw: false, file_id: fileId }
         const { error } = await db.from('st_emojis').upsert(row)
         return error ? err('InternalError', 500) : json({ _id: fileId, creator_id: me.id, parent: { type: 'Server', id: serverId }, name: row.name, animated: row.animated, nsfw: false })
