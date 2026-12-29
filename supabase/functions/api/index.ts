@@ -501,6 +501,16 @@ async function publishServerMemberUpdate(member: any, clear: string[] = []) {
   })
   if (error) console.error('Server member update realtime event insert failed', serverId, userId, error)
 }
+
+async function publishMessageRealtime(eventType: string, channel: any, payload: any) {
+  const { error } = await db.from('st_events').insert({
+    event_type: eventType,
+    server_id: channel.server_id ?? null,
+    channel_id: channel.id,
+    payload,
+  })
+  if (error) console.error('Message realtime event insert failed', eventType, channel.id, error)
+}
 function pollViewFromRows(poll: any, options: any[], votes: any[], viewerId: string) {
   const counts = new Map<string, number>()
   const myVotes = new Set<string>()
@@ -1579,10 +1589,20 @@ function socket(req: Request) {
             }
           } else if (event.event_type === 'MessageDelete') {
             send({ type: 'MessageDelete', id: payload.id, channel: payload.channel })
+          } else if (event.event_type === 'MessageReact' || event.event_type === 'MessageUnreact') {
+            send({ type: event.event_type, ...payload })
           } else if (event.event_type === 'ChannelCreate') {
             send({ type: 'ChannelCreate', ...payload })
+          } else if (event.event_type === 'ChannelUpdate') {
+            send({ type: 'ChannelUpdate', ...payload })
           } else if (event.event_type === 'ChannelDelete') {
             send({ type: 'ChannelDelete', id: payload.id })
+          } else if (event.event_type === 'ServerUpdate' ||
+                     event.event_type === 'ServerMemberUpdate' ||
+                     event.event_type === 'ServerRoleUpdate' ||
+                     event.event_type === 'ServerRoleRanksUpdate' ||
+                     event.event_type === 'ServerRoleDelete') {
+            send({ type: event.event_type, ...payload })
           } else if (event.event_type === 'PollUpdate') {
             send({ type: 'PollUpdate', ...payload })
           } else if (event.event_type === 'ServerMemberJoin' || event.event_type === 'ServerMemberLeave') {
@@ -3094,6 +3114,7 @@ Deno.serve(async (req: Request) => {
           payload: createdChannel,
         })
         if (channelEventError) console.error('Forum post channel create event failed', channelEventError)
+        await publishMessageRealtime('Message', thread, starter)
         return json({
           channel: createdChannel,
           starter: hydratedStarter ?? messageObject(starter),
@@ -3400,6 +3421,7 @@ Deno.serve(async (req: Request) => {
         ])
         if (channelUpdate.error) console.error('Channel last-message update failed', channelUpdate.error)
         const [hydratedMessage] = hydratedRows
+        await publishMessageRealtime('Message', c, data)
         return json(hydratedMessage ?? messageObject(data))
       }
       if (req.method === 'GET') {
@@ -3504,13 +3526,16 @@ Deno.serve(async (req: Request) => {
         }
         const { data, error } = await db.from('st_messages').update(update).eq('id', messageId).select('*').single()
         if (error) return err('InternalError', 500)
+        await publishMessageRealtime('MessageUpdate', c, data)
         const [hydratedMessage] = await hydrateMessagePolls([data], me.id)
         return json(hydratedMessage ?? messageObject(data))
       }
       if (req.method === 'DELETE') {
         const { data: old } = await db.from('st_messages').select('author_id').eq('id', messageId).eq('channel_id', p[1]).maybeSingle()
         if (!old || (old.author_id !== me.id && (!c.server_id || !await canManageServer(me.id, c.server_id, 1n << 23n)))) return err('NotFound', 404)
-        await db.from('st_messages').delete().eq('id', messageId)
+        const { error: deleteError } = await db.from('st_messages').delete().eq('id', messageId)
+        if (deleteError) return err('InternalError', 500)
+        await publishMessageRealtime('MessageDelete', c, { id: messageId, channel: p[1] })
         return empty()
       }
     }
@@ -3648,29 +3673,88 @@ Deno.serve(async (req: Request) => {
       return empty()
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'reactions' && p[5]) {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      const c = await canReadChannel(me.id, p[1])
+      if (!c) return err('NotFound', 404)
       const emoji = decodeURIComponent(p[5]), mid = p[3]
+      const { data: message, error: messageError } = await db.from('st_messages')
+        .select('id,channel_id').eq('id', mid).eq('channel_id', p[1]).maybeSingle()
+      if (messageError) return err('InternalError', 500)
+      if (!message) return err('NotFound', 404)
+
+      const { data: existingReaction, error: existingError } = await db.from('st_reactions')
+        .select('user_id').eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji).maybeSingle()
+      if (existingError) return err('InternalError', 500)
+      let eventType: string | null = null
       if (req.method === 'PUT') {
-        await db.from('st_reactions').upsert({ message_id: mid, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji' })
+        if (!existingReaction) {
+          const { error } = await db.from('st_reactions')
+            .upsert({ message_id: mid, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji' })
+          if (error) return err('InternalError', 500)
+          eventType = 'MessageReact'
+        }
       } else if (req.method === 'DELETE') {
-        await db.from('st_reactions').delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
+        if (existingReaction) {
+          const { error } = await db.from('st_reactions')
+            .delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
+          if (error) return err('InternalError', 500)
+          eventType = 'MessageUnreact'
+        }
       } else return err('NotFound', 404)
-      const { data: all } = await db.from('st_reactions').select('emoji,user_id').eq('message_id', mid)
+
+      const { data: all, error: allError } = await db.from('st_reactions')
+        .select('emoji,user_id').eq('message_id', mid)
+      if (allError) return err('InternalError', 500)
       const grouped: any = {}
-      for (const r of all ?? []) { grouped[(r as any).emoji] ??= []; grouped[(r as any).emoji].push((r as any).user_id) }
-      await db.from('st_messages').update({ reactions: grouped }).eq('id', mid)
+      for (const reaction of all ?? []) {
+        grouped[(reaction as any).emoji] ??= []
+        grouped[(reaction as any).emoji].push((reaction as any).user_id)
+      }
+      const { error: messageUpdateError } = await db.from('st_messages')
+        .update({ reactions: grouped }).eq('id', mid).eq('channel_id', p[1])
+      if (messageUpdateError) return err('InternalError', 500)
+      if (eventType) {
+        const { error: eventError } = await db.from('st_events').insert({
+          event_type: eventType,
+          server_id: c.server_id ?? null,
+          channel_id: p[1],
+          payload: {
+            id: mid,
+            channel_id: p[1],
+            user_id: me.id,
+            emoji_id: emoji,
+          },
+        })
+        if (eventError) console.error('Message reaction realtime event insert failed', eventType, mid, eventError)
+      }
       return empty()
     }
     if (p[0] === 'channels' && p[2] === 'messages' && p[4] === 'pin') {
-      if (!await canReadChannel(me.id, p[1])) return err('NotFound', 404)
+      const c = await canReadChannel(me.id, p[1])
+      if (!c) return err('NotFound', 404)
+      const { data: message, error: messageError } = await db.from('st_messages')
+        .select('id').eq('id', p[3]).eq('channel_id', p[1]).maybeSingle()
+      if (messageError) return err('InternalError', 500)
+      if (!message) return err('NotFound', 404)
       if (req.method === 'POST') {
-        await db.from('st_pins').upsert({ channel_id: p[1], message_id: p[3], pinned_by: me.id }, { onConflict: 'channel_id,message_id' })
-        await db.from('st_messages').update({ pinned: true }).eq('id', p[3])
+        const { error: pinError } = await db.from('st_pins').upsert(
+          { channel_id: p[1], message_id: p[3], pinned_by: me.id },
+          { onConflict: 'channel_id,message_id' },
+        )
+        if (pinError) return err('InternalError', 500)
+        const { data, error } = await db.from('st_messages').update({ pinned: true })
+          .eq('id', p[3]).eq('channel_id', p[1]).select('*').single()
+        if (error) return err('InternalError', 500)
+        await publishMessageRealtime('MessageUpdate', c, data)
         return empty()
       }
       if (req.method === 'DELETE') {
-        await db.from('st_pins').delete().eq('channel_id', p[1]).eq('message_id', p[3])
-        await db.from('st_messages').update({ pinned: false }).eq('id', p[3])
+        const { error: pinDeleteError } = await db.from('st_pins').delete()
+          .eq('channel_id', p[1]).eq('message_id', p[3])
+        if (pinDeleteError) return err('InternalError', 500)
+        const { data, error } = await db.from('st_messages').update({ pinned: false })
+          .eq('id', p[3]).eq('channel_id', p[1]).select('*').single()
+        if (error) return err('InternalError', 500)
+        await publishMessageRealtime('MessageUpdate', c, data)
         return empty()
       }
     }
