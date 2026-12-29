@@ -631,9 +631,24 @@ const ADMINISTRATOR_PERMISSION = 1n << 42n
 const ALL_SAFE_PERMISSIONS = (1n << 52n) - 1n
 const VIEW_AND_HISTORY_PERMISSIONS = (1n << 20n) | (1n << 21n)
 
+// Match the Android client: lower rank values are higher roles. Apply
+// permissions from lower priority to higher priority so the highest assigned
+// role resolves conflicting allow/deny bits last.
+function memberRoleIdsByPriority(server: any, member: any): string[] {
+  const assigned = new Set<string>((member.roles ?? []).map((id: unknown) => String(id)))
+  const roles = server.roles && typeof server.roles === 'object' ? server.roles : {}
+  const rankOf = (roleId: string) => {
+    const rank = Number(roles[roleId]?.rank)
+    return Number.isFinite(rank) ? rank : Number.MAX_SAFE_INTEGER
+  }
+  return Object.keys(roles)
+    .filter((roleId) => assigned.has(roleId))
+    .sort((left, right) => rankOf(right) - rankOf(left))
+}
+
 function serverRolePermissionBits(server: any, member: any): bigint {
   let permissions = toBigInt(server.default_permissions ?? 7340032)
-  for (const roleId of member.roles ?? []) {
+  for (const roleId of memberRoleIdsByPriority(server, member)) {
     permissions = applyOverride(permissions, server.roles?.[roleId]?.permissions)
   }
   return permissions
@@ -661,7 +676,7 @@ function resolveChannelPermissions(userId: string, c: any, server: any, member: 
     permissions = ALL_SAFE_PERMISSIONS
   } else {
     permissions = applyOverride(serverPermissions, c.default_permissions)
-    for (const roleId of member.roles ?? []) {
+    for (const roleId of memberRoleIdsByPriority(server, member)) {
       permissions = applyOverride(permissions, c.role_permissions?.[roleId])
     }
   }
@@ -705,7 +720,7 @@ function filterChannelsVisibleToMember(userId: string, server: any, member: any,
 
   return rootChannels.filter((channel: any) => {
     let channelPermissions = applyOverride(serverPermissions, channel.default_permissions)
-    for (const roleId of member.roles ?? []) {
+    for (const roleId of memberRoleIdsByPriority(server, member)) {
       channelPermissions = applyOverride(channelPermissions, channel.role_permissions?.[roleId])
     }
     channelPermissions = applyMemberPermissionRestrictions(channelPermissions, member)
