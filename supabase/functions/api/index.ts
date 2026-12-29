@@ -2852,11 +2852,17 @@ Deno.serve(async (req: Request) => {
           .select('*').eq('server_id', serverId)
         if (membersError) return err('InternalError', 500)
         for (const m of members ?? []) {
-          const next = ((m as any).roles ?? []).filter((x: string) => x !== p[3])
-          if (next.length !== ((m as any).roles ?? []).length) {
-            const { error: memberUpdateError } = await db.from('st_members').update({ roles: next })
-              .eq('server_id', serverId).eq('user_id', (m as any).user_id)
-            if (memberUpdateError) return err('InternalError', 500)
+          const previousRoles = Array.isArray((m as any).roles) ? (m as any).roles : []
+          const next = previousRoles.filter((x: string) => x !== p[3])
+          if (next.length !== previousRoles.length) {
+            const { data: updatedMember, error: memberUpdateError } = await db.from('st_members')
+              .update({ roles: next })
+              .eq('server_id', serverId)
+              .eq('user_id', (m as any).user_id)
+              .select('*')
+              .single()
+            if (memberUpdateError || !updatedMember) return err('InternalError', 500)
+            await publishServerMemberUpdate(updatedMember)
           }
         }
         await publishServerRoleDelete(serverId, p[3])
@@ -4144,7 +4150,14 @@ Deno.serve(async (req: Request) => {
           payload: emojiObject,
         })
         if (emojiEventError) console.error('Emoji create realtime event insert failed', serverId, fileId, emojiEventError)
-        return json({ ...emojiObject, type: undefined })
+        return json({
+          _id: fileId,
+          creator_id: me.id,
+          parent: { type: 'Server', id: serverId },
+          name: row.name,
+          animated: row.animated,
+          nsfw: false,
+        })
       }
       if (req.method === 'DELETE') {
         const { data: e } = await db.from('st_emojis').select('*').eq('id', p[2]).maybeSingle()
