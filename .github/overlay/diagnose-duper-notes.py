@@ -54,10 +54,9 @@ print("PASS: Notes save action, local storage dialog, retry/delete handling, and
 generated_dialog = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/screens/main/DuperLocalNotesDialog.kt")
 generated_drawer = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/composables/screens/chat/drawer/ChannelSideDrawer.kt")
 generated_context = Path("for-android/shared/src/commonMain/kotlin/chat/stoat/sheets/MessageContextSheet.kt")
-generated = [generated_dialog.is_file(), generated_drawer.is_file(), generated_context.is_file()]
-if any(generated):
-    if not all(generated):
-        raise SystemExit("Only part of the generated Notes integration exists; the overlay sequence is incomplete.")
+if generated_dialog.is_file():
+    if not generated_drawer.is_file() or not generated_context.is_file():
+        raise SystemExit("Generated Notes dialog exists but its navigation or message context source is missing.")
     generated_dialog_text = generated_dialog.read_text(encoding="utf-8")
     generated_drawer_text = generated_drawer.read_text(encoding="utf-8")
     generated_context_text = generated_context.read_text(encoding="utf-8")
