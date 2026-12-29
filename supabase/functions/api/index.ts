@@ -2508,7 +2508,16 @@ Deno.serve(async (req: Request) => {
           forum_auto_archive_minutes: 4320,
         } : {}),
       }).select('*').single()
-      return error ? err('InternalError', 500) : json(channelObject(data))
+      if (error) return err('InternalError', 500)
+      const createdChannel = channelObject(data)
+      const { error: channelEventError } = await db.from('st_events').insert({
+        event_type: 'ChannelCreate',
+        server_id: serverId,
+        channel_id: id,
+        payload: createdChannel,
+      })
+      if (channelEventError) console.error('Server channel create event failed', channelEventError)
+      return json(createdChannel)
     }
 
     // Server roles and permission overrides.
