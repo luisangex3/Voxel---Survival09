@@ -60,12 +60,12 @@ def replace_desktop_once(old: str, new: str, label: str) -> None:
     desktop_source = desktop_source.replace(old, new, 1)
 
 replace_desktop_once(
-    "import chat.stoat.platform.NetworkStatus\\n",
-    "import chat.stoat.platform.NetworkStatus\\n"
-    "import chat.stoat.platform.GameActivityController\\n"
-    "import chat.stoat.platform.GameApplication\\n"
-    "import kotlinx.coroutines.flow.MutableStateFlow\\n"
-    "import kotlinx.coroutines.flow.StateFlow\\n",
+    "import chat.stoat.platform.NetworkStatus\n",
+    "import chat.stoat.platform.NetworkStatus\n"
+    "import chat.stoat.platform.GameActivityController\n"
+    "import chat.stoat.platform.GameApplication\n"
+    "import kotlinx.coroutines.flow.MutableStateFlow\n"
+    "import kotlinx.coroutines.flow.StateFlow\n",
     "desktop game activity imports",
 )
 
@@ -88,14 +88,14 @@ desktop_controller = """private class DesktopGameActivityController : GameActivi
 
 """
 replace_desktop_once(
-    "private val desktopModule = module {\\n",
-    desktop_controller + "private val desktopModule = module {\\n",
+    "private val desktopModule = module {\n",
+    desktop_controller + "private val desktopModule = module {\n",
     "desktop no-op game activity controller",
 )
 replace_desktop_once(
-    "    single<NetworkStatus> { NetworkStatus { true } }\\n",
-    "    single<NetworkStatus> { NetworkStatus { true } }\\n"
-    "    single<GameActivityController> { DesktopGameActivityController() }\\n",
+    "    single<NetworkStatus> { NetworkStatus { true } }\n",
+    "    single<NetworkStatus> { NetworkStatus { true } }\n"
+    "    single<GameActivityController> { DesktopGameActivityController() }\n",
     "register desktop game activity controller",
 )
 desktop_main.write_text(desktop_source, encoding="utf-8")
