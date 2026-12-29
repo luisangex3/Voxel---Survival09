@@ -2338,7 +2338,6 @@ Deno.serve(async (req: Request) => {
         ...(remove.includes('DisplayName') ? ['DisplayName'] : []),
         ...(remove.includes('Pronouns') ? ['Pronouns'] : []),
         ...(remove.includes('Avatar') ? ['Avatar'] : []),
-        ...(remove.includes('Status') ? ['Status'] : []),
       ]
       await publishUserUpdateToContacts(me.id, userClear)
       return json(await userObject(data, me.id))
